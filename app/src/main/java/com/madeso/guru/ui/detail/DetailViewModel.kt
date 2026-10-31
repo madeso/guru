@@ -49,8 +49,8 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
     /** Saves the recorded track as a planned route and returns its id. */
     suspend fun saveAsRoute(name: String): Long? {
         val track = RouteRepository.fromTrack(container.activityRepository.getPoints(activityId).map { it.toRoutePoint() })
-        if (track.size < 2) return null
-        return container.routeRepository.save(null, name, track)
+        if (track.line.size < 2) return null
+        return container.routeRepository.save(null, name, listOf(track))
     }
 
     suspend fun delete() = container.activityRepository.delete(activityId)

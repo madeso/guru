@@ -7,29 +7,46 @@ import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.RouteSegment
+import com.madeso.guru.domain.RouteSegments
+import com.madeso.guru.domain.Routing
+import com.madeso.guru.domain.SegmentKind
 import com.madeso.guru.ui.common.guruViewModelFactory
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** A segment being edited; [key] identifies it while a routing request is in flight. */
+data class EditSegment(val key: Long, val segment: RouteSegment)
+
 data class PlannerState(
     val loading: Boolean = false,
     val name: String = "",
-    val points: List<LatLon> = emptyList(),
+    val segments: List<EditSegment> = emptyList(),
+    /** How new taps and strokes are converted. */
+    val routing: Routing = Routing.NONE,
+    /** Keys of segments waiting for the routing server. */
+    val routingKeys: Set<Long> = emptySet(),
     val canUndo: Boolean = false,
     /** True when there are changes that have not been saved. */
     val dirty: Boolean = false,
 ) {
+    val points: List<LatLon> = RouteSegments.flatten(segments.map { it.segment })
     val distanceMeters: Double get() = Geo.pathDistanceMeters(points)
-    val canSave: Boolean get() = points.size >= 2
+    val isRouting: Boolean get() = routingKeys.isNotEmpty()
+    val canSave: Boolean get() = points.size >= 2 && !isRouting
 }
 
 class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) : ViewModel() {
     private val repository = app.container.routeRepository
+    private val router = app.container.router
 
     /** Null when planning a new route. */
     private var routeId: Long? = savedStateHandle.get<Long>(ARG_ID)?.takeIf { it >= 0 }
@@ -38,10 +55,14 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
     private val mutableState = MutableStateFlow(PlannerState(loading = routeId != null))
     val state: StateFlow<PlannerState> = mutableState.asStateFlow()
 
+    private val messageChannel = Channel<String>(Channel.BUFFERED)
+    val messages: Flow<String> = messageChannel.receiveAsFlow()
+
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
-    private val history = ArrayDeque<List<LatLon>>()
+    private val history = ArrayDeque<List<EditSegment>>()
+    private var nextKey = 0L
 
     init {
         routeId?.let { id ->
@@ -51,7 +72,12 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
                     routeId = null
                     mutableState.value = PlannerState()
                 } else {
-                    mutableState.value = PlannerState(name = route.name, points = route.points)
+                    val segments = repository.getSegments(id)
+                    mutableState.value = PlannerState(
+                        name = route.name,
+                        segments = segments.map { EditSegment(nextKey++, it) },
+                        routing = segments.lastOrNull { it.kind != SegmentKind.TRACK }?.routing ?: Routing.NONE,
+                    )
                 }
             }
         }
@@ -59,31 +85,85 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
 
     fun setName(name: String) = mutableState.update { it.copy(name = name, dirty = true) }
 
-    fun addPoints(points: List<LatLon>) {
-        if (points.isEmpty()) return
-        edit { it + points }
+    fun setRouting(routing: Routing) = mutableState.update { it.copy(routing = routing) }
+
+    fun addTap(point: LatLon) = add(SegmentKind.TAP, listOf(point), toleranceMeters = 0.0)
+
+    /** Adds a finished freehand stroke; [toleranceMeters] is about a few pixels at the current zoom. */
+    fun addStroke(points: List<LatLon>, toleranceMeters: Double) {
+        if (points.size < 2) {
+            points.firstOrNull()?.let(::addTap)
+            return
+        }
+        add(SegmentKind.DRAW, points, toleranceMeters)
+    }
+
+    private fun add(kind: SegmentKind, raw: List<LatLon>, toleranceMeters: Double) {
+        val current = mutableState.value
+        val previousEnd = current.points.lastOrNull()
+        val routing = current.routing
+        // Start with straight lines; a routed line replaces them when the server answers.
+        val key = nextKey++
+        val segment = RouteSegment(kind, routing, raw, RouteSegments.straight(kind, raw, toleranceMeters))
+        val routed = routing != Routing.NONE && (kind == SegmentKind.DRAW || previousEnd != null)
+        edit(routingKey = key.takeIf { routed }) { it + EditSegment(key, segment) }
+        if (!routed) return
+        viewModelScope.launch {
+            val line = if (kind == SegmentKind.DRAW) {
+                val waypoints = RouteSegments.waypoints(previousEnd, raw, toleranceMeters, MAX_WAYPOINTS)
+                router.match(routing, waypoints, (toleranceMeters * 2).coerceIn(MIN_RADIUS_METERS, MAX_RADIUS_METERS))
+            } else {
+                router.route(routing, listOfNotNull(previousEnd) + raw)
+            }
+            val result = if (line != null) segment.copy(line = line) else segment.copy(routing = Routing.NONE)
+            replace(key, result)
+            if (line == null) messageChannel.trySend("Routing failed, kept straight lines")
+        }
+    }
+
+    /** Swaps in a converted segment everywhere it appears, including the undo history. */
+    private fun replace(key: Long, segment: RouteSegment) {
+        fun List<EditSegment>.swap() = map { if (it.key == key) it.copy(segment = segment) else it }
+        val snapshots = history.map { it.swap() }
+        history.clear()
+        history.addAll(snapshots)
+        mutableState.update { it.copy(segments = it.segments.swap(), routingKeys = it.routingKeys - key) }
     }
 
     fun clear() {
-        if (mutableState.value.points.isNotEmpty()) edit { emptyList() }
+        if (mutableState.value.segments.isNotEmpty()) edit { emptyList() }
     }
 
     fun undo() {
         val previous = history.removeLastOrNull() ?: return
-        mutableState.update { it.copy(points = previous, canUndo = history.isNotEmpty(), dirty = true) }
+        mutableState.update {
+            it.copy(
+                segments = previous,
+                routingKeys = it.routingKeys.filterTo(HashSet()) { key -> previous.any { s -> s.key == key } },
+                canUndo = history.isNotEmpty(),
+                dirty = true,
+            )
+        }
     }
 
-    private fun edit(change: (List<LatLon>) -> List<LatLon>) {
+    private fun edit(routingKey: Long? = null, change: (List<EditSegment>) -> List<EditSegment>) {
         val current = mutableState.value
-        history.addLast(current.points)
+        history.addLast(current.segments)
         if (history.size > MAX_UNDO) history.removeFirst()
-        mutableState.value = current.copy(points = change(current.points), canUndo = true, dirty = true)
+        val segments = change(current.segments)
+        mutableState.value = current.copy(
+            segments = segments,
+            routingKeys = (current.routingKeys + listOfNotNull(routingKey))
+                .filterTo(HashSet()) { key -> segments.any { it.key == key } },
+            canUndo = true,
+            dirty = true,
+        )
     }
 
     suspend fun save() {
         val s = mutableState.value
         if (!s.canSave) return
-        routeId = repository.save(routeId, s.name, s.points)
+        routeId = repository.save(routeId, s.name, s.segments.map { it.segment })
         mutableState.update { it.copy(dirty = false) }
     }
 
@@ -94,6 +174,9 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
     companion object {
         const val ARG_ID = "routeId"
         private const val MAX_UNDO = 100
+        private const val MAX_WAYPOINTS = 50
+        private const val MIN_RADIUS_METERS = 15.0
+        private const val MAX_RADIUS_METERS = 50.0
         val Factory = guruViewModelFactory { app, handle -> RoutePlannerViewModel(app, handle) }
     }
 }

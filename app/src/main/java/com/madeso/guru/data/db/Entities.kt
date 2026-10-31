@@ -57,6 +57,55 @@ data class RoutePointEntity(
     val longitude: Double,
 )
 
+/**
+ * The input a planned route was built from. `route_points` holds the resulting line; segments keep
+ * how each part was entered (kind, routing) and its original points so it can be converted again.
+ */
+@Entity(
+    tableName = "route_segments",
+    foreignKeys = [
+        ForeignKey(
+            entity = RouteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["routeId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("routeId")],
+)
+data class RouteSegmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val routeId: Long,
+    /** Order of the segment within the route. */
+    val position: Int,
+    /** [com.madeso.guru.domain.SegmentKind] name. */
+    val kind: String,
+    /** [com.madeso.guru.domain.Routing] name. */
+    val routing: String,
+)
+
+@Entity(
+    tableName = "route_segment_points",
+    foreignKeys = [
+        ForeignKey(
+            entity = RouteSegmentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["segmentId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("segmentId")],
+)
+data class RouteSegmentPointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val segmentId: Long,
+    /** True for the original input, false for the converted line. */
+    val raw: Boolean,
+    val position: Int,
+    val latitude: Double,
+    val longitude: Double,
+)
+
 @Entity(
     tableName = "heart_rate_samples",
     foreignKeys = [

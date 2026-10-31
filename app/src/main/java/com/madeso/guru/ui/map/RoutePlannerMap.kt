@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import com.madeso.guru.domain.LatLon
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.TileSystem
 import org.osmdroid.views.MapView
 import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.Overlay
@@ -20,14 +21,16 @@ import kotlin.math.hypot
 
 /**
  * Editable OpenStreetMap for planning a route. In tap mode a tap appends a point; in draw mode a
- * finger stroke is added as a freehand line (two fingers still pan and zoom the map).
+ * finger stroke is shown as drawn and handed over when the finger lifts, together with a
+ * simplification tolerance matching the zoom (two fingers still pan and zoom the map).
  */
 @Composable
 fun RoutePlannerMap(
     points: List<LatLon>,
     drawMode: Boolean,
     initialCenter: LatLon?,
-    onAddPoints: (List<LatLon>) -> Unit,
+    onTap: (LatLon) -> Unit,
+    onStroke: (points: List<LatLon>, toleranceMeters: Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val mapView = rememberMapView()
@@ -50,7 +53,8 @@ fun RoutePlannerMap(
     AndroidView(factory = { mapView }, modifier = modifier.clip(MapShape)) { view ->
         overlay.points = points
         overlay.drawMode = drawMode
-        overlay.onAddPoints = onAddPoints
+        overlay.onTap = onTap
+        overlay.onStroke = onStroke
         overlay.lineColor = lineColor
         view.invalidate()
     }
@@ -62,7 +66,8 @@ private const val WORLD_ZOOM = 3.0
 private class PlannerOverlay(private val density: Float) : Overlay() {
     var points: List<LatLon> = emptyList()
     var drawMode = false
-    var onAddPoints: (List<LatLon>) -> Unit = {}
+    var onTap: (LatLon) -> Unit = {}
+    var onStroke: (List<LatLon>, Double) -> Unit = { _, _ -> }
     var lineColor = 0
 
     private val stroke = mutableListOf<LatLon>()
@@ -82,7 +87,7 @@ private class PlannerOverlay(private val density: Float) : Overlay() {
 
     override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
         if (drawMode) return false
-        onAddPoints(listOf(toLatLon(mapView, e.x, e.y)))
+        onTap(toLatLon(mapView, e.x, e.y))
         return true
     }
 
@@ -111,8 +116,11 @@ private class PlannerOverlay(private val density: Float) : Overlay() {
             }
             MotionEvent.ACTION_UP -> {
                 stroke += toLatLon(mapView, event.x, event.y)
-                onAddPoints(stroke.toList())
+                val end = stroke.last()
+                val metersPerPixel = TileSystem.GroundResolution(end.latitude, mapView.zoomLevelDouble)
+                onStroke(stroke.toList(), STROKE_TOLERANCE_DP * density * metersPerPixel)
                 stroke.clear()
+                mapView.invalidate()
             }
             MotionEvent.ACTION_CANCEL -> stroke.clear()
         }
@@ -124,7 +132,8 @@ private class PlannerOverlay(private val density: Float) : Overlay() {
         val projection = mapView.projection
         linePaint.color = lineColor
         linePaint.strokeWidth = LINE_WIDTH_DP * density
-        drawLine(canvas, projection, points + stroke)
+        drawLine(canvas, projection, points)
+        drawLine(canvas, projection, stroke)
         val dotRadius = DOT_RADIUS_DP * density
         dotOutline.strokeWidth = 2 * density
         points.firstOrNull()?.let { drawDot(canvas, projection, it, START_COLOR, dotRadius) }
@@ -155,6 +164,8 @@ private class PlannerOverlay(private val density: Float) : Overlay() {
 
     companion object {
         private const val MIN_STROKE_STEP_DP = 6f
+        /** Wobble smaller than this is removed when a stroke is converted to lines. */
+        private const val STROKE_TOLERANCE_DP = 4f
         private const val LINE_WIDTH_DP = 6f
         private const val DOT_RADIUS_DP = 7f
         private const val START_COLOR = 0xFF2E7D32.toInt()

@@ -81,6 +81,39 @@ class GeoTest {
     }
 }
 
+class RouteSegmentsTest {
+    @Test
+    fun decode_readsGoogleReferencePolyline() {
+        val points = PolylineCodec.decode("_p~iF~ps|U_ulLnnqC_mqNvxq`@", precision = 5)
+        assertEquals(listOf(LatLon(38.5, -120.2), LatLon(40.7, -120.95), LatLon(43.252, -126.453)), points)
+    }
+
+    @Test
+    fun flatten_joinsSegmentsWithoutRepeatingSharedPoints() {
+        val a = LatLon(0.0, 0.0)
+        val b = LatLon(0.0, 0.001)
+        val c = LatLon(0.001, 0.001)
+        val segments = listOf(
+            RouteSegment(SegmentKind.TAP, Routing.NONE, listOf(a), listOf(a)),
+            // A routed tap's line starts at the previous end.
+            RouteSegment(SegmentKind.TAP, Routing.FOOT, listOf(b), listOf(a, b)),
+            RouteSegment(SegmentKind.DRAW, Routing.NONE, listOf(b, c), listOf(b, c)),
+        )
+        assertEquals(listOf(a, b, c), RouteSegments.flatten(segments))
+    }
+
+    @Test
+    fun waypoints_startAtPreviousEndAndKeepBothEndsWhenThinned() {
+        val previous = LatLon(-0.001, 0.0)
+        // A zig-zag that simplification can't reduce.
+        val raw = (0..20).map { LatLon(it * 0.001, if (it % 2 == 0) 0.0 else 0.001) }
+        val waypoints = RouteSegments.waypoints(previous, raw, toleranceMeters = 1.0, max = 5)
+        assertEquals(5, waypoints.size)
+        assertEquals(previous, waypoints.first())
+        assertEquals(raw.last(), waypoints.last())
+    }
+}
+
 class FormattersTest {
     @Test
     fun duration_formatsMinutesAndHours() {

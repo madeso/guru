@@ -14,26 +14,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,8 +58,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.Routing
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.ui.common.BackTopBar
+import com.madeso.guru.routing.OsrmRouter
 import com.madeso.guru.ui.map.RoutePlannerMap
 import kotlinx.coroutines.launch
 
@@ -66,11 +76,14 @@ fun RoutePlannerScreen(
     var drawMode by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) { viewModel.messages.collect { snackbarHostState.showSnackbar(it) } }
 
     BackHandler(enabled = state.dirty) { confirmDiscard = true }
     val back = { if (state.dirty) confirmDiscard = true else onBack() }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             BackTopBar(if (viewModel.isNew) "Plan route" else "Edit route", back) {
                 if (!viewModel.isNew) {
@@ -107,9 +120,13 @@ fun RoutePlannerScreen(
                     points = state.points,
                     drawMode = drawMode,
                     initialCenter = initialCenter,
-                    onAddPoints = viewModel::addPoints,
+                    onTap = viewModel::addTap,
+                    onStroke = viewModel::addStroke,
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (state.isRouting) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+                }
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
@@ -117,6 +134,7 @@ fun RoutePlannerScreen(
                 ) {
                     Text(
                         when {
+                            state.isRouting -> "Finding paths…"
                             drawMode -> "Draw with one finger; use two fingers to move the map"
                             state.points.isEmpty() -> "Tap the map to add the start point"
                             else -> "Tap to add the next point"
@@ -149,6 +167,7 @@ fun RoutePlannerScreen(
                     Icon(Icons.Filled.ClearAll, contentDescription = "Clear route")
                 }
             }
+            RoutingSelector(state.routing, viewModel::setRouting)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     Formatters.distance(state.distanceMeters, settings.units),
@@ -199,6 +218,37 @@ fun RoutePlannerScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun RoutingSelector(selected: Routing, onSelect: (Routing) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            Routing.entries.forEachIndexed { index, routing ->
+                SegmentedButton(
+                    selected = routing == selected,
+                    onClick = { onSelect(routing) },
+                    shape = SegmentedButtonDefaults.itemShape(index, Routing.entries.size),
+                    icon = { Icon(routing.icon(), contentDescription = null, Modifier.size(18.dp)) },
+                ) { Text(routing.label) }
+            }
+        }
+        Text(
+            if (selected == Routing.NONE) {
+                "New points and strokes become straight lines."
+            } else {
+                "New points and strokes follow ${selected.label.lowercase()} paths. Their coordinates are sent to ${OsrmRouter.HOST}."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun Routing.icon(): ImageVector = when (this) {
+    Routing.NONE -> Icons.Filled.Timeline
+    Routing.FOOT -> Icons.AutoMirrored.Filled.DirectionsWalk
+    Routing.BIKE -> Icons.AutoMirrored.Filled.DirectionsBike
 }
 
 /** Last cached fix from any provider, used to center an empty planner without waiting for GPS. */

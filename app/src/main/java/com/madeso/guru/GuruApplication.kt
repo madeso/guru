@@ -9,6 +9,7 @@ import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.export.GpxExporter
 import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
+import com.madeso.guru.routing.OsrmRouter
 import com.madeso.guru.steps.StepCounter
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingStateHolder
@@ -26,6 +27,7 @@ class AppContainer(context: Context) {
     val settingsRepository = SettingsRepository(context)
     val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
     val routeRepository = RouteRepository(database.routeDao())
+    val router = OsrmRouter(userAgent = context.packageName)
     val locationSourceFactory = LocationSourceFactory(context)
     val heartRateSensors = HeartRateSensors(context)
     val stepCounter = StepCounter(context)
