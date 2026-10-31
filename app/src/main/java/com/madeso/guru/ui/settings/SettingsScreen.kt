@@ -10,12 +10,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -31,45 +38,40 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.settings.AppSettings
-import com.madeso.guru.data.settings.HealthConnectSettings
-import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.data.settings.GpsAccuracy
+import com.madeso.guru.data.settings.HealthConnectSettings
 import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.ThemeMode
-import com.madeso.guru.domain.UnitSystem
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import com.madeso.guru.domain.Sex
+import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.health.HealthConnectDeleteChoice
 import com.madeso.guru.ui.health.removesFromHealthConnect
-import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     onOpenGear: () -> Unit,
     onOpenHealthConnect: () -> Unit,
+    onOpenMapProviders: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -123,17 +125,19 @@ fun SettingsScreen(
             SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
 
             HorizontalDivider()
-            SectionTitle("Map servers")
-            UrlField(
-                label = "Map tiles",
-                value = settings.tileServerUrl,
-                default = ServerUrls.DEFAULT_TILE_URL,
-                onCommit = viewModel::setTileServerUrl,
-            )
+            SectionTitle("OpenStreetMap")
+            Text(settings.tileProvider.name, style = MaterialTheme.typography.bodyLarge)
             Description(
-                "Tile URL with {z}, {x} and {y} placeholders, or a base URL that serves /{z}/{x}/{y}.png. " +
-                    "Used for OpenStreetMap maps and the route planner.",
+                settings.tileProvider.description.ifBlank { "Your own tile server. Check its usage policy before using it." } +
+                    " Shown on the map: " + settings.tileProvider.attribution.ifBlank { "no attribution" } + ".",
             )
+            OutlinedButton(onClick = onOpenMapProviders, modifier = Modifier.fillMaxWidth()) { Text("Map providers") }
+            Description(
+                "Pick a tile server, edit one or add your own. Used for OpenStreetMap maps and the route planner. " +
+                    "Built-in providers don't need an API key.",
+            )
+            ChoiceSetting("Map colors", MapColors.entries, settings.mapColors, viewModel::setMapColors) { it.label }
+            Description(mapColorsDescription(settings.mapColors))
             UrlField(
                 label = "Routing",
                 value = settings.routingServerUrl,
@@ -177,6 +181,7 @@ fun SettingsScreen(
             HorizontalDivider()
             SectionTitle("Gear")
             OutlinedButton(onClick = onOpenGear, modifier = Modifier.fillMaxWidth()) { Text("Manage gear") }
+            Description("Shoes, bikes and other equipment. Pick gear when starting an activity to track its distance.")
 
             HorizontalDivider()
             SectionTitle("Health Connect")
@@ -184,7 +189,6 @@ fun SettingsScreen(
             OutlinedButton(onClick = onOpenHealthConnect, modifier = Modifier.fillMaxWidth()) {
                 Text("Health Connect sharing")
             }
-            Description("Shoes, bikes and other equipment. Pick gear when starting an activity to track its distance.")
 
             HorizontalDivider()
             SectionTitle("GPS")
@@ -310,6 +314,13 @@ fun SettingsScreen(
         )
     }
 }
+
+private fun mapColorsDescription(colors: MapColors): String = when (colors) {
+    MapColors.NORMAL -> "Tiles are shown as the server draws them."
+    MapColors.GRAYSCALE -> "Tiles are shown in gray so routes stand out."
+    MapColors.NIGHT -> "Tiles are darkened with their colors kept, for use at night."
+    MapColors.AUTO -> "Night colors while the app uses a dark theme, normal otherwise."
+} + " Recoloring happens on this device and works with any tile server."
 
 private fun healthConnectDescription(hc: HealthConnectSettings): String = when {
     !hc.enabled -> "Off. Nothing is shared with Health Connect."

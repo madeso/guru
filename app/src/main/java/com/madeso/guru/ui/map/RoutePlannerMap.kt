@@ -8,9 +8,7 @@ import android.view.MotionEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.viewinterop.AndroidView
 import com.madeso.guru.domain.LatLon
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.TileSystem
@@ -50,7 +48,7 @@ fun RoutePlannerMap(
     }
     val lineColor = PlannedRouteColor.toArgb()
 
-    AndroidView(factory = { mapView }, modifier = modifier.clip(MapShape)) { view ->
+    AttributedMap(mapView, modifier) { view ->
         overlay.points = points
         overlay.drawMode = drawMode
         overlay.onTap = onTap

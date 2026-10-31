@@ -14,9 +14,12 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
+import com.madeso.guru.domain.TileProvider
+import com.madeso.guru.domain.TileProviders
 import com.madeso.guru.domain.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -61,8 +64,12 @@ data class AppSettings(
     val weightKg: Double? = null,
     val birthYear: Int? = null,
     val sex: Sex? = null,
-    /** OpenStreetMap tile URL template with `{z}`, `{x}` and `{y}` placeholders. */
-    val tileServerUrl: String = ServerUrls.DEFAULT_TILE_URL,
+    /** All map tile providers: built-in (possibly edited) followed by the user's own. */
+    val tileProviders: List<TileProvider> = TileProviders.builtIn,
+    /** The provider used for OpenStreetMap maps and the route planner. */
+    val tileProvider: TileProvider = TileProviders.builtIn.first(),
+    /** Recoloring applied to OpenStreetMap tiles. */
+    val mapColors: MapColors = MapColors.NORMAL,
     /** OSRM server used by the route planner's Foot and Bike routing. */
     val routingServerUrl: String = ServerUrls.DEFAULT_ROUTING_URL,
     val healthConnect: HealthConnectSettings = HealthConnectSettings(),
@@ -96,7 +103,11 @@ class SettingsRepository(context: Context) {
         val WEIGHT = doublePreferencesKey("weight_kg")
         val BIRTH_YEAR = intPreferencesKey("birth_year")
         val SEX = stringPreferencesKey("sex")
+        /** Single tile URL stored before providers existed; migrated on the next provider change. */
         val TILE_URL = stringPreferencesKey("tile_server_url")
+        val TILE_PROVIDER = stringPreferencesKey("tile_provider")
+        val TILE_PROVIDERS = stringPreferencesKey("tile_providers")
+        val MAP_COLORS = stringPreferencesKey("map_colors")
         val ROUTING_URL = stringPreferencesKey("routing_server_url")
         val HC_ENABLED = booleanPreferencesKey("health_connect_enabled")
         val HC_TYPES = stringSetPreferencesKey("health_connect_write_types")
@@ -108,6 +119,8 @@ class SettingsRepository(context: Context) {
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         val defaults = AppSettings()
+        val (savedProviders, providerId) = prefs.tileProviders()
+        val providers = TileProviders.merge(savedProviders)
         AppSettings(
             units = prefs[Keys.UNITS].toEnum(defaults.units),
             themeMode = prefs[Keys.THEME].toEnum(defaults.themeMode),
@@ -120,7 +133,9 @@ class SettingsRepository(context: Context) {
             weightKg = prefs[Keys.WEIGHT],
             birthYear = prefs[Keys.BIRTH_YEAR],
             sex = Sex.entries.firstOrNull { it.name == prefs[Keys.SEX] },
-            tileServerUrl = prefs[Keys.TILE_URL] ?: defaults.tileServerUrl,
+            tileProviders = providers,
+            tileProvider = TileProviders.select(providers, providerId),
+            mapColors = prefs[Keys.MAP_COLORS].toEnum(defaults.mapColors),
             routingServerUrl = prefs[Keys.ROUTING_URL] ?: defaults.routingServerUrl,
             healthConnect = HealthConnectSettings(
                 enabled = prefs[Keys.HC_ENABLED] ?: false,
@@ -141,6 +156,7 @@ class SettingsRepository(context: Context) {
     suspend fun setThemeMode(value: ThemeMode) = dataStore.edit { it[Keys.THEME] = value.name }
     suspend fun setLocationProvider(value: LocationProviderType) = dataStore.edit { it[Keys.PROVIDER] = value.name }
     suspend fun setMapStyle(value: MapStyle) = dataStore.edit { it[Keys.MAP_STYLE] = value.name }
+    suspend fun setMapColors(value: MapColors) = dataStore.edit { it[Keys.MAP_COLORS] = value.name }
     suspend fun setGpsAccuracy(value: GpsAccuracy) = dataStore.edit { it[Keys.ACCURACY] = value.name }
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
@@ -166,9 +182,36 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.HC_DELETE] = value.name }
     suspend fun setHealthConnectLastSync(value: Long) = dataStore.edit { it[Keys.HC_LAST_SYNC] = value }
 
-    /** Stores a normalized tile URL template; the default is stored as "not set". */
-    suspend fun setTileServerUrl(value: String) = dataStore.edit {
-        it.setOrRemove(Keys.TILE_URL, value.takeIf { url -> url != ServerUrls.DEFAULT_TILE_URL })
+    /** The user's saved providers (custom ones and edited built-ins) and the selected id. */
+    private fun Preferences.tileProviders(): Pair<List<TileProvider>, String> {
+        val saved = TileProviders.decode(this[Keys.TILE_PROVIDERS])
+        this[Keys.TILE_PROVIDER]?.let { return saved to it }
+        val legacyUrl = this[Keys.TILE_URL] ?: return saved to TileProviders.DEFAULT_ID
+        val (id, migrated) = TileProviders.fromLegacyUrl(legacyUrl, saved)
+        return migrated to id
+    }
+
+    /** Applies [change] to the saved providers and selection, migrating the legacy URL on the way. */
+    private suspend fun editTileProviders(change: (saved: List<TileProvider>, selected: String) -> Pair<List<TileProvider>, String>) =
+        dataStore.edit { prefs ->
+            val (saved, selected) = prefs.tileProviders()
+            val (newSaved, newSelected) = change(saved, selected)
+            prefs.setOrRemove(Keys.TILE_PROVIDERS, TileProviders.encode(newSaved).takeIf { newSaved.isNotEmpty() })
+            prefs[Keys.TILE_PROVIDER] = newSelected
+            prefs.remove(Keys.TILE_URL)
+        }
+
+    suspend fun selectTileProvider(id: String) = editTileProviders { saved, _ -> saved to id }
+
+    /** Adds or updates a provider; an edited built-in provider identical to its default is reset. */
+    suspend fun saveTileProvider(provider: TileProvider) =
+        editTileProviders { saved, selected -> TileProviders.save(saved, provider) to selected }
+
+    /** Deletes a custom provider or resets an edited built-in one. */
+    suspend fun removeTileProvider(id: String) = editTileProviders { saved, selected ->
+        val remaining = saved.filterNot { it.id == id }
+        val stillExists = TileProviders.isBuiltIn(selected) || remaining.any { it.id == selected }
+        remaining to if (stillExists) selected else TileProviders.DEFAULT_ID
     }
 
     /** Stores a normalized routing server URL; the default is stored as "not set". */

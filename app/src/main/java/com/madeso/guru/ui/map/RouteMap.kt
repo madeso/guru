@@ -23,9 +23,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -34,9 +37,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.RoutePoint
-import com.madeso.guru.domain.ServerUrls
+import com.madeso.guru.domain.TileProvider
+import com.madeso.guru.domain.TileProviders
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -49,8 +55,9 @@ import kotlin.math.min
 internal val MapShape = RoundedCornerShape(12.dp)
 private val StartColor = Color(0xFF2E7D32)
 
-/** Map tiles look the same in light and dark theme, so the route uses a fixed high-contrast color. */
+/** The route uses a fixed high-contrast color, lighter when the tiles are recolored for night. */
 private val OsmRouteColor = Color(0xFF1565C0)
+private val OsmNightRouteColor = Color(0xFF64B5F6)
 
 /** Planned routes are drawn wide and translucent beneath the recorded track. */
 internal val PlannedRouteColor = Color(0xB3EF6C00)
@@ -143,20 +150,70 @@ private class OsmViewState {
     var fittedWithPlan = false
 }
 
-/** An osmdroid [MapView] tied to the composition's lifecycle, using the tile server from settings. */
+/** The map colors from settings, with Auto resolved against the current app theme. */
+@Composable
+internal fun rememberMapColors(): MapColors {
+    val context = LocalContext.current
+    val flow = remember(context) {
+        (context.applicationContext as? GuruApplication)?.container?.mapColors ?: MutableStateFlow(MapColors.NORMAL)
+    }
+    val colors by flow.collectAsStateWithLifecycle()
+    return colors.resolve(darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+}
+
+/** The selected tile provider from settings; null until settings are loaded. */
+@Composable
+internal fun rememberTileProviderFlow(): StateFlow<TileProvider?> {
+    val context = LocalContext.current
+    return remember(context) {
+        (context.applicationContext as? GuruApplication)?.container?.tileProvider
+            ?: MutableStateFlow(TileProviders.builtIn.first())
+    }
+}
+
+/** The tile provider's attribution, drawn in the corner of the map as most tile servers require. */
+@Composable
+internal fun MapAttribution(modifier: Modifier = Modifier) {
+    val provider by rememberTileProviderFlow().collectAsStateWithLifecycle()
+    val text = provider?.attribution?.takeIf { it.isNotBlank() } ?: return
+    Text(
+        text,
+        modifier = modifier
+            .padding(4.dp)
+            .background(Color.White.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+        color = Color(0xFF333333),
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** An OpenStreetMap view with the tile provider's attribution in the bottom corner. */
+@Composable
+internal fun AttributedMap(mapView: MapView, modifier: Modifier, update: (MapView) -> Unit) {
+    Box(modifier.clip(MapShape)) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize(), update = update)
+        MapAttribution(Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+/**
+ * An osmdroid [MapView] tied to the composition's lifecycle, using the tile provider and map colors
+ * from settings.
+ */
 @Composable
 internal fun rememberMapView(): MapView {
     val context = LocalContext.current
+    val mapColors = rememberMapColors()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val tileUrlFlow = remember(context) {
-        (context.applicationContext as? GuruApplication)?.container?.tileServerUrl
-            ?: MutableStateFlow(ServerUrls.DEFAULT_TILE_URL)
-    }
-    val tileUrl by tileUrlFlow.collectAsStateWithLifecycle()
+    val providerFlow = rememberTileProviderFlow()
+    val tileUrl = providerFlow.collectAsStateWithLifecycle().value?.url
     val mapView = remember {
         MapView(context).apply {
             // Show nothing from the default server if the configured one isn't known yet.
-            tileUrlFlow.value?.let { setTileSource(tileSourceFor(it)) } ?: setUseDataConnection(false)
+            providerFlow.value?.let { setTileSource(tileSourceFor(it.url)) } ?: setUseDataConnection(false)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(DEFAULT_ZOOM)
@@ -167,6 +224,10 @@ internal fun rememberMapView(): MapView {
         val source = tileSourceFor(url)
         if (mapView.tileProvider.tileSource.name() != source.name()) mapView.setTileSource(source)
         mapView.setUseDataConnection(true)
+    }
+    LaunchedEffect(mapView, mapColors) {
+        mapView.overlayManager.tilesOverlay.setColorFilter(tileColorFilter(mapColors))
+        mapView.invalidate()
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -194,9 +255,9 @@ fun OsmRouteMap(
 ) {
     val mapView = rememberMapView()
     val viewState = remember { OsmViewState() }
-    val lineColor = OsmRouteColor.toArgb()
+    val lineColor = (if (rememberMapColors() == MapColors.NIGHT) OsmNightRouteColor else OsmRouteColor).toArgb()
 
-    AndroidView(factory = { mapView }, modifier = modifier.clip(MapShape)) { view ->
+    AttributedMap(mapView, modifier) { view ->
         view.overlays.clear()
         if (plannedRoute.isNotEmpty()) {
             view.overlays.add(

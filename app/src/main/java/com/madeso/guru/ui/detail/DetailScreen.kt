@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,6 +82,8 @@ fun DetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmSaveRoute by remember { mutableStateOf(false) }
+    var routeName by remember { mutableStateOf("") }
     val healthSync by viewModel.healthSync.collectAsStateWithLifecycle()
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -105,13 +108,8 @@ fun DetailScreen(
                     }) { Icon(Icons.Filled.FileDownload, contentDescription = "Export GPX") }
                     if (points.size >= 2) {
                         IconButton(onClick = {
-                            scope.launch {
-                                val id = viewModel.saveAsRoute("${current.type.label} ${formatDateTime(current.startTime)}")
-                                if (id != null) {
-                                    Toast.makeText(context, "Saved as route", Toast.LENGTH_SHORT).show()
-                                    onOpenRoute(id)
-                                }
-                            }
+                            routeName = "${current.type.label} ${formatDateTime(current.startTime)}"
+                            confirmSaveRoute = true
                         }) { Icon(Icons.Filled.AddRoad, contentDescription = "Save as route") }
                     }
                     IconButton(onClick = { confirmDelete = true }) {
@@ -243,6 +241,41 @@ fun DetailScreen(
                 viewModel.setGear(it)
                 editGear = false
             },
+        )
+    }
+
+    if (confirmSaveRoute) {
+        AlertDialog(
+            onDismissRequest = { confirmSaveRoute = false },
+            title = { Text("Save as route?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Creates a planned route from this activity's GPS track. The activity is not changed.")
+                    OutlinedTextField(
+                        value = routeName,
+                        onValueChange = { routeName = it },
+                        label = { Text("Route name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = routeName.isNotBlank(),
+                    onClick = {
+                        confirmSaveRoute = false
+                        scope.launch {
+                            val id = viewModel.saveAsRoute(routeName.trim())
+                            if (id != null) {
+                                Toast.makeText(context, "Saved as route", Toast.LENGTH_SHORT).show()
+                                onOpenRoute(id)
+                            }
+                        }
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSaveRoute = false }) { Text("Cancel") } },
         )
     }
 

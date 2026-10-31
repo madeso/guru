@@ -7,6 +7,8 @@ import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
+import com.madeso.guru.domain.MapColors
+import com.madeso.guru.domain.TileProvider
 import com.madeso.guru.export.GpxExporter
 import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.heartrate.HeartRateSensors
@@ -33,11 +35,15 @@ class AppContainer(context: Context) {
     private val database = GuruDatabase.create(context)
     val settingsRepository = SettingsRepository(context)
 
-    /** Loaded eagerly so maps can start with the configured tile server; null until read. */
-    val tileServerUrl: StateFlow<String?> = settingsRepository.settings
-        .map { it.tileServerUrl }
+    /** Loaded eagerly so maps can start with the configured tile provider; null until read. */
+    val tileProvider: StateFlow<TileProvider?> = settingsRepository.settings
+        .map { it.tileProvider }
         .distinctUntilChanged()
         .stateIn(appScope, SharingStarted.Eagerly, null)
+    val mapColors: StateFlow<MapColors> = settingsRepository.settings
+        .map { it.mapColors }
+        .distinctUntilChanged()
+        .stateIn(appScope, SharingStarted.Eagerly, MapColors.NORMAL)
     val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
     val routeRepository = RouteRepository(database.routeDao())
     val gearRepository = GearRepository(database.gearDao())

@@ -287,3 +287,58 @@ class HealthSyncTest {
         assertEquals("guru-7-heart-rate-2", HealthSync.clientRecordId(7, "heart-rate", 2))
     }
 }
+
+class MapTilesTest {
+    private val custom = TileProvider("custom-1", "Mine", "https://tiles.example.com/{z}/{x}/{y}.png", "© Me")
+
+    @Test
+    fun builtInProviders_areValidKeylessTileUrlsWithAttribution() {
+        for (provider in TileProviders.builtIn) {
+            assertEquals(provider.url, ServerUrls.normalizeTileUrl(provider.url))
+            assertFalse(provider.url.contains("key", ignoreCase = true))
+            assertTrue(provider.attribution.contains("OpenStreetMap"))
+        }
+    }
+
+    @Test
+    fun merge_replacesEditedBuiltInsAndAppendsCustom() {
+        val edited = TileProviders.builtIn[1].copy(attribution = "edited")
+        val all = TileProviders.merge(listOf(custom, edited))
+        assertEquals(TileProviders.builtIn.size + 1, all.size)
+        assertEquals("edited", all[1].attribution)
+        assertEquals(custom, all.last())
+        assertEquals(TileProviders.DEFAULT_ID, TileProviders.select(all, "deleted").id)
+    }
+
+    @Test
+    fun save_dropsBuiltInEditedBackToDefault() {
+        val original = TileProviders.builtIn[2]
+        val saved = TileProviders.save(emptyList(), original.copy(name = "Renamed"))
+        assertEquals(1, saved.size)
+        assertEquals(emptyList<TileProvider>(), TileProviders.save(saved, original))
+    }
+
+    @Test
+    fun encode_roundTripsAndStripsSeparators() {
+        val tricky = custom.copy(name = "A\u001Eb\u001Fc", description = "notes, with | symbols")
+        val decoded = TileProviders.decode(TileProviders.encode(listOf(tricky, custom)))
+        assertEquals(listOf(tricky.copy(name = "Abc"), custom), decoded)
+        assertEquals(emptyList<TileProvider>(), TileProviders.decode(null))
+    }
+
+    @Test
+    fun legacyUrl_selectsBuiltInOrBecomesCustom() {
+        val topo = TileProviders.builtIn.first { it.id == "opentopomap" }
+        assertEquals(topo.id to emptyList<TileProvider>(), TileProviders.fromLegacyUrl(topo.url, emptyList()))
+        val (id, saved) = TileProviders.fromLegacyUrl("https://x.example/{z}/{x}/{y}.png", listOf(custom))
+        assertEquals("custom-2", id)
+        assertEquals("https://x.example/{z}/{x}/{y}.png", saved.last().url)
+    }
+
+    @Test
+    fun autoColors_followTheme() {
+        assertEquals(MapColors.NIGHT, MapColors.AUTO.resolve(darkTheme = true))
+        assertEquals(MapColors.NORMAL, MapColors.AUTO.resolve(darkTheme = false))
+        assertEquals(MapColors.GRAYSCALE, MapColors.GRAYSCALE.resolve(darkTheme = true))
+    }
+}

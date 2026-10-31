@@ -11,6 +11,7 @@ import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
@@ -42,6 +43,7 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
     fun setThemeMode(value: ThemeMode) = update { repo.setThemeMode(value) }
     fun setLocationProvider(value: LocationProviderType) = update { repo.setLocationProvider(value) }
     fun setMapStyle(value: MapStyle) = update { repo.setMapStyle(value) }
+    fun setMapColors(value: MapColors) = update { repo.setMapColors(value) }
     fun setGpsAccuracy(value: GpsAccuracy) = update { repo.setGpsAccuracy(value) }
     fun setGpsIntervalSeconds(value: Int) = update { repo.setGpsIntervalSeconds(value) }
     fun setKeepScreenOn(value: Boolean) = update { repo.setKeepScreenOn(value) }
@@ -69,13 +71,6 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
         val year = text.trim().toIntOrNull()
         if (year == null || year !in 1900..Year.now().value) return false
         update { repo.setBirthYear(year) }
-        return true
-    }
-
-    /** Returns false if [text] is not a usable tile URL; an empty value restores the default. */
-    fun setTileServerUrl(text: String): Boolean {
-        val url = if (text.isBlank()) ServerUrls.DEFAULT_TILE_URL else ServerUrls.normalizeTileUrl(text) ?: return false
-        update { repo.setTileServerUrl(url) }
         return true
     }
 
