@@ -1,10 +1,10 @@
 package com.madeso.guru.ui
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Settings
@@ -15,7 +15,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -39,7 +38,12 @@ import com.madeso.guru.ui.routes.RoutePlannerScreen
 import com.madeso.guru.ui.routes.RoutePlannerViewModel
 import com.madeso.guru.ui.routes.RoutesScreen
 import com.madeso.guru.ui.settings.SettingsScreen
+import com.madeso.guru.ui.presets.PresetEditorScreen
+import com.madeso.guru.ui.presets.PresetEditorViewModel
+import com.madeso.guru.ui.presets.PresetsScreen
 import com.madeso.guru.ui.stats.StatsScreen
+import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.ui.track.TrackScreen
 
 object Routes {
@@ -47,6 +51,12 @@ object Routes {
     const val ACTIVITIES = "activities"
     const val SETTINGS = "settings"
     const val STATS = "stats"
+    const val PRESETS = "presets"
+    const val PRESET_EDITOR = "preset/edit?" +
+        "${PresetEditorViewModel.ARG_ID}={${PresetEditorViewModel.ARG_ID}}&" +
+        "${PresetEditorViewModel.ARG_TYPE}={${PresetEditorViewModel.ARG_TYPE}}&" +
+        "${PresetEditorViewModel.ARG_ROUTE}={${PresetEditorViewModel.ARG_ROUTE}}&" +
+        "${PresetEditorViewModel.ARG_GEAR}={${PresetEditorViewModel.ARG_GEAR}}"
     const val ROUTES = "routes"
     const val GEAR = "gear"
     const val MAP_PROVIDERS = "map-providers"
@@ -58,6 +68,17 @@ object Routes {
 
     fun detail(id: Long) = "activity/$id"
     fun activityMap(id: Long) = "activity/$id/map"
+    fun editPreset(id: Long) = "preset/edit?${PresetEditorViewModel.ARG_ID}=$id"
+
+    /** Editor for a new preset prefilled with the given start options. */
+    fun newPreset(type: ActivityType? = null, routeId: Long? = null, gearIds: Set<Long> = emptySet()): String {
+        val args = buildList {
+            if (type != null) add("${PresetEditorViewModel.ARG_TYPE}=${type.name}")
+            if (routeId != null) add("${PresetEditorViewModel.ARG_ROUTE}=$routeId")
+            if (gearIds.isNotEmpty()) add("${PresetEditorViewModel.ARG_GEAR}=${StartPresets.encodeGearIds(gearIds)}")
+        }
+        return "preset/edit" + if (args.isEmpty()) "" else "?" + args.joinToString("&")
+    }
     fun planner(id: Long? = null) = if (id == null) "route" else "route?${RoutePlannerViewModel.ARG_ID}=$id"
 }
 
@@ -67,7 +88,6 @@ private val TopLevelDestinations = listOf(
     TopLevelDestination(Routes.TRACK, "Track", Icons.Filled.PlayCircle),
     TopLevelDestination(Routes.ROUTES, "Routes", Icons.Filled.Route),
     TopLevelDestination(Routes.ACTIVITIES, "Activities", Icons.AutoMirrored.Filled.List),
-    TopLevelDestination(Routes.STATS, "Stats", Icons.Filled.BarChart),
     TopLevelDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
@@ -119,10 +139,17 @@ fun GuruApp(
             modifier = if (edgeToEdge) Modifier else Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
             composable(Routes.TRACK) {
-                TrackScreen(onFinished = { id -> navController.navigate(Routes.detail(id)) })
+                TrackScreen(
+                    onFinished = { id -> navController.navigate(Routes.detail(id)) },
+                    onOpenPresets = { navController.navigate(Routes.PRESETS) },
+                    onSavePreset = { type, routeId, gearIds -> navController.navigate(Routes.newPreset(type, routeId, gearIds)) },
+                )
             }
             composable(Routes.ACTIVITIES) {
-                ActivitiesScreen(onOpenActivity = { id -> navController.navigate(Routes.detail(id)) })
+                ActivitiesScreen(
+                    onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
+                    onOpenStats = { navController.navigate(Routes.STATS) },
+                )
             }
             composable(Routes.ROUTES) {
                 RoutesScreen(
@@ -130,10 +157,36 @@ fun GuruApp(
                     onNewRoute = { navController.navigate(Routes.planner()) },
                 )
             }
-            composable(Routes.STATS) { StatsScreen() }
+            composable(Routes.STATS) { StatsScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.PRESETS) {
+                PresetsScreen(
+                    onBack = { navController.popBackStack() },
+                    onNew = { navController.navigate(Routes.newPreset()) },
+                    onEdit = { id -> navController.navigate(Routes.editPreset(id)) },
+                    // Back to the Track tab, dropping whatever was opened on top of it.
+                    onUsed = {
+                        navController.navigate(Routes.TRACK) {
+                            popUpTo(navController.graph.findStartDestination().id)
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(
+                Routes.PRESET_EDITOR,
+                arguments = listOf(
+                    navArgument(PresetEditorViewModel.ARG_ID) { type = NavType.LongType; defaultValue = 0L },
+                    navArgument(PresetEditorViewModel.ARG_TYPE) { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument(PresetEditorViewModel.ARG_ROUTE) { type = NavType.LongType; defaultValue = 0L },
+                    navArgument(PresetEditorViewModel.ARG_GEAR) { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) {
+                PresetEditorScreen(onDone = { navController.popBackStack() })
+            }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onOpenGear = { navController.navigate(Routes.GEAR) },
+                    onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
                 )

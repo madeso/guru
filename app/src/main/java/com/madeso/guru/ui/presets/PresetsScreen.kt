@@ -1,0 +1,205 @@
+package com.madeso.guru.ui.presets
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.ui.common.BackTopBar
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PresetsScreen(
+    onBack: () -> Unit,
+    onNew: () -> Unit,
+    onEdit: (Long) -> Unit,
+    /** Called after the preset was handed to the Track screen. */
+    onUsed: () -> Unit,
+    viewModel: PresetsViewModel = viewModel(factory = PresetsViewModel.Factory),
+) {
+    val presets by viewModel.presets.collectAsStateWithLifecycle()
+    val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    var selected by remember { mutableStateOf<PresetItem?>(null) }
+    var deleting by remember { mutableStateOf<PresetItem?>(null) }
+
+    Scaffold(
+        topBar = { BackTopBar("Start presets", onBack) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onNew,
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("New preset") },
+            )
+        },
+    ) { padding ->
+        val list = presets
+        when {
+            list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            list.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "No presets yet.\nA preset remembers an activity type, a route to follow and gear, " +
+                        "so starting a regular workout is one tap. Create one here or with " +
+                        "Save as preset on the Track screen.",
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            else -> LazyColumn(
+                modifier = Modifier.padding(padding).fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(list, key = { it.preset.id }) { item ->
+                    PresetCard(item, onClick = { selected = item })
+                }
+            }
+        }
+    }
+
+    selected?.let { item ->
+        ModalBottomSheet(onDismissRequest = { selected = null }) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+                Text(
+                    item.preset.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+                SheetAction(
+                    Icons.Filled.PlayArrow,
+                    "Use",
+                    supporting = if (tracking) "Finish the current activity first" else "Fill in the Track screen",
+                    enabled = !tracking,
+                ) {
+                    selected = null
+                    viewModel.use(item.preset.id)
+                    onUsed()
+                }
+                SheetAction(Icons.Filled.Edit, "Edit") {
+                    selected = null
+                    onEdit(item.preset.id)
+                }
+                SheetAction(Icons.Filled.Delete, "Delete", destructive = true) {
+                    selected = null
+                    deleting = item
+                }
+            }
+        }
+    }
+
+    deleting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${item.preset.name}?") },
+            text = { Text("The preset is removed. Activities, routes and gear are not affected.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete(item.preset.id)
+                        deleting = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SheetAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    supporting: String? = null,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val color = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        destructive -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    ListItem(
+        headlineContent = { Text(label) },
+        supportingContent = supporting?.let { { Text(it) } },
+        leadingContent = { Icon(icon, contentDescription = null) },
+        colors = ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            headlineColor = color,
+            leadingIconColor = color,
+        ),
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp),
+    )
+}
+
+@Composable
+private fun PresetCard(item: PresetItem, onClick: () -> Unit) {
+    val preset = item.preset
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(item.icon.imageFor(preset.type), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.size(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(preset.name, style = MaterialTheme.typography.titleMedium)
+                val details = buildList {
+                    add(preset.type.label)
+                    when {
+                        item.routeName != null -> add(item.routeName)
+                        item.routeMissing -> add("route deleted")
+                    }
+                    addAll(item.gearNames)
+                    if (item.unavailableGear > 0) add("${item.unavailableGear} gear unavailable")
+                }
+                Text(
+                    details.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}

@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     onOpenGear: () -> Unit,
+    onOpenPresets: () -> Unit,
     onOpenHealthConnect: () -> Unit,
     onOpenMapProviders: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
@@ -182,6 +183,9 @@ fun SettingsScreen(
             SectionTitle("Gear")
             OutlinedButton(onClick = onOpenGear, modifier = Modifier.fillMaxWidth()) { Text("Manage gear") }
             Description("Shoes, bikes and other equipment. Pick gear when starting an activity to track its distance.")
+            SectionTitle("Start presets")
+            OutlinedButton(onClick = onOpenPresets, modifier = Modifier.fillMaxWidth()) { Text("Manage start presets") }
+            Description("Saved combinations of activity type, route and gear to quickly fill in the Track screen.")
 
             HorizontalDivider()
             SectionTitle("Health Connect")
@@ -289,7 +293,7 @@ fun SettingsScreen(
             title = { Text("Delete all data?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("All activities, planned routes and gear will be permanently removed from this device.")
+                    Text("All activities, planned routes, gear and start presets will be permanently removed from this device.")
                     if (hasHealthConnectData) {
                         HealthConnectDeleteChoice(
                             settings.healthConnect.deleteBehavior,

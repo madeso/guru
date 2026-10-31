@@ -25,6 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +47,7 @@ import com.madeso.guru.ui.common.icon
 @Composable
 fun ActivitiesScreen(
     onOpenActivity: (Long) -> Unit,
+    onOpenStats: () -> Unit,
     viewModel: ActivitiesViewModel = viewModel(factory = ActivitiesViewModel.Factory),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
@@ -59,7 +63,10 @@ fun ActivitiesScreen(
             onImportAsRoutes = viewModel::importAsRoutes,
         )
     }
-    Scaffold(topBar = { TitleTopBar("Activities") { ImportGpxButton(viewModel::readGpx) } }) { padding ->
+    Scaffold(topBar = { TitleTopBar("Activities") {
+        IconButton(onClick = onOpenStats) { Icon(Icons.Filled.BarChart, contentDescription = "Stats") }
+        ImportGpxButton(viewModel::readGpx)
+    } }) { padding ->
         val list = activities
         when {
             list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {

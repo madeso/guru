@@ -42,17 +42,17 @@ import com.madeso.guru.domain.TypeStats
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
-import com.madeso.guru.ui.common.TitleTopBar
+import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.common.plural
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun StatsScreen(viewModel: StatsViewModel = viewModel(factory = StatsViewModel.Factory)) {
+fun StatsScreen(onBack: () -> Unit, viewModel: StatsViewModel = viewModel(factory = StatsViewModel.Factory)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    Scaffold(topBar = { TitleTopBar("Stats") }) { padding ->
+    Scaffold(topBar = { BackTopBar("Stats", onBack) }) { padding ->
         val s = state
         if (s == null) {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {

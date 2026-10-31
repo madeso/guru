@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.track
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
@@ -7,6 +8,7 @@ import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
@@ -14,11 +16,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class TrackViewModel(private val app: GuruApplication) : ViewModel() {
+class TrackViewModel(private val app: GuruApplication, private val handle: SavedStateHandle) : ViewModel() {
+    private val presets = app.container.startPresetRepository
+
     val state: StateFlow<TrackingState> = app.container.trackingState.state
 
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
@@ -27,38 +33,101 @@ class TrackViewModel(private val app: GuruApplication) : ViewModel() {
     val routes: StateFlow<List<RouteEntity>> = app.container.routeRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Gear that can be picked when starting, i.e. everything not retired. */
-    val gear: StateFlow<List<GearUsage>> = app.container.gearRepository.observeUsage()
+    private val availableGear = app.container.gearRepository.observeUsage()
         .map { list -> list.filterNot { it.gear.retired } }
+
+    /** Gear that can be picked when starting, i.e. everything not retired. */
+    val gear: StateFlow<List<GearUsage>> = availableGear
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _selectedGear = MutableStateFlow<Set<Long>>(emptySet())
-    val selectedGear: StateFlow<Set<Long>> = _selectedGear.asStateFlow()
-    private var gearDefaultsType: ActivityType? = null
+    val selectedType: StateFlow<ActivityType> = handle.getStateFlow(KEY_TYPE, ActivityType.RUN)
+    val selectedRouteId: StateFlow<Long?> = handle.getStateFlow(KEY_ROUTE, null)
+    val selectedGear: StateFlow<Set<Long>> = handle.getStateFlow(KEY_GEAR, LongArray(0))
+        .map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty())
 
-    /** Preselects the gear used on the latest activity of [type] whenever the type changes. */
-    fun onTypeSelected(type: ActivityType) {
-        if (type == gearDefaultsType) return
-        gearDefaultsType = type
+    private val _message = MutableStateFlow<String?>(null)
+
+    /** One-shot note for the user, e.g. what could not be applied from a preset. */
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    /** Bumped on every selection so a slow gear default lookup can't overwrite a newer choice. */
+    private var gearRequest = 0
+
+    init {
+        if (!handle.contains(KEY_GEAR)) loadDefaultGear(selectedType.value)
         viewModelScope.launch {
-            val ids = app.container.gearRepository.lastUsedFor(type).toSet()
-            if (gearDefaultsType == type) _selectedGear.value = ids
+            presets.pendingUse.filterNotNull().collect { id -> applyPreset(id) }
         }
     }
 
-    fun setSelectedGear(ids: Set<Long>) {
-        _selectedGear.value = ids
+    /** Selects [type] and preselects the gear used on the latest activity of that type. */
+    fun selectType(type: ActivityType) {
+        if (type == selectedType.value) return
+        handle[KEY_TYPE] = type
+        loadDefaultGear(type)
     }
 
-    fun start(type: ActivityType, routeId: Long?) {
+    fun selectRoute(id: Long?) {
+        handle[KEY_ROUTE] = id
+    }
+
+    fun setSelectedGear(ids: Set<Long>) {
+        gearRequest++
+        handle[KEY_GEAR] = ids.toLongArray()
+    }
+
+    private fun loadDefaultGear(type: ActivityType) {
+        val request = ++gearRequest
+        viewModelScope.launch {
+            val ids = app.container.gearRepository.lastUsedFor(type)
+            if (request == gearRequest) handle[KEY_GEAR] = ids.toLongArray()
+        }
+    }
+
+    private suspend fun applyPreset(id: Long) {
+        presets.clearUse(id)
+        val preset = presets.get(id) ?: run {
+            _message.value = "Preset no longer exists"
+            return
+        }
+        val routeIds = app.container.routeRepository.observeAll().first().map { it.id }.toSet()
+        val gearIds = availableGear.first().map { it.gear.id }.toSet()
+        val resolved = StartPresets.resolve(
+            preset.type,
+            preset.routeId,
+            StartPresets.decodeGearIds(preset.gearIds),
+            routeIds,
+            gearIds,
+        )
+        gearRequest++
+        handle[KEY_TYPE] = resolved.selection.type
+        handle[KEY_ROUTE] = resolved.selection.routeId
+        handle[KEY_GEAR] = resolved.selection.gearIds.toLongArray()
+        _message.value = buildList {
+            add("Using ${preset.name}")
+            addAll(resolved.warnings)
+        }.joinToString(". ")
+    }
+
+    fun messageShown() {
+        _message.value = null
+    }
+
+    fun start() {
         val available = gear.value.map { it.gear.id }.toSet()
-        TrackingService.start(app, type, routeId, _selectedGear.value.filter { it in available })
+        val routeId = selectedRouteId.value?.takeIf { id -> routes.value.any { it.id == id } }
+        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available })
     }
     fun pause() = TrackingService.pause(app)
     fun resume() = TrackingService.resume(app)
     fun stop() = TrackingService.stop(app)
 
     companion object {
-        val Factory = guruViewModelFactory { app, _ -> TrackViewModel(app) }
+        private const val KEY_TYPE = "type"
+        private const val KEY_ROUTE = "route"
+        private const val KEY_GEAR = "gear"
+
+        val Factory = guruViewModelFactory { app, handle -> TrackViewModel(app, handle) }
     }
 }

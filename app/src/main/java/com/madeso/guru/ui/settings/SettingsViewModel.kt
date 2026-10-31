@@ -101,6 +101,7 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
         container.activityRepository.deleteAll()
         container.routeRepository.deleteAll()
         container.gearRepository.deleteAll()
+        container.startPresetRepository.deleteAll()
         return null
     }
 
