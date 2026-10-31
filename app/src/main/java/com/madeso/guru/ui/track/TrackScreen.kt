@@ -100,6 +100,7 @@ fun TrackScreen(
     val selectedRouteId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
     val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.applyPendingPresets() }
     val context = LocalContext.current
     LaunchedEffect(message) {
         message?.let {

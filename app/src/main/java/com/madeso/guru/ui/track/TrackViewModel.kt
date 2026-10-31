@@ -56,9 +56,14 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
 
     init {
         if (!handle.contains(KEY_GEAR)) loadDefaultGear(selectedType.value)
-        viewModelScope.launch {
-            presets.pendingUse.filterNotNull().collect { id -> applyPreset(id) }
-        }
+    }
+
+    /**
+     * Applies presets chosen with Use. Called while the Track screen is shown, so the visible screen
+     * takes the request rather than an older Track entry kept further down the back stack.
+     */
+    suspend fun applyPendingPresets() {
+        presets.pendingUse.filterNotNull().collect { id -> applyPreset(id) }
     }
 
     /** Selects [type] and preselects the gear used on the latest activity of that type. */

@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,9 +15,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +55,7 @@ import com.madeso.guru.data.settings.GpsAccuracy
 import com.madeso.guru.data.settings.HealthConnectSettings
 import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
@@ -124,6 +129,15 @@ fun SettingsScreen(
                 },
             )
             SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
+            DropdownSetting("Start screen", StartScreen.entries, settings.startScreen, viewModel::setStartScreen) { it.label }
+            SwitchSetting("Open Track while recording", settings.trackWhileRecording, viewModel::setTrackWhileRecording)
+            Description(
+                if (settings.trackWhileRecording) {
+                    "While an activity is being recorded, Guru opens on Track instead of the start screen."
+                } else {
+                    "Guru always opens on the start screen, even while an activity is being recorded."
+                },
+            )
 
             HorizontalDivider()
             SectionTitle("OpenStreetMap")
@@ -370,6 +384,38 @@ private fun <T> ChoiceSetting(
                     onClick = { onSelect(option) },
                     shape = SegmentedButtonDefaults.itemShape(index, options.size),
                 ) { Text(label(option), maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** A setting with too many options for segmented buttons. */
+@Composable
+private fun <T> DropdownSetting(
+    title: String,
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: (T) -> String,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Box {
+            OutlinedButton(onClick = { expanded = true }) {
+                Text(label(selected), maxLines = 1)
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                for (option in options) {
+                    DropdownMenuItem(
+                        text = { Text(label(option)) },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
+                }
             }
         }
     }

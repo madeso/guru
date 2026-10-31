@@ -9,6 +9,7 @@ import com.madeso.guru.data.settings.GpsAccuracy
 import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.MapColors
@@ -47,6 +48,8 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
     fun setGpsAccuracy(value: GpsAccuracy) = update { repo.setGpsAccuracy(value) }
     fun setGpsIntervalSeconds(value: Int) = update { repo.setGpsIntervalSeconds(value) }
     fun setKeepScreenOn(value: Boolean) = update { repo.setKeepScreenOn(value) }
+    fun setStartScreen(value: StartScreen) = update { repo.setStartScreen(value) }
+    fun setTrackWhileRecording(value: Boolean) = update { repo.setTrackWhileRecording(value) }
     fun setHeartRateSensor(value: HeartRateSensor?) = update { repo.setHeartRateSensor(value) }
     fun setSex(value: Sex?) = update { repo.setSex(value) }
 

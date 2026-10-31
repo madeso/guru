@@ -1,5 +1,7 @@
 package com.madeso.guru.ui
 
+import com.madeso.guru.data.settings.StartScreen
+import com.madeso.guru.data.settings.StartTarget
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -67,6 +69,14 @@ object Routes {
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
 
     fun detail(id: Long) = "activity/$id"
+    fun forStartScreen(screen: StartScreen): String = when (screen) {
+        StartScreen.TRACK, StartScreen.LAST_USED -> TRACK
+        StartScreen.ROUTES -> ROUTES
+        StartScreen.ACTIVITIES -> ACTIVITIES
+        StartScreen.SETTINGS -> SETTINGS
+        StartScreen.STATS -> STATS
+        StartScreen.PRESETS -> PRESETS
+    }
     fun activityMap(id: Long) = "activity/$id/map"
     fun editPreset(id: Long) = "preset/edit?${PresetEditorViewModel.ARG_ID}=$id"
 
@@ -82,18 +92,27 @@ object Routes {
     fun planner(id: Long? = null) = if (id == null) "route" else "route?${RoutePlannerViewModel.ARG_ID}=$id"
 }
 
-private data class TopLevelDestination(val route: String, val label: String, val icon: ImageVector)
+private data class TopLevelDestination(val screen: StartScreen, val label: String, val icon: ImageVector) {
+    val route: String get() = Routes.forStartScreen(screen)
+}
 
 private val TopLevelDestinations = listOf(
-    TopLevelDestination(Routes.TRACK, "Track", Icons.Filled.PlayCircle),
-    TopLevelDestination(Routes.ROUTES, "Routes", Icons.Filled.Route),
-    TopLevelDestination(Routes.ACTIVITIES, "Activities", Icons.AutoMirrored.Filled.List),
-    TopLevelDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
+    TopLevelDestination(StartScreen.TRACK, "Track", Icons.Filled.PlayCircle),
+    TopLevelDestination(StartScreen.ROUTES, "Routes", Icons.Filled.Route),
+    TopLevelDestination(StartScreen.ACTIVITIES, "Activities", Icons.AutoMirrored.Filled.List),
+    TopLevelDestination(StartScreen.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
 @Composable
 fun GuruApp(
     navController: NavHostController = rememberNavController(),
+    /** Where the app opens; its tab is the start destination, so Back there leaves the app. */
+    startTarget: StartTarget = StartTarget(StartScreen.TRACK),
+    /** Whether [StartTarget.overlay] still has to be opened (only on a fresh launch). */
+    openStartOverlay: Boolean = false,
+    onStartOverlayOpened: () -> Unit = {},
+    /** Called when a bottom bar tab becomes the current screen. */
+    onTabShown: (StartScreen) -> Unit = {},
     /** Screen to open on top of the start screen, e.g. when launched from Health Connect. */
     deepLinkRoute: String? = null,
     onDeepLinkHandled: () -> Unit = {},
@@ -104,8 +123,19 @@ fun GuruApp(
             onDeepLinkHandled()
         }
     }
+    LaunchedEffect(openStartOverlay) {
+        val overlay = startTarget.overlay
+        if (openStartOverlay && overlay != null) {
+            navController.navigate(Routes.forStartScreen(overlay)) { launchSingleTop = true }
+        }
+        if (openStartOverlay) onStartOverlayOpened()
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val currentTab = TopLevelDestinations.firstOrNull { it.route == currentDestination?.route }?.screen
+    LaunchedEffect(currentTab) {
+        if (currentTab != null) onTabShown(currentTab)
+    }
     val showBottomBar = TopLevelDestinations.any { it.route == currentDestination?.route }
 
     Scaffold(
@@ -135,7 +165,7 @@ fun GuruApp(
         val edgeToEdge = currentDestination?.route == Routes.ACTIVITY_MAP
         NavHost(
             navController = navController,
-            startDestination = Routes.TRACK,
+            startDestination = Routes.forStartScreen(startTarget.tab),
             modifier = if (edgeToEdge) Modifier else Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
             composable(Routes.TRACK) {
