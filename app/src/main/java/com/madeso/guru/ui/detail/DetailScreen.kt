@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.Stat
@@ -91,6 +92,18 @@ fun DetailScreen(onBack: () -> Unit, viewModel: DetailViewModel = viewModel(fact
             }
             return@Scaffold
         }
+        // Activities recorded before calories were stored get an estimate from the current profile.
+        val calories = remember(current, heartRate, settings) {
+            current.calories ?: settings.profile().let { profile ->
+                Energy.calories(
+                    current.type,
+                    profile,
+                    current.durationMs,
+                    current.distanceMeters,
+                    Energy.heartRateEnergy(heartRate.map { it.time to it.bpm }, profile),
+                )
+            }
+        }
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -124,8 +137,21 @@ fun DetailScreen(onBack: () -> Unit, viewModel: DetailViewModel = viewModel(fact
                             ),
                         )
                     }
+                    StatRow(
+                        listOfNotNull(
+                            current.steps?.let { Stat("Steps", Formatters.steps(it)) },
+                            Stat("Calories", Formatters.calories(calories)),
+                            Stat("Water loss", Formatters.water(Energy.waterMl(calories), settings.units)),
+                        ),
+                    )
                 }
             }
+            Text(
+                "Calories and water loss are estimates" +
+                    if (settings.weightKg == null) "; set your weight in Settings for better accuracy." else ".",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             HeartRateChart(heartRate, Modifier.fillMaxWidth().height(160.dp))
             RouteMap(
                 points = points,

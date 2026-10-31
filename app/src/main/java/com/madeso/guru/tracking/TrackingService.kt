@@ -20,12 +20,14 @@ import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
 import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.heartrate.SensorEvent
 import com.madeso.guru.heartrate.hasBluetoothConnectPermission
 import com.madeso.guru.location.LocationConfig
 import com.madeso.guru.location.hasLocationPermission
+import com.madeso.guru.steps.hasActivityRecognitionPermission
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -36,6 +38,7 @@ class TrackingService : LifecycleService() {
     private val holder get() = container.trackingState
     private var locationJob: Job? = null
     private var heartRateJob: Job? = null
+    private var stepJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -74,8 +77,10 @@ class TrackingService : LifecycleService() {
         lifecycleScope.launch {
             val startTime = System.currentTimeMillis()
             val id = container.activityRepository.startActivity(type, startTime)
-            val sensor = container.settingsRepository.current().heartRateSensor
+            val settings = container.settingsRepository.current()
+            val sensor = settings.heartRateSensor
                 ?.takeIf { hasBluetoothConnectPermission() && promoteToConnectedDevice(type) }
+            val countSteps = type.countsSteps && container.stepCounter.isSupported && hasActivityRecognitionPermission()
             holder.value = TrackingState.Active(
                 activityId = id,
                 type = type,
@@ -88,9 +93,36 @@ class TrackingService : LifecycleService() {
                 points = emptyList(),
                 lastAccuracy = null,
                 heartRate = sensor?.let { HeartRateStatus(it.name) },
+                steps = if (countSteps) 0 else null,
+                profile = settings.profile(),
             )
             startLocationUpdates()
             sensor?.let { startHeartRate(it) }
+            if (countSteps) startSteps()
+        }
+    }
+
+    private fun startSteps() {
+        stepJob?.cancel()
+        stepJob = lifecycleScope.launch {
+            var last: Long? = null
+            var lastStored = 0L
+            container.stepCounter.counts()
+                .catch { Log.w(TAG, "Step counter failed", it) }
+                .collect { count ->
+                    val s = holder.value as? TrackingState.Active ?: return@collect
+                    val previous = last
+                    last = count
+                    // Steps taken while paused only move the baseline.
+                    if (previous == null || s.paused || count <= previous) return@collect
+                    val steps = (s.steps ?: 0) + (count - previous).toInt()
+                    holder.value = s.copy(steps = steps)
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastStored >= STEP_STORE_INTERVAL_MS) {
+                        lastStored = now
+                        container.activityRepository.updateSteps(s.activityId, steps)
+                    }
+                }
         }
     }
 
@@ -111,6 +143,7 @@ class TrackingService : LifecycleService() {
         heartRateJob?.cancel()
         heartRateJob = lifecycleScope.launch {
             var lastStored = 0L
+            var lastSample: Pair<Long, Int>? = null
             container.heartRateSensors.connect(sensor.address)
                 .catch { Log.w(TAG, "Heart rate sensor failed", it) }
                 .collect { event ->
@@ -121,10 +154,22 @@ class TrackingService : LifecycleService() {
                             holder.value = s.copy(heartRate = status.copy(connected = false, bpm = null))
                         SensorEvent.Connected -> holder.value = s.copy(heartRate = status.copy(connected = true))
                         is SensorEvent.Measurement -> {
-                            holder.value = s.copy(heartRate = status.copy(connected = true, bpm = event.bpm))
                             val now = System.currentTimeMillis()
-                            if (!s.paused && now - lastStored >= MIN_HEART_RATE_INTERVAL_MS) {
+                            val store = !s.paused && now - lastStored >= MIN_HEART_RATE_INTERVAL_MS
+                            var energy = s.heartRateEnergy
+                            if (store) {
+                                // Same intervals as the stored samples, so the live estimate matches the saved one.
+                                lastSample?.let { (time, bpm) ->
+                                    energy += Energy.heartRateInterval(time, bpm, now, s.profile)
+                                }
+                                lastSample = now to event.bpm
                                 lastStored = now
+                            }
+                            holder.value = s.copy(
+                                heartRate = status.copy(connected = true, bpm = event.bpm),
+                                heartRateEnergy = energy,
+                            )
+                            if (store) {
                                 container.activityRepository.addHeartRate(
                                     HeartRateSampleEntity(activityId = s.activityId, time = now, bpm = event.bpm),
                                 )
@@ -144,6 +189,7 @@ class TrackingService : LifecycleService() {
         updateNotification(paused)
         container.appScope.launch {
             container.activityRepository.updateProgress(s.activityId, paused.accumulatedMs, paused.distanceMeters)
+            paused.steps?.let { container.activityRepository.updateSteps(s.activityId, it) }
         }
     }
 
@@ -168,6 +214,7 @@ class TrackingService : LifecycleService() {
     private fun stopTracking() {
         locationJob?.cancel()
         heartRateJob?.cancel()
+        stepJob?.cancel()
         finishActiveActivity()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -179,7 +226,7 @@ class TrackingService : LifecycleService() {
         val duration = s.elapsedMs()
         val end = System.currentTimeMillis()
         container.appScope.launch {
-            container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters)
+            container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters, s.steps, s.profile)
         }
     }
 
@@ -235,6 +282,7 @@ class TrackingService : LifecycleService() {
     override fun onDestroy() {
         locationJob?.cancel()
         heartRateJob?.cancel()
+        stepJob?.cancel()
         // Persist the activity if the service is torn down without an explicit stop.
         finishActiveActivity()
         super.onDestroy()
@@ -301,6 +349,9 @@ class TrackingService : LifecycleService() {
 
         /** Sensors usually report about once per second; anything faster is not stored. */
         private const val MIN_HEART_RATE_INTERVAL_MS = 1_000L
+
+        /** Steps are persisted at most this often; the final count is saved on pause and finish. */
+        private const val STEP_STORE_INTERVAL_MS = 10_000L
 
         fun createNotificationChannel(context: Context) {
             val channel = NotificationChannel(CHANNEL_ID, "Activity tracking", NotificationManager.IMPORTANCE_LOW)

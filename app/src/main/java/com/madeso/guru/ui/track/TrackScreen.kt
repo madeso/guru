@@ -60,6 +60,7 @@ import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityCategory
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.tracking.TrackingState
@@ -180,10 +181,11 @@ private fun StartContent(
         }
         Button(
             onClick = {
-                val required = if (heartRateSensor != null) {
-                    TrackingPermissions + Manifest.permission.BLUETOOTH_CONNECT
-                } else {
-                    TrackingPermissions
+                val required = buildList {
+                    addAll(TrackingPermissions)
+                    if (heartRateSensor != null) add(Manifest.permission.BLUETOOTH_CONNECT)
+                    // Optional: tracking starts without it, just without steps.
+                    if (selectedType.countsSteps) add(Manifest.permission.ACTIVITY_RECOGNITION)
                 }
                 val missing = required.filter {
                     ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -215,6 +217,7 @@ private fun ActiveContent(
         }
     }
     val elapsed = state.elapsedMs(now)
+    val calories = state.calories(now)
     var confirmStop by remember { mutableStateOf(false) }
 
     val view = LocalView.current
@@ -259,6 +262,13 @@ private fun ActiveContent(
                         hr.bpm?.let { "$it bpm" } ?: "--",
                     )
                 },
+            ),
+        )
+        StatRow(
+            listOfNotNull(
+                state.steps?.let { Stat("Steps", Formatters.steps(it)) },
+                Stat("Calories", Formatters.calories(calories)),
+                Stat("Water loss", Formatters.water(Energy.waterMl(calories), settings.units)),
             ),
         )
         RouteMap(

@@ -10,6 +10,8 @@ import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.ThemeMode
+import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.heartrate.FoundSensor
 import com.madeso.guru.tracking.TrackingState
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Year
 
 class SettingsViewModel(app: GuruApplication) : ViewModel() {
     private val container = app.container
@@ -42,6 +45,31 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
     fun setGpsIntervalSeconds(value: Int) = update { repo.setGpsIntervalSeconds(value) }
     fun setKeepScreenOn(value: Boolean) = update { repo.setKeepScreenOn(value) }
     fun setHeartRateSensor(value: HeartRateSensor?) = update { repo.setHeartRateSensor(value) }
+    fun setSex(value: Sex?) = update { repo.setSex(value) }
+
+    /** Returns false if [text] is not a plausible weight; an empty value clears it. */
+    fun setWeight(text: String, units: UnitSystem): Boolean {
+        if (text.isBlank()) {
+            update { repo.setWeightKg(null) }
+            return true
+        }
+        val kg = text.trim().replace(',', '.').toDoubleOrNull()?.let { Formatters.weightToKg(it, units) }
+        if (kg == null || kg !in 20.0..400.0) return false
+        update { repo.setWeightKg(kg) }
+        return true
+    }
+
+    /** Returns false if [text] is not a plausible birth year; an empty value clears it. */
+    fun setBirthYear(text: String): Boolean {
+        if (text.isBlank()) {
+            update { repo.setBirthYear(null) }
+            return true
+        }
+        val year = text.trim().toIntOrNull()
+        if (year == null || year !in 1900..Year.now().value) return false
+        update { repo.setBirthYear(year) }
+        return true
+    }
 
     val heartRateSupported: Boolean = container.heartRateSensors.isSupported
 

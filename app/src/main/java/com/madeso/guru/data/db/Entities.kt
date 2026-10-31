@@ -19,6 +19,10 @@ data class ActivityEntity(
     val distanceMeters: Double,
     val avgHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
+    /** Null when the step counter was not used. */
+    val steps: Int? = null,
+    /** Estimated kcal, set when the activity finishes. */
+    val calories: Double? = null,
 )
 
 @Entity(

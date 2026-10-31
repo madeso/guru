@@ -81,3 +81,51 @@ class FormattersTest {
         assertEquals("0.0 mph", Formatters.speed(0L, 100.0, UnitSystem.IMPERIAL, Locale.US))
     }
 }
+
+class EnergyTest {
+    private val profile = BodyProfile(weightKg = 70.0, age = 30, sex = Sex.MALE)
+
+    @Test
+    fun calories_usesTypeMetWithoutDistance() {
+        assertEquals(175.0, Energy.calories(ActivityType.YOGA, BodyProfile(70.0), 3_600_000, 0.0), 1e-6)
+        // Running without GPS distance falls back to the type's MET.
+        assertEquals(9.8 * 70, Energy.calories(ActivityType.RUN, BodyProfile(70.0), 3_600_000, 0.0), 1e-6)
+    }
+
+    @Test
+    fun calories_usesRunningSpeed() {
+        // 10 km/h: ACSM VO2 = 0.2 * 166.7 + 3.5 = 36.8 ml/kg/min = 10.52 MET.
+        assertEquals(736.7, Energy.calories(ActivityType.RUN, BodyProfile(70.0), 3_600_000, 10_000.0), 0.1)
+    }
+
+    @Test
+    fun heartRate_keytelMale() {
+        // (-55.0969 + 0.6309 * 150 + 0.1988 * 70 + 0.2017 * 30) / 4.184
+        assertEquals(14.222, Energy.heartRateKcalPerMinute(150, profile)!!, 0.001)
+        assertEquals(70 / 60.0, Energy.heartRateKcalPerMinute(40, profile)!!, 1e-9)
+        assertNull(Energy.heartRateKcalPerMinute(150, BodyProfile(70.0)))
+    }
+
+    @Test
+    fun heartRateEnergy_skipsGaps() {
+        val samples = (0..60).map { it * 1000L to 150 } + (120_000L to 150) + (121_000L to 150)
+        val energy = Energy.heartRateEnergy(samples, profile)
+        assertEquals(61_000L, energy.coveredMs)
+        assertEquals(14.222 * 61 / 60, energy.kcal, 0.01)
+    }
+
+    @Test
+    fun calories_combinesHeartRateAndMet() {
+        val hr = HeartRateEnergy(kcal = 100.0, coveredMs = 1_800_000)
+        val kcal = Energy.calories(ActivityType.YOGA, profile, 3_600_000, 0.0, hr)
+        assertEquals(100.0 + 2.5 * 70 / 2, kcal, 1e-6)
+    }
+
+    @Test
+    fun formatters_water() {
+        assertEquals("450 ml", Formatters.water(452.0, UnitSystem.METRIC, Locale.ROOT))
+        assertEquals("1.50 l", Formatters.water(1500.0, UnitSystem.METRIC, Locale.ROOT))
+        assertEquals("16.9 fl oz", Formatters.water(500.0, UnitSystem.IMPERIAL, Locale.ROOT))
+        assertEquals("1,234 kcal", Formatters.calories(1234.4, Locale.US))
+    }
+}

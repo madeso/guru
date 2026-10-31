@@ -2,16 +2,21 @@ package com.madeso.guru.data.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.madeso.guru.domain.BodyProfile
+import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.Year
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
@@ -36,7 +41,16 @@ data class AppSettings(
     val gpsIntervalSeconds: Int = 2,
     val keepScreenOn: Boolean = true,
     val heartRateSensor: HeartRateSensor? = null,
+    val weightKg: Double? = null,
+    val birthYear: Int? = null,
+    val sex: Sex? = null,
 ) {
+    fun profile(currentYear: Int = Year.now().value): BodyProfile = BodyProfile(
+        weightKg = weightKg ?: BodyProfile.DEFAULT_WEIGHT_KG,
+        age = birthYear?.let { currentYear - it }?.takeIf { it in 1..120 },
+        sex = sex,
+    )
+
     companion object {
         val GPS_INTERVAL_OPTIONS = listOf(1, 2, 5, 10)
     }
@@ -57,6 +71,9 @@ class SettingsRepository(context: Context) {
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val HR_ADDRESS = stringPreferencesKey("heart_rate_sensor_address")
         val HR_NAME = stringPreferencesKey("heart_rate_sensor_name")
+        val WEIGHT = doublePreferencesKey("weight_kg")
+        val BIRTH_YEAR = intPreferencesKey("birth_year")
+        val SEX = stringPreferencesKey("sex")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -70,6 +87,9 @@ class SettingsRepository(context: Context) {
             gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             heartRateSensor = prefs[Keys.HR_ADDRESS]?.let { HeartRateSensor(it, prefs[Keys.HR_NAME] ?: it) },
+            weightKg = prefs[Keys.WEIGHT],
+            birthYear = prefs[Keys.BIRTH_YEAR],
+            sex = Sex.entries.firstOrNull { it.name == prefs[Keys.SEX] },
         )
     }
 
@@ -91,6 +111,13 @@ class SettingsRepository(context: Context) {
             it[Keys.HR_NAME] = value.name
         }
     }
+    suspend fun setWeightKg(value: Double?) = dataStore.edit { it.setOrRemove(Keys.WEIGHT, value) }
+    suspend fun setBirthYear(value: Int?) = dataStore.edit { it.setOrRemove(Keys.BIRTH_YEAR, value) }
+    suspend fun setSex(value: Sex?) = dataStore.edit { it.setOrRemove(Keys.SEX, value?.name) }
+}
+
+private fun <T> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {
+    if (value == null) remove(key) else set(key, value)
 }
 
 private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =

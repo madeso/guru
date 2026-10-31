@@ -2,6 +2,9 @@ package com.madeso.guru.tracking
 
 import android.os.SystemClock
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.BodyProfile
+import com.madeso.guru.domain.Energy
+import com.madeso.guru.domain.HeartRateEnergy
 import com.madeso.guru.domain.RoutePoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,9 +28,17 @@ sealed interface TrackingState {
         val lastAccuracy: Float?,
         /** Null when no heart rate sensor is used for this activity. */
         val heartRate: HeartRateStatus? = null,
+        /** Steps while not paused, null when the step counter is not used. */
+        val steps: Int? = null,
+        /** Body data captured at start for calorie estimates. */
+        val profile: BodyProfile = BodyProfile(),
+        val heartRateEnergy: HeartRateEnergy = HeartRateEnergy.ZERO,
     ) : TrackingState {
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
             accumulatedMs + (resumedAtElapsed?.let { now - it } ?: 0L)
+
+        fun calories(now: Long = SystemClock.elapsedRealtime()): Double =
+            Energy.calories(type, profile, elapsedMs(now), distanceMeters, heartRateEnergy)
     }
 }
 

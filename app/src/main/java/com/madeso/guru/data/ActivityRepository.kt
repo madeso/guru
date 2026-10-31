@@ -5,6 +5,8 @@ import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.BodyProfile
+import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.RoutePoint
 import kotlinx.coroutines.flow.Flow
@@ -13,7 +15,11 @@ import kotlinx.coroutines.sync.withLock
 
 fun TrackPointEntity.toRoutePoint() = RoutePoint(latitude, longitude, segment)
 
-class ActivityRepository(private val dao: ActivityDao) {
+/** [currentProfile] supplies body data for calorie estimates of activities recovered after a crash. */
+class ActivityRepository(
+    private val dao: ActivityDao,
+    private val currentProfile: suspend () -> BodyProfile = { BodyProfile() },
+) {
     private val lifecycleMutex = Mutex()
 
     fun observeFinished(): Flow<List<ActivityEntity>> = dao.observeFinished()
@@ -48,14 +54,13 @@ class ActivityRepository(private val dao: ActivityDao) {
                 activity.startTime + activity.durationMs,
             )
             val heartRate = dao.heartRateSummary(activity.id)
-            dao.update(
-                activity.copy(
-                    endTime = end,
-                    distanceMeters = Geo.routeDistanceMeters(points.map { it.toRoutePoint() }),
-                    avgHeartRate = heartRate.avg,
-                    maxHeartRate = heartRate.max,
-                ),
+            val finished = activity.copy(
+                endTime = end,
+                distanceMeters = Geo.routeDistanceMeters(points.map { it.toRoutePoint() }),
+                avgHeartRate = heartRate.avg,
+                maxHeartRate = heartRate.max,
             )
+            dao.update(finished.copy(calories = estimateCalories(finished, currentProfile())))
         }
     }
 
@@ -74,17 +79,38 @@ class ActivityRepository(private val dao: ActivityDao) {
     suspend fun updateProgress(id: Long, durationMs: Long, distanceMeters: Double) =
         dao.updateProgress(id, durationMs, distanceMeters)
 
-    suspend fun finish(id: Long, endTime: Long, durationMs: Long, distanceMeters: Double) {
+    suspend fun updateSteps(id: Long, steps: Int) = dao.updateSteps(id, steps)
+
+    suspend fun finish(
+        id: Long,
+        endTime: Long,
+        durationMs: Long,
+        distanceMeters: Double,
+        steps: Int?,
+        profile: BodyProfile,
+    ) {
         val activity = dao.get(id) ?: return
         val heartRate = dao.heartRateSummary(id)
-        dao.update(
-            activity.copy(
-                endTime = endTime,
-                durationMs = durationMs,
-                distanceMeters = distanceMeters,
-                avgHeartRate = heartRate.avg,
-                maxHeartRate = heartRate.max,
-            ),
+        val finished = activity.copy(
+            endTime = endTime,
+            durationMs = durationMs,
+            distanceMeters = distanceMeters,
+            avgHeartRate = heartRate.avg,
+            maxHeartRate = heartRate.max,
+            steps = steps ?: activity.steps,
+        )
+        dao.update(finished.copy(calories = estimateCalories(finished, profile)))
+    }
+
+    /** Calories for [activity] using its stored heart rate samples where available. */
+    suspend fun estimateCalories(activity: ActivityEntity, profile: BodyProfile): Double {
+        val samples = dao.getHeartRate(activity.id).map { it.time to it.bpm }
+        return Energy.calories(
+            activity.type,
+            profile,
+            activity.durationMs,
+            activity.distanceMeters,
+            Energy.heartRateEnergy(samples, profile),
         )
     }
 

@@ -8,6 +8,7 @@ import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.export.GpxExporter
 import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
+import com.madeso.guru.steps.StepCounter
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingStateHolder
 import kotlinx.coroutines.CoroutineScope
@@ -21,10 +22,11 @@ import java.io.File
 class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val database = GuruDatabase.create(context)
-    val activityRepository = ActivityRepository(database.activityDao())
     val settingsRepository = SettingsRepository(context)
+    val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
     val locationSourceFactory = LocationSourceFactory(context)
     val heartRateSensors = HeartRateSensors(context)
+    val stepCounter = StepCounter(context)
     val trackingState = TrackingStateHolder()
     val gpxExporter = GpxExporter(context.contentResolver, activityRepository)
 }

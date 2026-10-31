@@ -48,4 +48,30 @@ object Formatters {
 
     fun paceOrSpeed(type: ActivityType, durationMs: Long, meters: Double, units: UnitSystem): String =
         if (type.showsSpeed) speed(durationMs, meters, units) else pace(durationMs, meters, units)
+
+    fun steps(count: Int, locale: Locale = Locale.getDefault()): String = String.format(locale, "%,d", count)
+
+    fun calories(kcal: Double, locale: Locale = Locale.getDefault()): String =
+        String.format(locale, "%,d kcal", Math.round(kcal))
+
+    fun water(ml: Double, units: UnitSystem, locale: Locale = Locale.getDefault()): String = when {
+        units == UnitSystem.IMPERIAL -> String.format(locale, "%.1f fl oz", ml / ML_PER_US_FL_OZ)
+        ml < 1000 -> String.format(locale, "%d ml", Math.round(ml / 10) * 10)
+        else -> String.format(locale, "%.2f l", ml / 1000)
+    }
+
+    fun weight(kg: Double, units: UnitSystem, locale: Locale = Locale.getDefault()): String =
+        if (units == UnitSystem.METRIC) {
+            String.format(locale, "%.1f", kg)
+        } else {
+            String.format(locale, "%.1f", kg / KG_PER_LB)
+        }
+
+    fun weightUnitLabel(units: UnitSystem): String = if (units == UnitSystem.METRIC) "kg" else "lb"
+
+    fun weightToKg(value: Double, units: UnitSystem): Double =
+        if (units == UnitSystem.METRIC) value else value * KG_PER_LB
+
+    private const val ML_PER_US_FL_OZ = 29.5735
+    private const val KG_PER_LB = 0.45359237
 }

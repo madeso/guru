@@ -41,6 +41,16 @@ import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.UnitSystem
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.madeso.guru.domain.BodyProfile
+import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.Sex
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.ui.common.TitleTopBar
@@ -97,6 +107,35 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
                 },
             )
             SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
+
+            HorizontalDivider()
+            SectionTitle("Profile")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField(
+                    label = "Weight",
+                    value = settings.weightKg?.let { Formatters.weight(it, settings.units) } ?: "",
+                    suffix = Formatters.weightUnitLabel(settings.units),
+                    decimal = true,
+                    onCommit = { viewModel.setWeight(it, settings.units) },
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = "Birth year",
+                    value = settings.birthYear?.toString() ?: "",
+                    suffix = null,
+                    decimal = false,
+                    onCommit = viewModel::setBirthYear,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            ChoiceSetting("Sex", listOf(null) + Sex.entries, settings.sex, viewModel::setSex) {
+                it?.label ?: "Not set"
+            }
+            Description(
+                "Used to estimate calories and water loss. Without a weight, " +
+                    "${BodyProfile.DEFAULT_WEIGHT_KG.toInt()} kg is assumed. With a heart rate sensor, birth year " +
+                    "and sex enable heart rate based calories. Stored only on this device.",
+            )
 
             HorizontalDivider()
             SectionTitle("GPS")
@@ -257,4 +296,33 @@ private fun SwitchSetting(title: String, checked: Boolean, onCheckedChange: (Boo
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+/** Commits when focus leaves the field or Done is pressed; invalid input reverts to [value]. */
+@Composable
+private fun NumberField(
+    label: String,
+    value: String,
+    suffix: String?,
+    decimal: Boolean,
+    onCommit: (String) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var text by remember(value) { mutableStateOf(value) }
+    val focusManager = LocalFocusManager.current
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text(label) },
+        suffix = suffix?.let { { Text(it) } },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        modifier = modifier.onFocusChanged {
+            if (!it.isFocused && text != value && !onCommit(text)) text = value
+        },
+    )
 }
