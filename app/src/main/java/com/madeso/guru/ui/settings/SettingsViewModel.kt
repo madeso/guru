@@ -79,7 +79,10 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
 
     suspend fun exportAll(uri: Uri): Int? = container.gpxExporter.exportAll(uri)
 
-    suspend fun deleteAll() = container.activityRepository.deleteAll()
+    suspend fun deleteAll() {
+        container.activityRepository.deleteAll()
+        container.routeRepository.deleteAll()
+    }
 
     private fun update(block: suspend () -> Unit) {
         viewModelScope.launch { block() }

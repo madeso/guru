@@ -35,10 +35,17 @@ class ActivityRepository(
     suspend fun getFinished(): List<ActivityEntity> = dao.getFinished()
 
     /** Finishes any orphaned activities (e.g. the process died while tracking) and starts a new one. */
-    suspend fun startActivity(type: ActivityType, startTime: Long): Long = lifecycleMutex.withLock {
+    suspend fun startActivity(type: ActivityType, startTime: Long, routeId: Long? = null): Long = lifecycleMutex.withLock {
         finalizeOrphansLocked()
         dao.insert(
-            ActivityEntity(type = type, startTime = startTime, endTime = null, durationMs = 0, distanceMeters = 0.0),
+            ActivityEntity(
+                type = type,
+                startTime = startTime,
+                endTime = null,
+                durationMs = 0,
+                distanceMeters = 0.0,
+                routeId = routeId,
+            ),
         )
     }
 

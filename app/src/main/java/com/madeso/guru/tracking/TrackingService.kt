@@ -47,7 +47,7 @@ class TrackingService : LifecycleService() {
                 val type = intent.getStringExtra(EXTRA_TYPE)
                     ?.let { name -> ActivityType.entries.firstOrNull { it.name == name } }
                     ?: ActivityType.RUN
-                start(type)
+                start(type, intent.getLongExtra(EXTRA_ROUTE, -1L).takeIf { it >= 0 })
             }
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
@@ -57,7 +57,7 @@ class TrackingService : LifecycleService() {
         return START_NOT_STICKY
     }
 
-    private fun start(type: ActivityType) {
+    private fun start(type: ActivityType, routeId: Long?) {
         if (holder.value is TrackingState.Active) return
         try {
             startForeground(
@@ -76,7 +76,8 @@ class TrackingService : LifecycleService() {
         }
         lifecycleScope.launch {
             val startTime = System.currentTimeMillis()
-            val id = container.activityRepository.startActivity(type, startTime)
+            val route = routeId?.let { container.routeRepository.get(it) }
+            val id = container.activityRepository.startActivity(type, startTime, route?.id)
             val settings = container.settingsRepository.current()
             val sensor = settings.heartRateSensor
                 ?.takeIf { hasBluetoothConnectPermission() && promoteToConnectedDevice(type) }
@@ -95,6 +96,7 @@ class TrackingService : LifecycleService() {
                 heartRate = sensor?.let { HeartRateStatus(it.name) },
                 steps = if (countSteps) 0 else null,
                 profile = settings.profile(),
+                route = route,
             )
             startLocationUpdates()
             sensor?.let { startHeartRate(it) }
@@ -338,6 +340,7 @@ class TrackingService : LifecycleService() {
         private const val ACTION_RESUME = "com.madeso.guru.tracking.RESUME"
         private const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
         private const val EXTRA_TYPE = "type"
+        private const val EXTRA_ROUTE = "route"
         private const val NOTIFICATION_ID = 1
         const val CHANNEL_ID = "tracking"
 
@@ -358,9 +361,12 @@ class TrackingService : LifecycleService() {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
 
-        fun start(context: Context, type: ActivityType) {
+        fun start(context: Context, type: ActivityType, routeId: Long? = null) {
             context.startForegroundService(
-                Intent(context, TrackingService::class.java).setAction(ACTION_START).putExtra(EXTRA_TYPE, type.name),
+                Intent(context, TrackingService::class.java)
+                    .setAction(ACTION_START)
+                    .putExtra(EXTRA_TYPE, type.name)
+                    .putExtra(EXTRA_ROUTE, routeId ?: -1L),
             )
         }
 

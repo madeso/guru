@@ -23,6 +23,38 @@ data class ActivityEntity(
     val steps: Int? = null,
     /** Estimated kcal, set when the activity finishes. */
     val calories: Double? = null,
+    /** Planned route followed while tracking; may point to a route that has since been deleted. */
+    val routeId: Long? = null,
+)
+
+@Entity(tableName = "routes")
+data class RouteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** Epoch millis of the last save. */
+    val updatedAt: Long,
+    val distanceMeters: Double,
+)
+
+@Entity(
+    tableName = "route_points",
+    foreignKeys = [
+        ForeignKey(
+            entity = RouteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["routeId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("routeId")],
+)
+data class RoutePointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val routeId: Long,
+    /** Order of the point within the route. */
+    val position: Int,
+    val latitude: Double,
+    val longitude: Double,
 )
 
 @Entity(

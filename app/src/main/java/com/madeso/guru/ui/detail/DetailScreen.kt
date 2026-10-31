@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddRoad
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.AlertDialog
@@ -49,8 +50,13 @@ import java.time.ZoneId
 import java.util.Locale
 
 @Composable
-fun DetailScreen(onBack: () -> Unit, viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory)) {
+fun DetailScreen(
+    onBack: () -> Unit,
+    onOpenRoute: (Long) -> Unit,
+    viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
+) {
     val activity by viewModel.activity.collectAsStateWithLifecycle()
+    val followedRoute by viewModel.followedRoute.collectAsStateWithLifecycle()
     val points by viewModel.points.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
@@ -78,6 +84,17 @@ fun DetailScreen(onBack: () -> Unit, viewModel: DetailViewModel = viewModel(fact
                         val date = Instant.ofEpochMilli(current.startTime).atZone(ZoneId.systemDefault()).toLocalDate()
                         exportLauncher.launch("guru-${current.type.name.lowercase(Locale.ROOT)}-$date.gpx")
                     }) { Icon(Icons.Filled.FileDownload, contentDescription = "Export GPX") }
+                    if (points.size >= 2) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                val id = viewModel.saveAsRoute("${current.type.label} ${formatDateTime(current.startTime)}")
+                                if (id != null) {
+                                    Toast.makeText(context, "Saved as route", Toast.LENGTH_SHORT).show()
+                                    onOpenRoute(id)
+                                }
+                            }
+                        }) { Icon(Icons.Filled.AddRoad, contentDescription = "Save as route") }
+                    }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete")
                     }
@@ -158,7 +175,15 @@ fun DetailScreen(onBack: () -> Unit, viewModel: DetailViewModel = viewModel(fact
                 style = settings.mapStyle,
                 followLatest = false,
                 modifier = Modifier.fillMaxWidth().height(360.dp),
+                plannedRoute = followedRoute?.points.orEmpty(),
             )
+            followedRoute?.let {
+                Text(
+                    "Followed route: ${it.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             current.endTime?.let {
                 Text(
                     "Finished ${formatDateTime(it)} • ${points.size} GPS points",

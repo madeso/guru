@@ -52,6 +52,33 @@ class GeoTest {
         )
         assertEquals(2 * 111.195, Geo.routeDistanceMeters(points), 0.01)
     }
+
+    // An L-shaped route: 0.01° north (≈1112 m), then 0.01° east at the equator (≈1112 m).
+    private val route = listOf(LatLon(0.0, 0.0), LatLon(0.01, 0.0), LatLon(0.01, 0.01))
+
+    @Test
+    fun progress_projectsOntoClosestLeg() {
+        val progress = Geo.progress(route, LatLon(0.01 + 0.0002, 0.005))!!
+        assertEquals(1111.95 + 555.97, progress.alongMeters, 1.0)
+        assertEquals(555.97, progress.remainingMeters, 1.0)
+        assertEquals(22.24, progress.offRouteMeters, 0.5)
+    }
+
+    @Test
+    fun progress_beforeStartIsClampedToStart() {
+        val progress = Geo.progress(route, LatLon(-0.001, 0.0))!!
+        assertEquals(0.0, progress.alongMeters, 1e-6)
+        assertEquals(111.2, progress.offRouteMeters, 0.5)
+        assertNull(Geo.progress(emptyList(), LatLon(0.0, 0.0)))
+    }
+
+    @Test
+    fun simplify_dropsPointsWithinTolerance() {
+        // Nearly straight line with ~1 m wobble, then a real corner.
+        val line = (0..10).map { LatLon(it * 0.0001, if (it % 2 == 0) 0.0 else 0.00001) } + LatLon(0.001, 0.001)
+        val simplified = Geo.simplify(line, toleranceMeters = 3.0)
+        assertEquals(listOf(line.first(), line[10], line.last()), simplified)
+    }
 }
 
 class FormattersTest {

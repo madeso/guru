@@ -5,6 +5,7 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.HeartRateEnergy
+import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,8 @@ sealed interface TrackingState {
         /** Body data captured at start for calorie estimates. */
         val profile: BodyProfile = BodyProfile(),
         val heartRateEnergy: HeartRateEnergy = HeartRateEnergy.ZERO,
+        /** Planned route being followed, drawn on the live map. */
+        val route: PlannedRoute? = null,
     ) : TrackingState {
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
             accumulatedMs + (resumedAtElapsed?.let { now - it } ?: 0L)

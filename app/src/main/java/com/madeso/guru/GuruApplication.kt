@@ -3,6 +3,7 @@ package com.madeso.guru
 import android.app.Application
 import android.content.Context
 import com.madeso.guru.data.ActivityRepository
+import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.export.GpxExporter
@@ -24,6 +25,7 @@ class AppContainer(context: Context) {
     private val database = GuruDatabase.create(context)
     val settingsRepository = SettingsRepository(context)
     val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
+    val routeRepository = RouteRepository(database.routeDao())
     val locationSourceFactory = LocationSourceFactory(context)
     val heartRateSensors = HeartRateSensors(context)
     val stepCounter = StepCounter(context)

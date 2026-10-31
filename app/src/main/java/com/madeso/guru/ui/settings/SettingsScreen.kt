@@ -233,13 +233,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
             title = { Text("Delete all data?") },
-            text = { Text("All activities and routes will be permanently removed from this device.") },
+            text = { Text("All activities and planned routes will be permanently removed from this device.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteAll = false
                     scope.launch {
                         viewModel.deleteAll()
-                        Toast.makeText(context, "All activities deleted", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "All data deleted", Toast.LENGTH_SHORT).show()
                     }
                 }) { Text("Delete") }
             },

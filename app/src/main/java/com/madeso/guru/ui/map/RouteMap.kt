@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.RoutePoint
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -40,30 +41,40 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 
-private val MapShape = RoundedCornerShape(12.dp)
+internal val MapShape = RoundedCornerShape(12.dp)
 private val StartColor = Color(0xFF2E7D32)
 
 /** Map tiles look the same in light and dark theme, so the route uses a fixed high-contrast color. */
 private val OsmRouteColor = Color(0xFF1565C0)
 
+/** Planned routes are drawn wide and translucent beneath the recorded track. */
+internal val PlannedRouteColor = Color(0xB3EF6C00)
+
 /**
  * Shows a route either as a simple offline drawing or on OpenStreetMap tiles.
  * When [followLatest] is true the map keeps the newest point in view (live tracking).
+ * [plannedRoute] is drawn beneath the recorded track.
  */
 @Composable
-fun RouteMap(points: List<RoutePoint>, style: MapStyle, followLatest: Boolean, modifier: Modifier = Modifier) {
+fun RouteMap(
+    points: List<RoutePoint>,
+    style: MapStyle,
+    followLatest: Boolean,
+    modifier: Modifier = Modifier,
+    plannedRoute: List<LatLon> = emptyList(),
+) {
     when (style) {
-        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier)
-        MapStyle.OSM -> OsmRouteMap(points, followLatest, modifier)
+        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute)
+        MapStyle.OSM -> OsmRouteMap(points, followLatest, modifier, plannedRoute)
     }
 }
 
 @Composable
-fun CanvasRouteMap(points: List<RoutePoint>, modifier: Modifier = Modifier) {
+fun CanvasRouteMap(points: List<RoutePoint>, modifier: Modifier = Modifier, plannedRoute: List<LatLon> = emptyList()) {
     val lineColor = MaterialTheme.colorScheme.primary
     val endColor = MaterialTheme.colorScheme.error
     Box(modifier.clip(MapShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        if (points.isEmpty()) {
+        if (points.isEmpty() && plannedRoute.isEmpty()) {
             Text(
                 "No GPS points yet",
                 Modifier.align(Alignment.Center),
@@ -73,18 +84,34 @@ fun CanvasRouteMap(points: List<RoutePoint>, modifier: Modifier = Modifier) {
         }
         Canvas(Modifier.fillMaxSize().padding(24.dp)) {
             // Equirectangular projection is accurate enough for the small area of a single activity.
-            val xScale = cos(Math.toRadians(points.sumOf { it.latitude } / points.size))
-            val xs = points.map { it.longitude * xScale }
-            val ys = points.map { it.latitude }
+            val all = points.map { LatLon(it.latitude, it.longitude) } + plannedRoute
+            val xScale = cos(Math.toRadians(all.sumOf { it.latitude } / all.size))
+            val xs = all.map { it.longitude * xScale }
+            val ys = all.map { it.latitude }
             val spanX = max(xs.max() - xs.min(), MIN_SPAN_DEGREES)
             val spanY = max(ys.max() - ys.min(), MIN_SPAN_DEGREES)
             val centerX = (xs.max() + xs.min()) / 2
             val centerY = (ys.max() + ys.min()) / 2
             val scale = min(size.width / spanX, size.height / spanY)
-            fun project(i: Int) = Offset(
-                (size.width / 2 + (xs[i] - centerX) * scale).toFloat(),
-                (size.height / 2 - (ys[i] - centerY) * scale).toFloat(),
+            fun project(p: LatLon) = Offset(
+                (size.width / 2 + (p.longitude * xScale - centerX) * scale).toFloat(),
+                (size.height / 2 - (p.latitude - centerY) * scale).toFloat(),
             )
+            fun project(i: Int) = project(LatLon(points[i].latitude, points[i].longitude))
+
+            if (plannedRoute.isNotEmpty()) {
+                val planned = Path()
+                plannedRoute.forEachIndexed { i, p ->
+                    val o = project(p)
+                    if (i == 0) planned.moveTo(o.x, o.y) else planned.lineTo(o.x, o.y)
+                }
+                drawPath(
+                    planned,
+                    PlannedRouteColor,
+                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+            if (points.isEmpty()) return@Canvas
 
             val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             var path: Path? = null
@@ -108,10 +135,12 @@ private const val MIN_SPAN_DEGREES = 0.0005
 
 private class OsmViewState {
     var fitted = false
+    var fittedWithPlan = false
 }
 
+/** An osmdroid [MapView] tied to the composition's lifecycle. */
 @Composable
-fun OsmRouteMap(points: List<RoutePoint>, followLatest: Boolean, modifier: Modifier = Modifier) {
+internal fun rememberMapView(): MapView {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapView = remember {
@@ -122,7 +151,6 @@ fun OsmRouteMap(points: List<RoutePoint>, followLatest: Boolean, modifier: Modif
             controller.setZoom(DEFAULT_ZOOM)
         }
     }
-    val viewState = remember { OsmViewState() }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -137,10 +165,34 @@ fun OsmRouteMap(points: List<RoutePoint>, followLatest: Boolean, modifier: Modif
             mapView.onDetach()
         }
     }
+    return mapView
+}
+
+@Composable
+fun OsmRouteMap(
+    points: List<RoutePoint>,
+    followLatest: Boolean,
+    modifier: Modifier = Modifier,
+    plannedRoute: List<LatLon> = emptyList(),
+) {
+    val mapView = rememberMapView()
+    val viewState = remember { OsmViewState() }
     val lineColor = OsmRouteColor.toArgb()
 
     AndroidView(factory = { mapView }, modifier = modifier.clip(MapShape)) { view ->
         view.overlays.clear()
+        if (plannedRoute.isNotEmpty()) {
+            view.overlays.add(
+                Polyline(view).apply {
+                    setPoints(plannedRoute.map { GeoPoint(it.latitude, it.longitude) })
+                    outlinePaint.color = PlannedRouteColor.toArgb()
+                    outlinePaint.strokeWidth = 22f
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                    outlinePaint.strokeJoin = Paint.Join.ROUND
+                    setOnClickListener { _, _, _ -> true }
+                },
+            )
+        }
         for (segment in points.groupBy { it.segment }.values) {
             view.overlays.add(
                 Polyline(view).apply {
@@ -157,24 +209,35 @@ fun OsmRouteMap(points: List<RoutePoint>, followLatest: Boolean, modifier: Modif
             val geoPoints = points.map { GeoPoint(it.latitude, it.longitude) }
             if (followLatest) {
                 view.controller.setCenter(geoPoints.last())
-            } else if (!viewState.fitted) {
+            } else if (!viewState.fitted || (plannedRoute.isNotEmpty() && !viewState.fittedWithPlan)) {
+                // Refit once if the planned route arrives after the track.
                 viewState.fitted = true
-                fitToRoute(view, geoPoints)
+                viewState.fittedWithPlan = plannedRoute.isNotEmpty()
+                fitToRoute(view, geoPoints + plannedRoute.map { GeoPoint(it.latitude, it.longitude) })
             }
+        } else if (plannedRoute.isNotEmpty() && !viewState.fitted) {
+            // Before the first GPS fix, show the whole planned route.
+            viewState.fitted = true
+            viewState.fittedWithPlan = true
+            fitToRoute(view, plannedRoute.map { GeoPoint(it.latitude, it.longitude) })
         }
         view.invalidate()
     }
 }
 
-private const val DEFAULT_ZOOM = 17.0
+internal const val DEFAULT_ZOOM = 17.0
 
-private fun fitToRoute(view: MapView, points: List<GeoPoint>) {
-    val box = BoundingBox.fromGeoPointsSafe(points)
-    if (points.size < 2 || box.latitudeSpan == 0.0 || box.longitudeSpanWithDateLine == 0.0) {
+internal fun fitToRoute(view: MapView, points: List<GeoPoint>) {
+    val raw = BoundingBox.fromGeoPointsSafe(points)
+    if (points.size < 2 || (raw.latitudeSpan == 0.0 && raw.longitudeSpanWithDateLine == 0.0)) {
         view.controller.setZoom(DEFAULT_ZOOM)
         view.controller.setCenter(points.first())
         return
     }
+    // Pad straight horizontal/vertical routes so both axes have a usable span.
+    val latPad = maxOf(0.0, MIN_SPAN_DEGREES - raw.latitudeSpan) / 2
+    val lonPad = maxOf(0.0, MIN_SPAN_DEGREES - raw.longitudeSpanWithDateLine) / 2
+    val box = BoundingBox(raw.latNorth + latPad, raw.lonEast + lonPad, raw.latSouth - latPad, raw.lonWest - lonPad)
     val fit = { view.zoomToBoundingBox(box.increaseByScale(1.3f), false) }
     if (view.width > 0 && view.height > 0) fit() else view.addOnFirstLayoutListener { _, _, _, _, _ -> fit() }
 }

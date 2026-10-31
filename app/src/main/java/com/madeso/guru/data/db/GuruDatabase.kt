@@ -19,13 +19,24 @@ class Converters {
 }
 
 @Database(
-    entities = [ActivityEntity::class, TrackPointEntity::class, HeartRateSampleEntity::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [
+        ActivityEntity::class,
+        TrackPointEntity::class,
+        HeartRateSampleEntity::class,
+        RouteEntity::class,
+        RoutePointEntity::class,
+    ],
+    version = 4,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+    ],
 )
 @TypeConverters(Converters::class)
 abstract class GuruDatabase : RoomDatabase() {
     abstract fun activityDao(): ActivityDao
+    abstract fun routeDao(): RouteDao
 
     companion object {
         fun create(context: Context): GuruDatabase =
