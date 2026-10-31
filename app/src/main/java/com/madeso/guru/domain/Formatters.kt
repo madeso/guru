@@ -27,6 +27,14 @@ object Formatters {
         }
     }
 
+    /** Totals that can span many hours, e.g. "125 h 3 min" or "45 min". */
+    fun totalDuration(ms: Long): String {
+        val totalMinutes = ms.coerceAtLeast(0) / 60_000
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
+        return if (hours > 0) "$hours h $minutes min" else "$minutes min"
+    }
+
     fun distance(meters: Double, units: UnitSystem, locale: Locale = Locale.getDefault()): String =
         String.format(locale, "%.2f %s", meters / metersPerUnit(units), distanceUnitLabel(units))
 

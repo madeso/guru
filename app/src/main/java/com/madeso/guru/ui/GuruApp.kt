@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Settings
@@ -38,12 +39,14 @@ import com.madeso.guru.ui.routes.RoutePlannerScreen
 import com.madeso.guru.ui.routes.RoutePlannerViewModel
 import com.madeso.guru.ui.routes.RoutesScreen
 import com.madeso.guru.ui.settings.SettingsScreen
+import com.madeso.guru.ui.stats.StatsScreen
 import com.madeso.guru.ui.track.TrackScreen
 
 object Routes {
     const val TRACK = "track"
     const val ACTIVITIES = "activities"
     const val SETTINGS = "settings"
+    const val STATS = "stats"
     const val ROUTES = "routes"
     const val GEAR = "gear"
     const val MAP_PROVIDERS = "map-providers"
@@ -64,6 +67,7 @@ private val TopLevelDestinations = listOf(
     TopLevelDestination(Routes.TRACK, "Track", Icons.Filled.PlayCircle),
     TopLevelDestination(Routes.ROUTES, "Routes", Icons.Filled.Route),
     TopLevelDestination(Routes.ACTIVITIES, "Activities", Icons.AutoMirrored.Filled.List),
+    TopLevelDestination(Routes.STATS, "Stats", Icons.Filled.BarChart),
     TopLevelDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
@@ -126,6 +130,7 @@ fun GuruApp(
                     onNewRoute = { navController.navigate(Routes.planner()) },
                 )
             }
+            composable(Routes.STATS) { StatsScreen() }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onOpenGear = { navController.navigate(Routes.GEAR) },
