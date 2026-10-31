@@ -6,6 +6,7 @@ import com.madeso.guru.data.ActivityRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.export.GpxExporter
+import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingStateHolder
@@ -23,6 +24,7 @@ class AppContainer(context: Context) {
     val activityRepository = ActivityRepository(database.activityDao())
     val settingsRepository = SettingsRepository(context)
     val locationSourceFactory = LocationSourceFactory(context)
+    val heartRateSensors = HeartRateSensors(context)
     val trackingState = TrackingStateHolder()
     val gpxExporter = GpxExporter(context.contentResolver, activityRepository)
 }

@@ -46,4 +46,19 @@ interface ActivityDao {
 
     @Query("SELECT * FROM track_points WHERE activityId = :activityId ORDER BY time ASC, id ASC")
     suspend fun getPoints(activityId: Long): List<TrackPointEntity>
+
+    @Insert
+    suspend fun insertHeartRate(sample: HeartRateSampleEntity): Long
+
+    @Query("SELECT * FROM heart_rate_samples WHERE activityId = :activityId ORDER BY time ASC, id ASC")
+    fun observeHeartRate(activityId: Long): Flow<List<HeartRateSampleEntity>>
+
+    @Query("SELECT * FROM heart_rate_samples WHERE activityId = :activityId ORDER BY time ASC, id ASC")
+    suspend fun getHeartRate(activityId: Long): List<HeartRateSampleEntity>
+
+    @Query(
+        "SELECT CAST(ROUND(AVG(bpm)) AS INTEGER) AS avg, MAX(bpm) AS max " +
+            "FROM heart_rate_samples WHERE activityId = :activityId",
+    )
+    suspend fun heartRateSummary(activityId: Long): HeartRateSummary
 }

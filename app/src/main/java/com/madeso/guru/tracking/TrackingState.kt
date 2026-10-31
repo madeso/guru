@@ -23,11 +23,15 @@ sealed interface TrackingState {
         val distanceMeters: Double,
         val points: List<RoutePoint>,
         val lastAccuracy: Float?,
+        /** Null when no heart rate sensor is used for this activity. */
+        val heartRate: HeartRateStatus? = null,
     ) : TrackingState {
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
             accumulatedMs + (resumedAtElapsed?.let { now - it } ?: 0L)
     }
 }
+
+data class HeartRateStatus(val sensorName: String, val connected: Boolean = false, val bpm: Int? = null)
 
 class TrackingStateHolder {
     private val mutableState = MutableStateFlow<TrackingState>(TrackingState.Idle)

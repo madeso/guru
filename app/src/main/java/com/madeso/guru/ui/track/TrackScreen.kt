@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -56,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityCategory
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Formatters
@@ -85,7 +87,11 @@ fun TrackScreen(
     Scaffold(topBar = { DrawerTopBar("Track", onOpenDrawer) }) { padding ->
         val contentModifier = Modifier.padding(padding).fillMaxSize().padding(16.dp)
         when (val s = state) {
-            TrackingState.Idle -> StartContent(onStart = viewModel::start, modifier = contentModifier)
+            TrackingState.Idle -> StartContent(
+                onStart = viewModel::start,
+                heartRateSensor = settings.heartRateSensor,
+                modifier = contentModifier,
+            )
             is TrackingState.Active -> ActiveContent(
                 state = s,
                 settings = settings,
@@ -103,7 +109,11 @@ fun TrackScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StartContent(onStart: (ActivityType) -> Unit, modifier: Modifier = Modifier) {
+private fun StartContent(
+    onStart: (ActivityType) -> Unit,
+    heartRateSensor: HeartRateSensor?,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     var selectedType by rememberSaveable { mutableStateOf(ActivityType.RUN) }
     var selectedCategory by rememberSaveable { mutableStateOf(selectedType.category) }
@@ -153,9 +163,30 @@ private fun StartContent(onStart: (ActivityType) -> Unit, modifier: Modifier = M
             )
             TextButton(onClick = { context.openAppSettings() }) { Text("Open app settings") }
         }
+        if (heartRateSensor != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Favorite,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    "Heart rate from ${heartRateSensor.name}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Button(
             onClick = {
-                val missing = TrackingPermissions.filter {
+                val required = if (heartRateSensor != null) {
+                    TrackingPermissions + Manifest.permission.BLUETOOTH_CONNECT
+                } else {
+                    TrackingPermissions
+                }
+                val missing = required.filter {
                     ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
                 }
                 if (missing.isEmpty()) onStart(selectedType) else launcher.launch(missing.toTypedArray())
@@ -222,6 +253,13 @@ private fun ActiveContent(
                     if (state.type.showsSpeed) "Avg speed" else "Avg pace",
                     Formatters.paceOrSpeed(state.type, elapsed, state.distanceMeters, settings.units),
                 ),
+            ) + listOfNotNull(
+                state.heartRate?.let { hr ->
+                    Stat(
+                        if (hr.connected) "Heart rate" else "Connecting…",
+                        hr.bpm?.let { "$it bpm" } ?: "--",
+                    )
+                },
             ),
         )
         RouteMap(

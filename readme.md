@@ -5,8 +5,9 @@ Hello, this is my training and health app. Focus is on local storage without a n
 ## Features
 
 - **Track**: choose an activity type and record time and GPS route. Types are grouped into foot (run, hike, trail run, wheelchair, walk), cycle (ride, e-bike, mountain bike, gravel, velomobile, handcycle and more), winter (skating, skiing, snowboard, snowshoe) and other sports (golf, racket sports, team sports, gym, yoga, dance and more). You can pause and resume, and tracking keeps running in the background through a foreground service notification.
-- **Activities**: list of recorded activities with totals. Open one to see its stats and route, export it as GPX, or delete it.
-- **Settings**: units (metric/imperial), theme, map style (simple offline drawing or OpenStreetMap), keep screen on while tracking, location provider (Android `LocationManager` or Google Play Services), GPS accuracy and update interval, export all activities as GPX, and delete all data.
+- **Heart rate**: pair a Bluetooth LE heart rate sensor (a chest strap or a watch that broadcasts heart rate using the standard Heart Rate Profile) in Settings. While tracking, the current BPM is shown live and recorded (not while paused). Activities show average and maximum heart rate and a heart rate chart. GPX exports include heart rate on track points (Garmin `TrackPointExtension`).
+- **Activities**: list of recorded activities with totals. Open one to see its stats, route and heart rate, export it as GPX, or delete it.
+- **Settings**: units (metric/imperial), theme, map style (simple offline drawing or OpenStreetMap), keep screen on while tracking, location provider (Android `LocationManager` or Google Play Services), GPS accuracy and update interval, heart rate sensor, export all activities as GPX, and delete all data.
 
 All data is stored on the device in a Room database. The only network access is downloading OpenStreetMap tiles when that map style is selected.
 
@@ -14,5 +15,6 @@ All data is stored on the device in a Room database. The only network access is 
 
 - Location: needed to record routes.
 - Notifications: shows the ongoing tracking notification.
+- Nearby devices (Bluetooth): used only to find and connect to a heart rate sensor; never used to derive location.
 - Internet: used only for OpenStreetMap tiles.
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.toRoutePoint
 import com.madeso.guru.domain.RoutePoint
@@ -28,6 +29,9 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
 
     val settings: StateFlow<AppSettings> = container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val heartRate: StateFlow<List<HeartRateSampleEntity>> = container.activityRepository.observeHeartRate(activityId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun delete() = container.activityRepository.delete(activityId)
 

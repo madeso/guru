@@ -52,6 +52,7 @@ fun DetailScreen(onBack: () -> Unit, viewModel: DetailViewModel = viewModel(fact
     val activity by viewModel.activity.collectAsStateWithLifecycle()
     val points by viewModel.points.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -115,8 +116,17 @@ fun DetailScreen(onBack: () -> Unit, viewModel: DetailViewModel = viewModel(fact
                             ),
                         ),
                     )
+                    if (current.avgHeartRate != null && current.maxHeartRate != null) {
+                        StatRow(
+                            listOf(
+                                Stat("Avg heart rate", "${current.avgHeartRate} bpm"),
+                                Stat("Max heart rate", "${current.maxHeartRate} bpm"),
+                            ),
+                        )
+                    }
                 }
             }
+            HeartRateChart(heartRate, Modifier.fillMaxWidth().height(160.dp))
             RouteMap(
                 points = points,
                 style = settings.mapStyle,

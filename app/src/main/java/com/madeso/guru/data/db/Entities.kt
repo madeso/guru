@@ -17,7 +17,31 @@ data class ActivityEntity(
     /** Active (non-paused) duration. */
     val durationMs: Long,
     val distanceMeters: Double,
+    val avgHeartRate: Int? = null,
+    val maxHeartRate: Int? = null,
 )
+
+@Entity(
+    tableName = "heart_rate_samples",
+    foreignKeys = [
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["activityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("activityId")],
+)
+data class HeartRateSampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val activityId: Long,
+    /** Wall clock time in epoch millis. */
+    val time: Long,
+    val bpm: Int,
+)
+
+data class HeartRateSummary(val avg: Int?, val max: Int?)
 
 @Entity(
     tableName = "track_points",

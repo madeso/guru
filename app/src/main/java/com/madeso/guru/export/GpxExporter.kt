@@ -13,12 +13,14 @@ class GpxExporter(
 ) {
     suspend fun exportActivity(id: Long, uri: Uri): Boolean {
         val activity = repository.get(id) ?: return false
-        return write(uri, listOf(ActivityWithPoints(activity, repository.getPoints(id))))
+        return write(uri, listOf(ActivityWithPoints(activity, repository.getPoints(id), repository.getHeartRate(id))))
     }
 
     /** Returns the number of exported activities, or null on failure. */
     suspend fun exportAll(uri: Uri): Int? {
-        val all = repository.getFinished().map { ActivityWithPoints(it, repository.getPoints(it.id)) }
+        val all = repository.getFinished().map {
+            ActivityWithPoints(it, repository.getPoints(it.id), repository.getHeartRate(it.id))
+        }
         return if (write(uri, all)) all.size else null
     }
 

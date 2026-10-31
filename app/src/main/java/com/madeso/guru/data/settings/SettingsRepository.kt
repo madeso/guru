@@ -24,6 +24,9 @@ enum class MapStyle(val label: String) { SIMPLE("Simple"), OSM("OpenStreetMap") 
 
 enum class GpsAccuracy(val label: String) { HIGH("High"), BALANCED("Balanced") }
 
+/** A paired Bluetooth LE heart rate sensor. */
+data class HeartRateSensor(val address: String, val name: String)
+
 data class AppSettings(
     val units: UnitSystem = UnitSystem.METRIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -32,6 +35,7 @@ data class AppSettings(
     val gpsAccuracy: GpsAccuracy = GpsAccuracy.HIGH,
     val gpsIntervalSeconds: Int = 2,
     val keepScreenOn: Boolean = true,
+    val heartRateSensor: HeartRateSensor? = null,
 ) {
     companion object {
         val GPS_INTERVAL_OPTIONS = listOf(1, 2, 5, 10)
@@ -51,6 +55,8 @@ class SettingsRepository(context: Context) {
         val ACCURACY = stringPreferencesKey("gps_accuracy")
         val INTERVAL = intPreferencesKey("gps_interval_seconds")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val HR_ADDRESS = stringPreferencesKey("heart_rate_sensor_address")
+        val HR_NAME = stringPreferencesKey("heart_rate_sensor_name")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -63,6 +69,7 @@ class SettingsRepository(context: Context) {
             gpsAccuracy = prefs[Keys.ACCURACY].toEnum(defaults.gpsAccuracy),
             gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
+            heartRateSensor = prefs[Keys.HR_ADDRESS]?.let { HeartRateSensor(it, prefs[Keys.HR_NAME] ?: it) },
         )
     }
 
@@ -75,6 +82,15 @@ class SettingsRepository(context: Context) {
     suspend fun setGpsAccuracy(value: GpsAccuracy) = dataStore.edit { it[Keys.ACCURACY] = value.name }
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
+    suspend fun setHeartRateSensor(value: HeartRateSensor?) = dataStore.edit {
+        if (value == null) {
+            it.remove(Keys.HR_ADDRESS)
+            it.remove(Keys.HR_NAME)
+        } else {
+            it[Keys.HR_ADDRESS] = value.address
+            it[Keys.HR_NAME] = value.name
+        }
+    }
 }
 
 private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =

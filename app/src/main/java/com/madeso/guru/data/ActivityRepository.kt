@@ -2,6 +2,7 @@ package com.madeso.guru.data
 
 import com.madeso.guru.data.db.ActivityDao
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Geo
@@ -40,11 +41,19 @@ class ActivityRepository(private val dao: ActivityDao) {
     private suspend fun finalizeOrphansLocked() {
         for (activity in dao.getUnfinished()) {
             val points = dao.getPoints(activity.id)
-            val end = maxOf(points.lastOrNull()?.time ?: activity.startTime, activity.startTime + activity.durationMs)
+            val lastHeartRate = dao.getHeartRate(activity.id).lastOrNull()?.time
+            val end = maxOf(
+                points.lastOrNull()?.time ?: activity.startTime,
+                lastHeartRate ?: activity.startTime,
+                activity.startTime + activity.durationMs,
+            )
+            val heartRate = dao.heartRateSummary(activity.id)
             dao.update(
                 activity.copy(
                     endTime = end,
                     distanceMeters = Geo.routeDistanceMeters(points.map { it.toRoutePoint() }),
+                    avgHeartRate = heartRate.avg,
+                    maxHeartRate = heartRate.max,
                 ),
             )
         }
@@ -54,12 +63,29 @@ class ActivityRepository(private val dao: ActivityDao) {
         dao.insertPoint(point)
     }
 
+    suspend fun addHeartRate(sample: HeartRateSampleEntity) {
+        dao.insertHeartRate(sample)
+    }
+
+    fun observeHeartRate(id: Long): Flow<List<HeartRateSampleEntity>> = dao.observeHeartRate(id)
+
+    suspend fun getHeartRate(id: Long): List<HeartRateSampleEntity> = dao.getHeartRate(id)
+
     suspend fun updateProgress(id: Long, durationMs: Long, distanceMeters: Double) =
         dao.updateProgress(id, durationMs, distanceMeters)
 
     suspend fun finish(id: Long, endTime: Long, durationMs: Long, distanceMeters: Double) {
         val activity = dao.get(id) ?: return
-        dao.update(activity.copy(endTime = endTime, durationMs = durationMs, distanceMeters = distanceMeters))
+        val heartRate = dao.heartRateSummary(id)
+        dao.update(
+            activity.copy(
+                endTime = endTime,
+                durationMs = durationMs,
+                distanceMeters = distanceMeters,
+                avgHeartRate = heartRate.avg,
+                maxHeartRate = heartRate.max,
+            ),
+        )
     }
 
     suspend fun delete(id: Long) = dao.delete(id)

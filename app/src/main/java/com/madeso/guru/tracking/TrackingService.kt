@@ -16,10 +16,14 @@ import androidx.lifecycle.lifecycleScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.MainActivity
 import com.madeso.guru.R
+import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
+import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.heartrate.SensorEvent
+import com.madeso.guru.heartrate.hasBluetoothConnectPermission
 import com.madeso.guru.location.LocationConfig
 import com.madeso.guru.location.hasLocationPermission
 import kotlinx.coroutines.Job
@@ -31,6 +35,7 @@ class TrackingService : LifecycleService() {
     private val container get() = (application as GuruApplication).container
     private val holder get() = container.trackingState
     private var locationJob: Job? = null
+    private var heartRateJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -69,6 +74,8 @@ class TrackingService : LifecycleService() {
         lifecycleScope.launch {
             val startTime = System.currentTimeMillis()
             val id = container.activityRepository.startActivity(type, startTime)
+            val sensor = container.settingsRepository.current().heartRateSensor
+                ?.takeIf { hasBluetoothConnectPermission() && promoteToConnectedDevice(type) }
             holder.value = TrackingState.Active(
                 activityId = id,
                 type = type,
@@ -80,8 +87,51 @@ class TrackingService : LifecycleService() {
                 distanceMeters = 0.0,
                 points = emptyList(),
                 lastAccuracy = null,
+                heartRate = sensor?.let { HeartRateStatus(it.name) },
             )
             startLocationUpdates()
+            sensor?.let { startHeartRate(it) }
+        }
+    }
+
+    /** Adds the connected device service type so the sensor connection is allowed in the background. */
+    private fun promoteToConnectedDevice(type: ActivityType): Boolean = try {
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(type, paused = false, elapsedMs = 0),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+        )
+        true
+    } catch (e: SecurityException) {
+        Log.w(TAG, "Unable to use the heart rate sensor in the foreground service", e)
+        false
+    }
+
+    private fun startHeartRate(sensor: HeartRateSensor) {
+        heartRateJob?.cancel()
+        heartRateJob = lifecycleScope.launch {
+            var lastStored = 0L
+            container.heartRateSensors.connect(sensor.address)
+                .catch { Log.w(TAG, "Heart rate sensor failed", it) }
+                .collect { event ->
+                    val s = holder.value as? TrackingState.Active ?: return@collect
+                    val status = s.heartRate ?: return@collect
+                    when (event) {
+                        SensorEvent.Connecting ->
+                            holder.value = s.copy(heartRate = status.copy(connected = false, bpm = null))
+                        SensorEvent.Connected -> holder.value = s.copy(heartRate = status.copy(connected = true))
+                        is SensorEvent.Measurement -> {
+                            holder.value = s.copy(heartRate = status.copy(connected = true, bpm = event.bpm))
+                            val now = System.currentTimeMillis()
+                            if (!s.paused && now - lastStored >= MIN_HEART_RATE_INTERVAL_MS) {
+                                lastStored = now
+                                container.activityRepository.addHeartRate(
+                                    HeartRateSampleEntity(activityId = s.activityId, time = now, bpm = event.bpm),
+                                )
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -117,6 +167,7 @@ class TrackingService : LifecycleService() {
 
     private fun stopTracking() {
         locationJob?.cancel()
+        heartRateJob?.cancel()
         finishActiveActivity()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -183,6 +234,7 @@ class TrackingService : LifecycleService() {
 
     override fun onDestroy() {
         locationJob?.cancel()
+        heartRateJob?.cancel()
         // Persist the activity if the service is torn down without an explicit stop.
         finishActiveActivity()
         super.onDestroy()
@@ -246,6 +298,9 @@ class TrackingService : LifecycleService() {
 
         /** Movement below this is treated as GPS jitter while standing still. */
         private const val MIN_MOVEMENT_METERS = 3.0
+
+        /** Sensors usually report about once per second; anything faster is not stored. */
+        private const val MIN_HEART_RATE_INTERVAL_MS = 1_000L
 
         fun createNotificationChannel(context: Context) {
             val channel = NotificationChannel(CHANNEL_ID, "Activity tracking", NotificationManager.IMPORTANCE_LOW)

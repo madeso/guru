@@ -1,6 +1,7 @@
 package com.madeso.guru.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -17,7 +18,11 @@ class Converters {
         ActivityType.entries.firstOrNull { it.name == name } ?: ActivityType.OTHER
 }
 
-@Database(entities = [ActivityEntity::class, TrackPointEntity::class], version = 1)
+@Database(
+    entities = [ActivityEntity::class, TrackPointEntity::class, HeartRateSampleEntity::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 @TypeConverters(Converters::class)
 abstract class GuruDatabase : RoomDatabase() {
     abstract fun activityDao(): ActivityDao

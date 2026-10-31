@@ -41,6 +41,8 @@ import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.heartrate.BluetoothPermissions
+import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.ui.common.DrawerTopBar
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -52,6 +54,17 @@ fun SettingsScreen(onOpenDrawer: () -> Unit, viewModel: SettingsViewModel = view
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    var showScan by remember { mutableStateOf(false) }
+
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        if (context.hasBluetoothPermissions()) {
+            showScan = true
+        } else {
+            Toast.makeText(context, "Bluetooth permission is required to find sensors", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/gpx+xml"),
@@ -111,6 +124,45 @@ fun SettingsScreen(onOpenDrawer: () -> Unit, viewModel: SettingsViewModel = view
             if (isTracking) Description("GPS changes apply to the next activity.")
 
             HorizontalDivider()
+            SectionTitle("Heart rate")
+            if (!viewModel.heartRateSupported) {
+                Description("This device does not support Bluetooth LE heart rate sensors.")
+            } else {
+                val sensor = settings.heartRateSensor
+                Text(
+                    sensor?.name ?: "No sensor paired",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Description(
+                    if (sensor == null) {
+                        "Pair a Bluetooth heart rate sensor, such as a chest strap or a watch that broadcasts " +
+                            "heart rate, to record heart rate with your activities."
+                    } else {
+                        "Heart rate is recorded during activities when the sensor is in range."
+                    },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (context.hasBluetoothPermissions()) {
+                                showScan = true
+                            } else {
+                                bluetoothPermissionLauncher.launch(BluetoothPermissions)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(if (sensor == null) "Find sensor" else "Change sensor") }
+                    if (sensor != null) {
+                        OutlinedButton(
+                            onClick = { viewModel.setHeartRateSensor(null) },
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Forget sensor") }
+                    }
+                }
+                if (isTracking) Description("Sensor changes apply to the next activity.")
+            }
+
+            HorizontalDivider()
             SectionTitle("Data")
             OutlinedButton(
                 onClick = { exportLauncher.launch("guru-activities-${LocalDate.now()}.gpx") },
@@ -124,6 +176,18 @@ fun SettingsScreen(onOpenDrawer: () -> Unit, viewModel: SettingsViewModel = view
             ) { Text("Delete all data") }
             if (isTracking) Description("Finish the current activity before deleting data.")
         }
+    }
+
+    if (showScan) {
+        HeartRateScanDialog(
+            isBluetoothEnabled = viewModel::isBluetoothEnabled,
+            scan = viewModel::scanHeartRateSensors,
+            onSelect = {
+                viewModel.setHeartRateSensor(it)
+                showScan = false
+            },
+            onDismiss = { showScan = false },
+        )
     }
 
     if (confirmDeleteAll) {

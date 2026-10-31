@@ -6,12 +6,15 @@ import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.GpsAccuracy
+import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.heartrate.FoundSensor
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -38,6 +41,13 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
     fun setGpsAccuracy(value: GpsAccuracy) = update { repo.setGpsAccuracy(value) }
     fun setGpsIntervalSeconds(value: Int) = update { repo.setGpsIntervalSeconds(value) }
     fun setKeepScreenOn(value: Boolean) = update { repo.setKeepScreenOn(value) }
+    fun setHeartRateSensor(value: HeartRateSensor?) = update { repo.setHeartRateSensor(value) }
+
+    val heartRateSupported: Boolean = container.heartRateSensors.isSupported
+
+    fun isBluetoothEnabled(): Boolean = container.heartRateSensors.isEnabled
+
+    fun scanHeartRateSensors(): Flow<List<FoundSensor>> = container.heartRateSensors.scan()
 
     suspend fun exportAll(uri: Uri): Int? = container.gpxExporter.exportAll(uri)
 

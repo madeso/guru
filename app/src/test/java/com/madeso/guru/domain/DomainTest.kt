@@ -1,8 +1,39 @@
 package com.madeso.guru.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Locale
+
+class HeartRateTest {
+    @Test
+    fun parseMeasurement_uint8() {
+        assertEquals(72, HeartRate.parseMeasurement(byteArrayOf(0x00, 72)))
+        assertEquals(200, HeartRate.parseMeasurement(byteArrayOf(0x16, 200.toByte(), 0x10, 0x02)))
+    }
+
+    @Test
+    fun parseMeasurement_uint16() {
+        assertEquals(300, HeartRate.parseMeasurement(byteArrayOf(0x01, 0x2C, 0x01)))
+    }
+
+    @Test
+    fun parseMeasurement_rejectsTruncatedOrZero() {
+        assertNull(HeartRate.parseMeasurement(byteArrayOf()))
+        assertNull(HeartRate.parseMeasurement(byteArrayOf(0x01, 0x2C)))
+        assertNull(HeartRate.parseMeasurement(byteArrayOf(0x00, 0x00)))
+    }
+
+    @Test
+    fun nearest_picksClosestWithinGap() {
+        val samples = listOf(1_000L to 100, 2_000L to 110, 10_000L to 150)
+        assertEquals(100, HeartRate.nearest(samples, 0, 5_000))
+        assertEquals(110, HeartRate.nearest(samples, 2_400, 5_000))
+        assertEquals(150, HeartRate.nearest(samples, 9_000, 5_000))
+        assertNull(HeartRate.nearest(samples, 20_000, 5_000))
+        assertNull(HeartRate.nearest(emptyList(), 0, 5_000))
+    }
+}
 
 class GeoTest {
     @Test
