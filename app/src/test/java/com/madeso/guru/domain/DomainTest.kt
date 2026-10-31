@@ -1,7 +1,10 @@
 package com.madeso.guru.domain
 
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -243,5 +246,44 @@ class GearWearTest {
         assertEquals(false, GearWear.isWornOut(799.0, 800.0))
         assertEquals(true, GearWear.isWornOut(800.0, 800.0))
         assertEquals(false, GearWear.isWornOut(10_000.0, null))
+    }
+}
+
+class HealthSyncTest {
+    @Test
+    fun typesToWrite_requiresPermittedSession() {
+        val all = HealthDataType.entries.toSet()
+        assertEquals(emptySet<HealthDataType>(), HealthSync.typesToWrite(all, all - HealthDataType.SESSION))
+        assertEquals(
+            setOf(HealthDataType.SESSION, HealthDataType.DISTANCE),
+            HealthSync.typesToWrite(setOf(HealthDataType.SESSION, HealthDataType.DISTANCE), all),
+        )
+        // Granted but not opted into is never written.
+        assertEquals(setOf(HealthDataType.SESSION), HealthSync.typesToWrite(setOf(HealthDataType.SESSION), all))
+    }
+
+    @Test
+    fun isDuplicate_needsMajorityOverlapOfShorterActivity() {
+        val existing = listOf(1_000L to 2_000L)
+        assertTrue(HealthSync.isDuplicate(1_000, 2_000, existing))
+        assertTrue(HealthSync.isDuplicate(1_200, 1_400, existing)) // fully inside
+        assertTrue(HealthSync.isDuplicate(1_400, 2_400, existing)) // 60% overlap
+        assertFalse(HealthSync.isDuplicate(1_600, 2_600, existing)) // 40% overlap
+        assertFalse(HealthSync.isDuplicate(2_000, 3_000, existing)) // back to back
+    }
+
+    @Test
+    fun exerciseType_roundTripsForCommonTypes() {
+        for (type in listOf(ActivityType.RUN, ActivityType.WALK, ActivityType.HIKE, ActivityType.CYCLE, ActivityType.YOGA)) {
+            assertEquals(type, HealthSync.activityType(HealthSync.exerciseType(type)))
+        }
+        assertEquals(ActivityType.RUN, HealthSync.activityType(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL))
+        assertEquals(ActivityType.OTHER, HealthSync.activityType(ExerciseSessionRecord.EXERCISE_TYPE_PARAGLIDING))
+    }
+
+    @Test
+    fun clientRecordId_isStablePerActivityAndKind() {
+        assertEquals("guru-7-session", HealthSync.clientRecordId(7, "session"))
+        assertEquals("guru-7-heart-rate-2", HealthSync.clientRecordId(7, "heart-rate", 2))
     }
 }

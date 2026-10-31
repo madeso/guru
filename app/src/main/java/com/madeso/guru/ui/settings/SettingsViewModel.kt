@@ -94,10 +94,19 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
 
     suspend fun exportAll(uri: Uri): Int? = container.gpxExporter.exportAll(uri)
 
-    suspend fun deleteAll() {
+    val hasHealthConnectData: StateFlow<Boolean> = container.healthConnect.observeExportedCount()
+        .map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Returns an error message if the Health Connect copy could not be removed; nothing is deleted then. */
+    suspend fun deleteAll(alsoFromHealthConnect: Boolean): String? {
+        if (alsoFromHealthConnect) {
+            container.healthConnect.removeAll()?.let { return "Could not remove from Health Connect: $it" }
+        }
         container.activityRepository.deleteAll()
         container.routeRepository.deleteAll()
         container.gearRepository.deleteAll()
+        return null
     }
 
     private fun update(block: suspend () -> Unit) {

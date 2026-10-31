@@ -8,6 +8,7 @@ import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.export.GpxExporter
+import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
 import com.madeso.guru.routing.OsrmRouter
@@ -46,6 +47,7 @@ class AppContainer(context: Context) {
     val stepCounter = StepCounter(context)
     val trackingState = TrackingStateHolder()
     val gpxExporter = GpxExporter(context.contentResolver, activityRepository)
+    val healthConnect = HealthConnectManager(context, database, settingsRepository)
 }
 
 class GuruApplication : Application() {
@@ -59,6 +61,7 @@ class GuruApplication : Application() {
         configureOsmdroid()
         // A new process cannot have a running tracker, so anything unfinished was interrupted.
         container.appScope.launch { container.activityRepository.finalizeOrphans() }
+        container.appScope.launch { runCatching { container.healthConnect.refreshWeight() } }
     }
 
     private fun configureOsmdroid() {

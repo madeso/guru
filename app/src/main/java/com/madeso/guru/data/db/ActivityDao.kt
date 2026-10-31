@@ -51,7 +51,13 @@ interface ActivityDao {
     suspend fun getPoints(activityId: Long): List<TrackPointEntity>
 
     @Insert
+    suspend fun insertPoints(points: List<TrackPointEntity>)
+
+    @Insert
     suspend fun insertHeartRate(sample: HeartRateSampleEntity): Long
+
+    @Insert
+    suspend fun insertHeartRates(samples: List<HeartRateSampleEntity>)
 
     @Query("SELECT * FROM heart_rate_samples WHERE activityId = :activityId ORDER BY time ASC, id ASC")
     fun observeHeartRate(activityId: Long): Flow<List<HeartRateSampleEntity>>

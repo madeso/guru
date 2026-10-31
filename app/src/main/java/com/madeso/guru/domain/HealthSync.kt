@@ -1,0 +1,110 @@
+package com.madeso.guru.domain
+
+import androidx.health.connect.client.records.ExerciseSessionRecord
+
+/**
+ * Data that can be shared with Health Connect; each is opted into separately. Persisted by [name].
+ * Everything except [SESSION] is attached to a session, so it requires [SESSION] to be shared too.
+ */
+enum class HealthDataType(val label: String, val description: String, val estimated: Boolean = false) {
+    SESSION("Exercise sessions", "Activity type, start and end time"),
+    ROUTE("GPS routes", "Where you went during the activity"),
+    DISTANCE("Distance", "Distance covered"),
+    HEART_RATE("Heart rate", "Samples from your heart rate sensor"),
+    STEPS("Steps", "From the phone's step counter", estimated = true),
+    CALORIES("Active calories", "Estimated from activity, body profile and heart rate", estimated = true),
+}
+
+/** What happens in Health Connect when an exported activity is deleted in Guru. Persisted by [name]. */
+enum class HealthDeleteBehavior(val label: String) {
+    ASK("Ask"),
+    DELETE("Delete there too"),
+    KEEP("Keep there"),
+}
+
+object HealthSync {
+    /** Health Connect only lets apps read older data with an extra permission. */
+    const val DEFAULT_IMPORT_DAYS = 30L
+
+    /** Activities sharing more than this fraction of the shorter one's time are the same workout. */
+    const val DUPLICATE_OVERLAP = 0.5
+
+    /** Heart rate samples per Health Connect record. */
+    const val HEART_RATE_CHUNK = 1000
+
+    /** Types that will actually be written: opted in, permitted, and attached to a permitted session. */
+    fun typesToWrite(enabled: Set<HealthDataType>, granted: Set<HealthDataType>): Set<HealthDataType> {
+        val allowed = enabled intersect granted
+        return if (HealthDataType.SESSION in allowed) allowed else emptySet()
+    }
+
+    /** Stable id so re-exporting an activity updates its records instead of duplicating them. */
+    fun clientRecordId(activityId: Long, kind: String, index: Int = 0): String =
+        if (index == 0) "guru-$activityId-$kind" else "guru-$activityId-$kind-$index"
+
+    /** Overlap between two time ranges as a fraction of the shorter one. */
+    fun overlapFraction(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Double {
+        val shorter = minOf(aEnd - aStart, bEnd - bStart)
+        if (shorter <= 0) return if (aStart in bStart..bEnd || bStart in aStart..aEnd) 1.0 else 0.0
+        val overlap = minOf(aEnd, bEnd) - maxOf(aStart, bStart)
+        return (overlap.coerceAtLeast(0).toDouble() / shorter).coerceAtMost(1.0)
+    }
+
+    /** True if [start]..[end] is the same workout as one of [existing] (start to end pairs). */
+    fun isDuplicate(start: Long, end: Long, existing: Iterable<Pair<Long, Long>>): Boolean =
+        existing.any { (s, e) -> overlapFraction(start, end, s, e) > DUPLICATE_OVERLAP }
+
+    fun exerciseType(type: ActivityType): Int = when (type) {
+        ActivityType.RUN, ActivityType.TRAIL_RUN -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
+        ActivityType.HIKE -> ExerciseSessionRecord.EXERCISE_TYPE_HIKING
+        ActivityType.WHEELCHAIR -> ExerciseSessionRecord.EXERCISE_TYPE_WHEELCHAIR
+        ActivityType.WALK -> ExerciseSessionRecord.EXERCISE_TYPE_WALKING
+        ActivityType.CYCLE, ActivityType.E_BIKE_RIDE, ActivityType.MOUNTAIN_BIKE_RIDE,
+        ActivityType.E_MOUNTAIN_BIKE_RIDE, ActivityType.GRAVEL_RIDE, ActivityType.VELOMOBILE,
+        ActivityType.HANDCYCLE,
+        -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING
+        ActivityType.ICE_SKATE, ActivityType.INLINE_SKATE -> ExerciseSessionRecord.EXERCISE_TYPE_SKATING
+        ActivityType.NORDIC_SKI, ActivityType.ALPINE_SKI, ActivityType.BACKCOUNTRY_SKI, ActivityType.ROLLER_SKI ->
+            ExerciseSessionRecord.EXERCISE_TYPE_SKIING
+        ActivityType.SNOWBOARD -> ExerciseSessionRecord.EXERCISE_TYPE_SNOWBOARDING
+        ActivityType.SNOWSHOE -> ExerciseSessionRecord.EXERCISE_TYPE_SNOWSHOEING
+        ActivityType.GOLF -> ExerciseSessionRecord.EXERCISE_TYPE_GOLF
+        ActivityType.BADMINTON -> ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON
+        ActivityType.ELLIPTICAL -> ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL
+        ActivityType.BASKETBALL -> ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL
+        ActivityType.TENNIS -> ExerciseSessionRecord.EXERCISE_TYPE_TENNIS
+        ActivityType.STAIR_STEPPER -> ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE
+        ActivityType.ROCK_CLIMB -> ExerciseSessionRecord.EXERCISE_TYPE_ROCK_CLIMBING
+        ActivityType.FOOTBALL -> ExerciseSessionRecord.EXERCISE_TYPE_SOCCER
+        ActivityType.WEIGHT_TRAINING -> ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING
+        ActivityType.VOLLEYBALL -> ExerciseSessionRecord.EXERCISE_TYPE_VOLLEYBALL
+        ActivityType.SQUASH -> ExerciseSessionRecord.EXERCISE_TYPE_SQUASH
+        ActivityType.CROSSFIT, ActivityType.HIIT -> ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING
+        ActivityType.YOGA -> ExerciseSessionRecord.EXERCISE_TYPE_YOGA
+        ActivityType.DANCE -> ExerciseSessionRecord.EXERCISE_TYPE_DANCING
+        ActivityType.TABLE_TENNIS -> ExerciseSessionRecord.EXERCISE_TYPE_TABLE_TENNIS
+        ActivityType.PILATES -> ExerciseSessionRecord.EXERCISE_TYPE_PILATES
+        ActivityType.RACQUETBALL -> ExerciseSessionRecord.EXERCISE_TYPE_RACQUETBALL
+        ActivityType.CRICKET -> ExerciseSessionRecord.EXERCISE_TYPE_CRICKET
+        ActivityType.SKATEBOARDING, ActivityType.PADEL, ActivityType.PICKLEBALL, ActivityType.OTHER ->
+            ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+    }
+
+    /** Health Connect types that several Guru types map to, resolved to the most common one. */
+    private val preferredActivity = mapOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to ActivityType.RUN,
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to ActivityType.RUN,
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING to ActivityType.CYCLE,
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY to ActivityType.CYCLE,
+        ExerciseSessionRecord.EXERCISE_TYPE_SKATING to ActivityType.ICE_SKATE,
+        ExerciseSessionRecord.EXERCISE_TYPE_SKIING to ActivityType.NORDIC_SKI,
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to ActivityType.HIIT,
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to ActivityType.WEIGHT_TRAINING,
+        ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT to ActivityType.OTHER,
+    )
+
+    fun activityType(exerciseType: Int): ActivityType =
+        preferredActivity[exerciseType]
+            ?: ActivityType.entries.firstOrNull { exerciseType(it) == exerciseType }
+            ?: ActivityType.OTHER
+}

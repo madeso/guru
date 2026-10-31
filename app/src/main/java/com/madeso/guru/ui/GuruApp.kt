@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,6 +30,8 @@ import com.madeso.guru.ui.activities.ActivitiesScreen
 import com.madeso.guru.ui.detail.DetailScreen
 import com.madeso.guru.ui.detail.DetailViewModel
 import com.madeso.guru.ui.gear.GearScreen
+import com.madeso.guru.ui.health.HealthConnectScreen
+import com.madeso.guru.ui.health.HealthPrivacyScreen
 import com.madeso.guru.ui.routes.RoutePlannerScreen
 import com.madeso.guru.ui.routes.RoutePlannerViewModel
 import com.madeso.guru.ui.routes.RoutesScreen
@@ -41,6 +44,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val ROUTES = "routes"
     const val GEAR = "gear"
+    const val HEALTH_CONNECT = "health-connect"
+    const val HEALTH_PRIVACY = "health-connect/privacy"
     const val DETAIL = "activity/{${DetailViewModel.ARG_ID}}"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
 
@@ -58,7 +63,18 @@ private val TopLevelDestinations = listOf(
 )
 
 @Composable
-fun GuruApp(navController: NavHostController = rememberNavController()) {
+fun GuruApp(
+    navController: NavHostController = rememberNavController(),
+    /** Screen to open on top of the start screen, e.g. when launched from Health Connect. */
+    deepLinkRoute: String? = null,
+    onDeepLinkHandled: () -> Unit = {},
+) {
+    LaunchedEffect(deepLinkRoute) {
+        if (deepLinkRoute != null) {
+            navController.navigate(deepLinkRoute) { launchSingleTop = true }
+            onDeepLinkHandled()
+        }
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val showBottomBar = TopLevelDestinations.any { it.route == currentDestination?.route }
@@ -103,7 +119,19 @@ fun GuruApp(navController: NavHostController = rememberNavController()) {
                     onNewRoute = { navController.navigate(Routes.planner()) },
                 )
             }
-            composable(Routes.SETTINGS) { SettingsScreen(onOpenGear = { navController.navigate(Routes.GEAR) }) }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    onOpenGear = { navController.navigate(Routes.GEAR) },
+                    onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
+                )
+            }
+            composable(Routes.HEALTH_CONNECT) {
+                HealthConnectScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPrivacy = { navController.navigate(Routes.HEALTH_PRIVACY) },
+                )
+            }
+            composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.GEAR) { GearScreen(onBack = { navController.popBackStack() }) }
             composable(
                 Routes.DETAIL,

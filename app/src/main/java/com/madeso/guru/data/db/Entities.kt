@@ -198,3 +198,41 @@ data class TrackPointEntity(
     val accuracy: Float?,
     val speed: Float?,
 )
+
+/** Health Connect sync state of an activity: exported from Guru or imported from another app. */
+@Entity(
+    tableName = "health_connect_sync",
+    foreignKeys = [
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["activityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("hcSessionId")],
+)
+data class HealthSyncEntity(
+    @PrimaryKey val activityId: Long,
+    /** [HealthSyncEntity.EXPORTED] or [HealthSyncEntity.IMPORTED]. */
+    val direction: String,
+    /** [HealthSyncEntity.SYNCED] or [HealthSyncEntity.FAILED]. */
+    val status: String,
+    /** Comma separated [com.madeso.guru.domain.HealthDataType] names that were written or read. */
+    val types: String = "",
+    /** Comma separated `TYPE:recordId` pairs of records Guru wrote, used to remove them again. */
+    val recordIds: String = "",
+    /** Health Connect id of the exercise session. */
+    val hcSessionId: String? = null,
+    /** App that recorded an imported activity. */
+    val sourceApp: String? = null,
+    val syncedAt: Long,
+    val error: String? = null,
+) {
+    companion object {
+        const val EXPORTED = "EXPORTED"
+        const val IMPORTED = "IMPORTED"
+        const val SYNCED = "SYNCED"
+        const val FAILED = "FAILED"
+    }
+}

@@ -44,6 +44,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.data.db.GearUsage
+import com.madeso.guru.data.db.HealthSyncEntity
+import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.ui.health.HealthConnectCard
+import com.madeso.guru.ui.health.HealthConnectDeleteChoice
+import com.madeso.guru.ui.health.removesFromHealthConnect
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
@@ -76,6 +81,7 @@ fun DetailScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
+    val healthSync by viewModel.healthSync.collectAsStateWithLifecycle()
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/gpx+xml"),
@@ -183,6 +189,25 @@ fun DetailScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             GearCard(gear, settings.units, onEdit = { editGear = true })
+            val hc = settings.healthConnect
+            if (viewModel.healthConnectAvailable && (hc.enabled || healthSync != null)) {
+                HealthConnectCard(
+                    sync = healthSync,
+                    canSync = hc.enabled && HealthDataType.SESSION in hc.writeTypes,
+                    onSync = {
+                        scope.launch {
+                            val error = viewModel.syncToHealthConnect()
+                            Toast.makeText(context, error ?: "Shared with Health Connect", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onRemove = {
+                        scope.launch {
+                            val error = viewModel.removeFromHealthConnect()
+                            Toast.makeText(context, error ?: "Removed from Health Connect", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
+            }
             HeartRateChart(heartRate, Modifier.fillMaxWidth().height(160.dp))
             RouteMap(
                 points = points,
@@ -222,16 +247,31 @@ fun DetailScreen(
     }
 
     if (confirmDelete) {
+        val exported = healthSync?.direction == HealthSyncEntity.EXPORTED && healthSync?.status == HealthSyncEntity.SYNCED
+        var alsoFromHealthConnect by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete activity?") },
-            text = { Text("This permanently removes the activity and its route.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This permanently removes the activity and its route.")
+                    if (exported) {
+                        HealthConnectDeleteChoice(
+                            settings.healthConnect.deleteBehavior,
+                            alsoFromHealthConnect,
+                            { alsoFromHealthConnect = it },
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
+                    val removeThere = exported &&
+                        settings.healthConnect.deleteBehavior.removesFromHealthConnect(alsoFromHealthConnect)
                     scope.launch {
-                        viewModel.delete()
-                        onBack()
+                        val error = viewModel.delete(removeThere)
+                        if (error == null) onBack() else Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                     }
                 }) { Text("Delete") }
             },

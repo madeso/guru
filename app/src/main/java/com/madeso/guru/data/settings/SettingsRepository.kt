@@ -8,9 +8,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.madeso.guru.domain.BodyProfile
+import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
@@ -33,6 +37,18 @@ enum class GpsAccuracy(val label: String) { HIGH("High"), BALANCED("Balanced") }
 /** A paired Bluetooth LE heart rate sensor. */
 data class HeartRateSensor(val address: String, val name: String)
 
+/** Health Connect sharing; everything is off until the user opts in. */
+data class HealthConnectSettings(
+    val enabled: Boolean = false,
+    val writeTypes: Set<HealthDataType> = emptySet(),
+    /** Export activities automatically when they finish. */
+    val autoSync: Boolean = false,
+    /** Use the latest weight from Health Connect for calorie estimates. */
+    val readWeight: Boolean = false,
+    val deleteBehavior: HealthDeleteBehavior = HealthDeleteBehavior.ASK,
+    val lastSyncAt: Long? = null,
+)
+
 data class AppSettings(
     val units: UnitSystem = UnitSystem.METRIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -49,6 +65,7 @@ data class AppSettings(
     val tileServerUrl: String = ServerUrls.DEFAULT_TILE_URL,
     /** OSRM server used by the route planner's Foot and Bike routing. */
     val routingServerUrl: String = ServerUrls.DEFAULT_ROUTING_URL,
+    val healthConnect: HealthConnectSettings = HealthConnectSettings(),
 ) {
     fun profile(currentYear: Int = Year.now().value): BodyProfile = BodyProfile(
         weightKg = weightKg ?: BodyProfile.DEFAULT_WEIGHT_KG,
@@ -81,6 +98,12 @@ class SettingsRepository(context: Context) {
         val SEX = stringPreferencesKey("sex")
         val TILE_URL = stringPreferencesKey("tile_server_url")
         val ROUTING_URL = stringPreferencesKey("routing_server_url")
+        val HC_ENABLED = booleanPreferencesKey("health_connect_enabled")
+        val HC_TYPES = stringSetPreferencesKey("health_connect_write_types")
+        val HC_AUTO_SYNC = booleanPreferencesKey("health_connect_auto_sync")
+        val HC_READ_WEIGHT = booleanPreferencesKey("health_connect_read_weight")
+        val HC_DELETE = stringPreferencesKey("health_connect_delete_behavior")
+        val HC_LAST_SYNC = longPreferencesKey("health_connect_last_sync")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -99,6 +122,16 @@ class SettingsRepository(context: Context) {
             sex = Sex.entries.firstOrNull { it.name == prefs[Keys.SEX] },
             tileServerUrl = prefs[Keys.TILE_URL] ?: defaults.tileServerUrl,
             routingServerUrl = prefs[Keys.ROUTING_URL] ?: defaults.routingServerUrl,
+            healthConnect = HealthConnectSettings(
+                enabled = prefs[Keys.HC_ENABLED] ?: false,
+                writeTypes = prefs[Keys.HC_TYPES].orEmpty()
+                    .mapNotNull { name -> HealthDataType.entries.firstOrNull { it.name == name } }
+                    .toSet(),
+                autoSync = prefs[Keys.HC_AUTO_SYNC] ?: false,
+                readWeight = prefs[Keys.HC_READ_WEIGHT] ?: false,
+                deleteBehavior = prefs[Keys.HC_DELETE].toEnum(HealthDeleteBehavior.ASK),
+                lastSyncAt = prefs[Keys.HC_LAST_SYNC],
+            ),
         )
     }
 
@@ -123,6 +156,15 @@ class SettingsRepository(context: Context) {
     suspend fun setWeightKg(value: Double?) = dataStore.edit { it.setOrRemove(Keys.WEIGHT, value) }
     suspend fun setBirthYear(value: Int?) = dataStore.edit { it.setOrRemove(Keys.BIRTH_YEAR, value) }
     suspend fun setSex(value: Sex?) = dataStore.edit { it.setOrRemove(Keys.SEX, value?.name) }
+
+    suspend fun setHealthConnectEnabled(value: Boolean) = dataStore.edit { it[Keys.HC_ENABLED] = value }
+    suspend fun setHealthConnectWriteTypes(value: Set<HealthDataType>) =
+        dataStore.edit { it[Keys.HC_TYPES] = value.map { type -> type.name }.toSet() }
+    suspend fun setHealthConnectAutoSync(value: Boolean) = dataStore.edit { it[Keys.HC_AUTO_SYNC] = value }
+    suspend fun setHealthConnectReadWeight(value: Boolean) = dataStore.edit { it[Keys.HC_READ_WEIGHT] = value }
+    suspend fun setHealthConnectDeleteBehavior(value: HealthDeleteBehavior) =
+        dataStore.edit { it[Keys.HC_DELETE] = value.name }
+    suspend fun setHealthConnectLastSync(value: Long) = dataStore.edit { it[Keys.HC_LAST_SYNC] = value }
 
     /** Stores a normalized tile URL template; the default is stored as "not set". */
     suspend fun setTileServerUrl(value: String) = dataStore.edit {

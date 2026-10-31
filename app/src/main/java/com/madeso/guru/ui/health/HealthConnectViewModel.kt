@@ -1,0 +1,109 @@
+package com.madeso.guru.ui.health
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.HealthDeleteBehavior
+import com.madeso.guru.healthconnect.HealthConnectManager
+import com.madeso.guru.ui.common.guruViewModelFactory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
+    private val container = app.container
+    private val repo = container.settingsRepository
+    val manager: HealthConnectManager = container.healthConnect
+    val isAvailable: Boolean = manager.isAvailable
+
+    val settings: StateFlow<AppSettings> =
+        repo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    private val _granted = MutableStateFlow<Set<String>>(emptySet())
+    val granted: StateFlow<Set<String>> = _granted.asStateFlow()
+
+    val pendingExport: StateFlow<List<Long>> = manager.observePendingExport()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val exportedCount: StateFlow<Int> = manager.observeExportedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Progress text of a running export, import or removal; null when idle. */
+    private val _busy = MutableStateFlow<String?>(null)
+    val busy: StateFlow<String?> = _busy.asStateFlow()
+
+    fun refreshPermissions() {
+        viewModelScope.launch { refreshPermissionsNow() }
+    }
+
+    suspend fun refreshPermissionsNow(): Set<String> = manager.grantedPermissions().also { _granted.value = it }
+
+    fun setEnabled(value: Boolean) = update { repo.setHealthConnectEnabled(value) }
+
+    /** Every type is part of a session, so enabling a type enables sessions and disabling sessions disables all. */
+    fun setType(type: HealthDataType, enabled: Boolean) = update {
+        val current = repo.current().healthConnect.writeTypes
+        val next = when {
+            enabled -> current + type + HealthDataType.SESSION
+            type == HealthDataType.SESSION -> emptySet()
+            else -> current - type
+        }
+        repo.setHealthConnectWriteTypes(next)
+    }
+
+    fun setAutoSync(value: Boolean) = update { repo.setHealthConnectAutoSync(value) }
+
+    fun setReadWeight(value: Boolean) = update {
+        repo.setHealthConnectReadWeight(value)
+        if (value) manager.refreshWeight()
+    }
+
+    fun setDeleteBehavior(value: HealthDeleteBehavior) = update { repo.setHealthConnectDeleteBehavior(value) }
+
+    suspend fun exportPending(): String {
+        val ids = pendingExport.value
+        if (ids.isEmpty()) return "Nothing to export"
+        return runBusy("Exporting…") {
+            val failed = manager.exportAll(ids) { done -> _busy.value = "Exporting $done of ${ids.size}…" }
+            if (failed == 0) "Exported ${ids.size} activities" else "Exported ${ids.size - failed}, $failed failed"
+        }
+    }
+
+    suspend fun import(allHistory: Boolean): String = runBusy("Importing…") {
+        try {
+            val result = manager.import(allHistory)
+            buildString {
+                append("Imported ${result.imported} activities")
+                if (result.duplicates > 0) append(", skipped ${result.duplicates} already in Guru")
+            }
+        } catch (e: Exception) {
+            "Import failed: ${e.message}"
+        }
+    }
+
+    suspend fun removeAll(): String = runBusy("Removing…") {
+        manager.removeAll()?.let { "Could not remove: $it" } ?: "Removed Guru data from Health Connect"
+    }
+
+    private suspend fun runBusy(label: String, block: suspend () -> String): String {
+        _busy.value = label
+        return try {
+            block()
+        } finally {
+            _busy.value = null
+        }
+    }
+
+    private fun update(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    companion object {
+        val Factory = guruViewModelFactory { app, _ -> HealthConnectViewModel(app) }
+    }
+}

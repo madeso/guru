@@ -8,6 +8,7 @@ import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GearUsage
+import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.toRoutePoint
@@ -70,7 +71,24 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
         return container.routeRepository.save(null, name, listOf(track))
     }
 
-    suspend fun delete() = container.activityRepository.delete(activityId)
+    val healthConnectAvailable: Boolean = container.healthConnect.isAvailable
+
+    val healthSync: StateFlow<HealthSyncEntity?> = container.healthConnect.observeStatus(activityId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Returns an error message, or null when the activity was written to Health Connect. */
+    suspend fun syncToHealthConnect(): String? = container.healthConnect.export(activityId)
+
+    suspend fun removeFromHealthConnect(): String? = container.healthConnect.remove(activityId)
+
+    /** Deletes the activity, first removing it from Health Connect if asked; returns an error message on failure. */
+    suspend fun delete(alsoFromHealthConnect: Boolean): String? {
+        if (alsoFromHealthConnect) {
+            container.healthConnect.remove(activityId)?.let { return "Could not remove from Health Connect: $it" }
+        }
+        container.activityRepository.delete(activityId)
+        return null
+    }
 
     suspend fun export(uri: Uri): Boolean = container.gpxExporter.exportActivity(activityId, uri)
 

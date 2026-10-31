@@ -234,6 +234,7 @@ class TrackingService : LifecycleService() {
         val end = System.currentTimeMillis()
         container.appScope.launch {
             container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters, s.steps, s.profile)
+            container.healthConnect.onActivityFinished(s.activityId)
         }
     }
 

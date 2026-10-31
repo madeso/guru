@@ -1,5 +1,6 @@
 package com.madeso.guru
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,15 +10,21 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.ui.GuruApp
+import com.madeso.guru.ui.Routes
 import com.madeso.guru.ui.theme.GuruTheme
 
 class MainActivity : ComponentActivity() {
+    private var deepLinkRoute by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) deepLinkRoute = routeFor(intent)
         enableEdgeToEdge()
         val settingsFlow = (application as GuruApplication).container.settingsRepository.settings
         setContent {
@@ -36,10 +43,19 @@ class MainActivity : ComponentActivity() {
                     )
                     onDispose {}
                 }
-                GuruApp()
+                GuruApp(deepLinkRoute = deepLinkRoute, onDeepLinkHandled = { deepLinkRoute = null })
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        routeFor(intent)?.let { deepLinkRoute = it }
+    }
+
+    /** Health Connect opens Guru with this action to show how health data is used. */
+    private fun routeFor(intent: Intent?): String? =
+        if (intent?.action == Intent.ACTION_VIEW_PERMISSION_USAGE) Routes.HEALTH_PRIVACY else null
 
     private companion object {
         // Default scrims used by enableEdgeToEdge for three-button navigation.

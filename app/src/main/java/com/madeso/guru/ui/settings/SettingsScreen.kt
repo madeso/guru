@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.HealthConnectSettings
+import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.data.settings.GpsAccuracy
 import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
@@ -59,12 +61,15 @@ import com.madeso.guru.domain.Sex
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.ui.common.TitleTopBar
+import com.madeso.guru.ui.health.HealthConnectDeleteChoice
+import com.madeso.guru.ui.health.removesFromHealthConnect
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(
     onOpenGear: () -> Unit,
+    onOpenHealthConnect: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -72,6 +77,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    val hasHealthConnectData by viewModel.hasHealthConnectData.collectAsStateWithLifecycle()
     var showScan by remember { mutableStateOf(false) }
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
@@ -171,6 +177,13 @@ fun SettingsScreen(
             HorizontalDivider()
             SectionTitle("Gear")
             OutlinedButton(onClick = onOpenGear, modifier = Modifier.fillMaxWidth()) { Text("Manage gear") }
+
+            HorizontalDivider()
+            SectionTitle("Health Connect")
+            Description(healthConnectDescription(settings.healthConnect))
+            OutlinedButton(onClick = onOpenHealthConnect, modifier = Modifier.fillMaxWidth()) {
+                Text("Health Connect sharing")
+            }
             Description("Shoes, bikes and other equipment. Pick gear when starting an activity to track its distance.")
 
             HorizontalDivider()
@@ -266,22 +279,43 @@ fun SettingsScreen(
     }
 
     if (confirmDeleteAll) {
+        var alsoFromHealthConnect by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
             title = { Text("Delete all data?") },
-            text = { Text("All activities, planned routes and gear will be permanently removed from this device.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("All activities, planned routes and gear will be permanently removed from this device.")
+                    if (hasHealthConnectData) {
+                        HealthConnectDeleteChoice(
+                            settings.healthConnect.deleteBehavior,
+                            alsoFromHealthConnect,
+                            { alsoFromHealthConnect = it },
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteAll = false
+                    val removeThere = hasHealthConnectData &&
+                        settings.healthConnect.deleteBehavior.removesFromHealthConnect(alsoFromHealthConnect)
                     scope.launch {
-                        viewModel.deleteAll()
-                        Toast.makeText(context, "All data deleted", Toast.LENGTH_SHORT).show()
+                        val error = viewModel.deleteAll(removeThere)
+                        Toast.makeText(context, error ?: "All data deleted", Toast.LENGTH_SHORT).show()
                     }
                 }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } },
         )
     }
+}
+
+private fun healthConnectDescription(hc: HealthConnectSettings): String = when {
+    !hc.enabled -> "Off. Nothing is shared with Health Connect."
+    hc.writeTypes.isEmpty() -> "On, but no data types are selected."
+    else -> "Sharing " + HealthDataType.entries.filter { it in hc.writeTypes }.joinToString { it.label.lowercase() } +
+        if (hc.autoSync) ", automatically." else ", when you sync an activity."
 }
 
 private fun providerDescription(settings: AppSettings, playServicesAvailable: Boolean): String = when {
