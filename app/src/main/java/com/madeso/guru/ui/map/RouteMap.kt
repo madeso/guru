@@ -246,14 +246,16 @@ internal const val DEFAULT_ZOOM = 17.0
 
 internal fun fitToRoute(view: MapView, points: List<GeoPoint>) {
     val raw = BoundingBox.fromGeoPointsSafe(points)
-    if (points.size < 2 || (raw.latitudeSpan == 0.0 && raw.longitudeSpanWithDateLine == 0.0)) {
+    // longitudeSpanWithDateLine reports 360 when east == west, so measure the span directly.
+    val lonSpan = raw.lonEast - raw.lonWest
+    if (points.size < 2 || (raw.latitudeSpan == 0.0 && lonSpan == 0.0)) {
         view.controller.setZoom(DEFAULT_ZOOM)
         view.controller.setCenter(points.first())
         return
     }
     // Pad straight horizontal/vertical routes so both axes have a usable span.
     val latPad = maxOf(0.0, MIN_SPAN_DEGREES - raw.latitudeSpan) / 2
-    val lonPad = maxOf(0.0, MIN_SPAN_DEGREES - raw.longitudeSpanWithDateLine) / 2
+    val lonPad = maxOf(0.0, MIN_SPAN_DEGREES - lonSpan) / 2
     val box = BoundingBox(raw.latNorth + latPad, raw.lonEast + lonPad, raw.latSouth - latPad, raw.lonWest - lonPad)
     val fit = { view.zoomToBoundingBox(box.increaseByScale(1.3f), false) }
     if (view.width > 0 && view.height > 0) fit() else view.addOnFirstLayoutListener { _, _, _, _, _ -> fit() }

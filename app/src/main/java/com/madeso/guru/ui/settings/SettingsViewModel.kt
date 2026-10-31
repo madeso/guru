@@ -97,6 +97,7 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
     suspend fun deleteAll() {
         container.activityRepository.deleteAll()
         container.routeRepository.deleteAll()
+        container.gearRepository.deleteAll()
     }
 
     private fun update(block: suspend () -> Unit) {

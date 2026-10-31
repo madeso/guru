@@ -63,7 +63,10 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
+fun SettingsScreen(
+    onOpenGear: () -> Unit,
+    viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isTracking by viewModel.isTracking.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -166,6 +169,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
             )
 
             HorizontalDivider()
+            SectionTitle("Gear")
+            OutlinedButton(onClick = onOpenGear, modifier = Modifier.fillMaxWidth()) { Text("Manage gear") }
+            Description("Shoes, bikes and other equipment. Pick gear when starting an activity to track its distance.")
+
+            HorizontalDivider()
             SectionTitle("GPS")
             ChoiceSetting(
                 "Location provider",
@@ -261,7 +269,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
             title = { Text("Delete all data?") },
-            text = { Text("All activities and planned routes will be permanently removed from this device.") },
+            text = { Text("All activities, planned routes and gear will be permanently removed from this device.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteAll = false

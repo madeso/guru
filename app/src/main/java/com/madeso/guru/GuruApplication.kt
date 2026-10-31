@@ -3,6 +3,7 @@ package com.madeso.guru
 import android.app.Application
 import android.content.Context
 import com.madeso.guru.data.ActivityRepository
+import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
@@ -38,6 +39,7 @@ class AppContainer(context: Context) {
         .stateIn(appScope, SharingStarted.Eagerly, null)
     val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
     val routeRepository = RouteRepository(database.routeDao())
+    val gearRepository = GearRepository(database.gearDao())
     val router = OsrmRouter(userAgent = context.packageName)
     val locationSourceFactory = LocationSourceFactory(context)
     val heartRateSensors = HeartRateSensors(context)

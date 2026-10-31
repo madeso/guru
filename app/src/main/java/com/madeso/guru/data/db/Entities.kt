@@ -1,5 +1,6 @@
 package com.madeso.guru.data.db
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -25,6 +26,51 @@ data class ActivityEntity(
     val calories: Double? = null,
     /** Planned route followed while tracking; may point to a route that has since been deleted. */
     val routeId: Long? = null,
+)
+
+/** Shoes, bikes and other equipment whose usage is tracked across activities. */
+@Entity(tableName = "gear")
+data class GearEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** [com.madeso.guru.domain.GearKind] name. */
+    val kind: String,
+    /** Distance the gear was used before it was added to the app. */
+    val startDistanceMeters: Double = 0.0,
+    /** Optional distance after which the gear should be replaced. */
+    val retireAtMeters: Double? = null,
+    /** Retired gear is kept for history but no longer offered when starting an activity. */
+    val retired: Boolean = false,
+    val createdAt: Long,
+)
+
+/** Gear used during an activity; an activity can use several items (e.g. a bike and shoes). */
+@Entity(
+    tableName = "activity_gear",
+    primaryKeys = ["activityId", "gearId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["activityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = GearEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["gearId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("gearId")],
+)
+data class ActivityGearEntity(val activityId: Long, val gearId: Long)
+
+/** Gear with its total distance (start distance plus finished activities) and activity count. */
+data class GearUsage(
+    @Embedded val gear: GearEntity,
+    val activityCount: Int,
+    val totalDistanceMeters: Double,
 )
 
 @Entity(tableName = "routes")

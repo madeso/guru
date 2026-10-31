@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.HeartRateSensor
@@ -83,6 +85,7 @@ import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.icon
+import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.delay
 
@@ -100,6 +103,8 @@ fun TrackScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val routes by viewModel.routes.collectAsStateWithLifecycle()
+    val gear by viewModel.gear.collectAsStateWithLifecycle()
+    val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     Scaffold(topBar = { TitleTopBar("Track") }) { padding ->
         val contentModifier = Modifier.padding(padding).fillMaxSize().padding(16.dp)
         when (val s = state) {
@@ -107,6 +112,10 @@ fun TrackScreen(
                 onStart = viewModel::start,
                 heartRateSensor = settings.heartRateSensor,
                 routes = routes,
+                gear = gear,
+                selectedGear = selectedGear,
+                onTypeSelected = viewModel::onTypeSelected,
+                onGearSelected = viewModel::setSelectedGear,
                 units = settings.units,
                 modifier = contentModifier,
             )
@@ -131,6 +140,10 @@ private fun StartContent(
     onStart: (ActivityType, routeId: Long?) -> Unit,
     heartRateSensor: HeartRateSensor?,
     routes: List<RouteEntity>,
+    gear: List<GearUsage>,
+    selectedGear: Set<Long>,
+    onTypeSelected: (ActivityType) -> Unit,
+    onGearSelected: (Set<Long>) -> Unit,
     units: UnitSystem,
     modifier: Modifier = Modifier,
 ) {
@@ -139,6 +152,7 @@ private fun StartContent(
     var selectedCategory by rememberSaveable { mutableStateOf(selectedType.category) }
     var selectedRouteId by rememberSaveable { mutableStateOf<Long?>(null) }
     val selectedRoute = routes.firstOrNull { it.id == selectedRouteId }
+    LaunchedEffect(selectedType) { onTypeSelected(selectedType) }
     var permissionDenied by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.hasLocationPermission()) {
@@ -186,6 +200,7 @@ private fun StartContent(
             TextButton(onClick = { context.openAppSettings() }) { Text("Open app settings") }
         }
         RoutePicker(routes, selectedRoute, units, onSelect = { selectedRouteId = it?.id })
+        GearPicker(gear, selectedGear, units, onSelect = onGearSelected)
         if (heartRateSensor != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(

@@ -6,6 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddRoad
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,6 +26,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,11 +43,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.Energy
+import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.formatDateTime
+import com.madeso.guru.ui.gear.GearSelectionDialog
+import com.madeso.guru.ui.gear.icon
+import com.madeso.guru.ui.gear.kind
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -60,6 +70,9 @@ fun DetailScreen(
     val points by viewModel.points.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
+    val gear by viewModel.gear.collectAsStateWithLifecycle()
+    val selectableGear by viewModel.selectableGear.collectAsStateWithLifecycle()
+    var editGear by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -169,6 +182,7 @@ fun DetailScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            GearCard(gear, settings.units, onEdit = { editGear = true })
             HeartRateChart(heartRate, Modifier.fillMaxWidth().height(160.dp))
             RouteMap(
                 points = points,
@@ -194,6 +208,19 @@ fun DetailScreen(
         }
     }
 
+    if (editGear) {
+        GearSelectionDialog(
+            gear = selectableGear,
+            selected = gear.map { it.gear.id }.toSet(),
+            units = settings.units,
+            onDismiss = { editGear = false },
+            onConfirm = {
+                viewModel.setGear(it)
+                editGear = false
+            },
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -210,5 +237,39 @@ fun DetailScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun GearCard(gear: List<GearUsage>, units: UnitSystem, onEdit: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Gear", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Edit gear") }
+        }
+        Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (gear.isEmpty()) {
+                Text(
+                    "No gear recorded",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            for (item in gear) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(item.kind.icon, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.size(12.dp))
+                    Text(item.gear.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        "${Formatters.distance(item.totalDistanceMeters, units)} total",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }

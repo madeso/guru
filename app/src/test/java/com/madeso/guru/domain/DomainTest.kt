@@ -215,3 +215,33 @@ class EnergyTest {
         assertEquals("1,234 kcal", Formatters.calories(1234.4, Locale.US))
     }
 }
+
+class GearWearTest {
+    @Test
+    fun parsesDistanceInUserUnits() {
+        assertNull(GearWear.parseDistance("  ", UnitSystem.METRIC))
+        assertEquals(12_500.0, GearWear.parseDistance("12,5", UnitSystem.METRIC)!!, 1e-6)
+        assertEquals(1609.344, GearWear.parseDistance("1", UnitSystem.IMPERIAL)!!, 1e-6)
+    }
+
+    @Test(expected = NumberFormatException::class)
+    fun rejectsNegativeDistance() {
+        GearWear.parseDistance("-3", UnitSystem.METRIC)
+    }
+
+    @Test
+    fun formatsInputWithoutTrailingZeros() {
+        assertEquals("", GearWear.formatDistanceInput(null, UnitSystem.METRIC))
+        assertEquals("800", GearWear.formatDistanceInput(800_000.0, UnitSystem.METRIC))
+        assertEquals("12.5", GearWear.formatDistanceInput(12_500.0, UnitSystem.METRIC))
+    }
+
+    @Test
+    fun wearIsRelativeToRetirementDistance() {
+        assertNull(GearWear.fraction(100.0, null))
+        assertEquals(0.5, GearWear.fraction(400.0, 800.0)!!, 1e-9)
+        assertEquals(false, GearWear.isWornOut(799.0, 800.0))
+        assertEquals(true, GearWear.isWornOut(800.0, 800.0))
+        assertEquals(false, GearWear.isWornOut(10_000.0, null))
+    }
+}

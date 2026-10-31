@@ -28,6 +28,7 @@ import androidx.navigation.navArgument
 import com.madeso.guru.ui.activities.ActivitiesScreen
 import com.madeso.guru.ui.detail.DetailScreen
 import com.madeso.guru.ui.detail.DetailViewModel
+import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.routes.RoutePlannerScreen
 import com.madeso.guru.ui.routes.RoutePlannerViewModel
 import com.madeso.guru.ui.routes.RoutesScreen
@@ -39,6 +40,7 @@ object Routes {
     const val ACTIVITIES = "activities"
     const val SETTINGS = "settings"
     const val ROUTES = "routes"
+    const val GEAR = "gear"
     const val DETAIL = "activity/{${DetailViewModel.ARG_ID}}"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
 
@@ -101,7 +103,8 @@ fun GuruApp(navController: NavHostController = rememberNavController()) {
                     onNewRoute = { navController.navigate(Routes.planner()) },
                 )
             }
-            composable(Routes.SETTINGS) { SettingsScreen() }
+            composable(Routes.SETTINGS) { SettingsScreen(onOpenGear = { navController.navigate(Routes.GEAR) }) }
+            composable(Routes.GEAR) { GearScreen(onBack = { navController.popBackStack() }) }
             composable(
                 Routes.DETAIL,
                 arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.toRoutePoint
@@ -15,11 +16,13 @@ import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) : ViewModel() {
     private val container = app.container
@@ -45,6 +48,20 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
         .distinctUntilChanged()
         .mapLatest { id -> id?.let { container.routeRepository.get(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Gear used during this activity with each item's total distance. */
+    val gear: StateFlow<List<GearUsage>> = container.gearRepository.observeForActivity(activityId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Gear offered when editing: everything not retired plus whatever is already linked. */
+    val selectableGear: StateFlow<List<GearUsage>> = combine(container.gearRepository.observeUsage(), gear) { all, used ->
+        val usedIds = used.map { it.gear.id }.toSet()
+        all.filter { !it.gear.retired || it.gear.id in usedIds }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setGear(ids: Set<Long>) {
+        viewModelScope.launch { container.gearRepository.setActivityGear(activityId, ids) }
+    }
 
     /** Saves the recorded track as a planned route and returns its id. */
     suspend fun saveAsRoute(name: String): Long? {
