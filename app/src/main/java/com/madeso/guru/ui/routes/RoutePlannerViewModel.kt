@@ -47,6 +47,7 @@ data class PlannerState(
 class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) : ViewModel() {
     private val repository = app.container.routeRepository
     private val router = app.container.router
+    private val settingsRepository = app.container.settingsRepository
 
     /** Null when planning a new route. */
     private var routeId: Long? = savedStateHandle.get<Long>(ARG_ID)?.takeIf { it >= 0 }
@@ -58,7 +59,7 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
     private val messageChannel = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = messageChannel.receiveAsFlow()
 
-    val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     private val history = ArrayDeque<List<EditSegment>>()
@@ -109,11 +110,12 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
         edit(routingKey = key.takeIf { routed }) { it + EditSegment(key, segment) }
         if (!routed) return
         viewModelScope.launch {
+            val baseUrl = settingsRepository.current().routingServerUrl
             val line = if (kind == SegmentKind.DRAW) {
                 val waypoints = RouteSegments.waypoints(previousEnd, raw, toleranceMeters, MAX_WAYPOINTS)
-                router.match(routing, waypoints, (toleranceMeters * 2).coerceIn(MIN_RADIUS_METERS, MAX_RADIUS_METERS))
+                router.match(baseUrl, routing, waypoints, (toleranceMeters * 2).coerceIn(MIN_RADIUS_METERS, MAX_RADIUS_METERS))
             } else {
-                router.route(routing, listOfNotNull(previousEnd) + raw)
+                router.route(baseUrl, routing, listOfNotNull(previousEnd) + raw)
             }
             val result = if (line != null) segment.copy(line = line) else segment.copy(routing = Routing.NONE)
             replace(key, result)

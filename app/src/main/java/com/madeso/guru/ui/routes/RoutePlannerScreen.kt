@@ -61,7 +61,7 @@ import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.Routing
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.ui.common.BackTopBar
-import com.madeso.guru.routing.OsrmRouter
+import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.ui.map.RoutePlannerMap
 import kotlinx.coroutines.launch
 
@@ -167,7 +167,7 @@ fun RoutePlannerScreen(
                     Icon(Icons.Filled.ClearAll, contentDescription = "Clear route")
                 }
             }
-            RoutingSelector(state.routing, viewModel::setRouting)
+            RoutingSelector(state.routing, settings.routingServerUrl, viewModel::setRouting)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     Formatters.distance(state.distanceMeters, settings.units),
@@ -221,7 +221,7 @@ fun RoutePlannerScreen(
 }
 
 @Composable
-private fun RoutingSelector(selected: Routing, onSelect: (Routing) -> Unit) {
+private fun RoutingSelector(selected: Routing, serverUrl: String, onSelect: (Routing) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             Routing.entries.forEachIndexed { index, routing ->
@@ -237,7 +237,7 @@ private fun RoutingSelector(selected: Routing, onSelect: (Routing) -> Unit) {
             if (selected == Routing.NONE) {
                 "New points and strokes become straight lines."
             } else {
-                "New points and strokes follow ${selected.label.lowercase()} paths. Their coordinates are sent to ${OsrmRouter.HOST}."
+                "New points and strokes follow ${selected.label.lowercase()} paths. Their coordinates are sent to ${ServerUrls.host(serverUrl) ?: serverUrl}."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

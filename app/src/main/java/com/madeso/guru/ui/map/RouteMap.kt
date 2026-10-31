@@ -11,6 +11,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,10 +30,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.RoutePoint
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import com.madeso.guru.domain.ServerUrls
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -138,18 +143,30 @@ private class OsmViewState {
     var fittedWithPlan = false
 }
 
-/** An osmdroid [MapView] tied to the composition's lifecycle. */
+/** An osmdroid [MapView] tied to the composition's lifecycle, using the tile server from settings. */
 @Composable
 internal fun rememberMapView(): MapView {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val tileUrlFlow = remember(context) {
+        (context.applicationContext as? GuruApplication)?.container?.tileServerUrl
+            ?: MutableStateFlow(ServerUrls.DEFAULT_TILE_URL)
+    }
+    val tileUrl by tileUrlFlow.collectAsStateWithLifecycle()
     val mapView = remember {
         MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            // Show nothing from the default server if the configured one isn't known yet.
+            tileUrlFlow.value?.let { setTileSource(tileSourceFor(it)) } ?: setUseDataConnection(false)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(DEFAULT_ZOOM)
         }
+    }
+    LaunchedEffect(mapView, tileUrl) {
+        val url = tileUrl ?: return@LaunchedEffect
+        val source = tileSourceFor(url)
+        if (mapView.tileProvider.tileSource.name() != source.name()) mapView.setTileSource(source)
+        mapView.setUseDataConnection(true)
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

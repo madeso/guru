@@ -50,6 +50,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.ServerUrls
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
@@ -107,6 +112,29 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsVi
                 },
             )
             SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
+
+            HorizontalDivider()
+            SectionTitle("Map servers")
+            UrlField(
+                label = "Map tiles",
+                value = settings.tileServerUrl,
+                default = ServerUrls.DEFAULT_TILE_URL,
+                onCommit = viewModel::setTileServerUrl,
+            )
+            Description(
+                "Tile URL with {z}, {x} and {y} placeholders, or a base URL that serves /{z}/{x}/{y}.png. " +
+                    "Used for OpenStreetMap maps and the route planner.",
+            )
+            UrlField(
+                label = "Routing",
+                value = settings.routingServerUrl,
+                default = ServerUrls.DEFAULT_ROUTING_URL,
+                onCommit = viewModel::setRoutingServerUrl,
+            )
+            Description(
+                "OSRM server for Foot and Bike routing in the route planner. Requests go to " +
+                    "<url>/routed-foot/ and <url>/routed-bike/, as on routing.openstreetmap.de.",
+            )
 
             HorizontalDivider()
             SectionTitle("Profile")
@@ -296,6 +324,44 @@ private fun SwitchSetting(title: String, checked: Boolean, onCheckedChange: (Boo
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+/**
+ * Commits when focus leaves the field or Done is pressed; invalid input reverts to [value] with a
+ * message. Clearing the field or pressing reset restores [default].
+ */
+@Composable
+private fun UrlField(label: String, value: String, default: String, onCommit: (String) -> Boolean) {
+    var text by remember(value) { mutableStateOf(value) }
+    val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text(label) },
+        singleLine = true,
+        trailingIcon = if (value != default) {
+            {
+                IconButton(onClick = {
+                    text = default
+                    onCommit(default)
+                }) { Icon(Icons.Filled.Restore, contentDescription = "Reset to default") }
+            }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        modifier = Modifier.fillMaxWidth().onFocusChanged {
+            if (it.isFocused || text == value) return@onFocusChanged
+            if (!onCommit(text)) {
+                text = value
+                Toast.makeText(context, "Invalid URL, kept the previous one", Toast.LENGTH_SHORT).show()
+            } else if (text.isBlank()) {
+                text = default
+            }
+        },
+    )
 }
 
 /** Commits when focus leaves the field or Done is pressed; invalid input reverts to [value]. */

@@ -16,6 +16,11 @@ import com.madeso.guru.tracking.TrackingStateHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import java.io.File
@@ -25,6 +30,12 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val database = GuruDatabase.create(context)
     val settingsRepository = SettingsRepository(context)
+
+    /** Loaded eagerly so maps can start with the configured tile server; null until read. */
+    val tileServerUrl: StateFlow<String?> = settingsRepository.settings
+        .map { it.tileServerUrl }
+        .distinctUntilChanged()
+        .stateIn(appScope, SharingStarted.Eagerly, null)
     val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
     val routeRepository = RouteRepository(database.routeDao())
     val router = OsrmRouter(userAgent = context.packageName)

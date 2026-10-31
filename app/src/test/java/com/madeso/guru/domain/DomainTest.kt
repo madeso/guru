@@ -114,6 +114,32 @@ class RouteSegmentsTest {
     }
 }
 
+class ServerUrlsTest {
+    @Test
+    fun tileUrlKeepsTemplatesAndExpandsBaseUrls() {
+        assertEquals(
+            "https://tiles.example.com/osm/{z}/{x}/{y}.png",
+            ServerUrls.normalizeTileUrl(" https://tiles.example.com/osm/ "),
+        )
+        val template = "https://tiles.example.com/{z}/{x}/{y}.png?key=abc"
+        assertEquals(template, ServerUrls.normalizeTileUrl(template))
+    }
+
+    @Test
+    fun invalidUrlsAreRejected() {
+        assertNull(ServerUrls.normalizeTileUrl("https://tiles.example.com/{z}/{x}.png"))
+        assertNull(ServerUrls.normalizeTileUrl("ftp://tiles.example.com/"))
+        assertNull(ServerUrls.normalizeRoutingUrl("routing.example.com"))
+        assertNull(ServerUrls.normalizeRoutingUrl("https://"))
+    }
+
+    @Test
+    fun routingUrlDropsTrailingSlash() {
+        assertEquals("http://localhost:5000", ServerUrls.normalizeRoutingUrl("http://localhost:5000/"))
+        assertEquals("localhost", ServerUrls.host("http://localhost:5000"))
+    }
+}
+
 class FormattersTest {
     @Test
     fun duration_formatsMinutesAndHours() {

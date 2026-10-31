@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.madeso.guru.domain.BodyProfile
+import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +45,10 @@ data class AppSettings(
     val weightKg: Double? = null,
     val birthYear: Int? = null,
     val sex: Sex? = null,
+    /** OpenStreetMap tile URL template with `{z}`, `{x}` and `{y}` placeholders. */
+    val tileServerUrl: String = ServerUrls.DEFAULT_TILE_URL,
+    /** OSRM server used by the route planner's Foot and Bike routing. */
+    val routingServerUrl: String = ServerUrls.DEFAULT_ROUTING_URL,
 ) {
     fun profile(currentYear: Int = Year.now().value): BodyProfile = BodyProfile(
         weightKg = weightKg ?: BodyProfile.DEFAULT_WEIGHT_KG,
@@ -74,6 +79,8 @@ class SettingsRepository(context: Context) {
         val WEIGHT = doublePreferencesKey("weight_kg")
         val BIRTH_YEAR = intPreferencesKey("birth_year")
         val SEX = stringPreferencesKey("sex")
+        val TILE_URL = stringPreferencesKey("tile_server_url")
+        val ROUTING_URL = stringPreferencesKey("routing_server_url")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -90,6 +97,8 @@ class SettingsRepository(context: Context) {
             weightKg = prefs[Keys.WEIGHT],
             birthYear = prefs[Keys.BIRTH_YEAR],
             sex = Sex.entries.firstOrNull { it.name == prefs[Keys.SEX] },
+            tileServerUrl = prefs[Keys.TILE_URL] ?: defaults.tileServerUrl,
+            routingServerUrl = prefs[Keys.ROUTING_URL] ?: defaults.routingServerUrl,
         )
     }
 
@@ -114,6 +123,16 @@ class SettingsRepository(context: Context) {
     suspend fun setWeightKg(value: Double?) = dataStore.edit { it.setOrRemove(Keys.WEIGHT, value) }
     suspend fun setBirthYear(value: Int?) = dataStore.edit { it.setOrRemove(Keys.BIRTH_YEAR, value) }
     suspend fun setSex(value: Sex?) = dataStore.edit { it.setOrRemove(Keys.SEX, value?.name) }
+
+    /** Stores a normalized tile URL template; the default is stored as "not set". */
+    suspend fun setTileServerUrl(value: String) = dataStore.edit {
+        it.setOrRemove(Keys.TILE_URL, value.takeIf { url -> url != ServerUrls.DEFAULT_TILE_URL })
+    }
+
+    /** Stores a normalized routing server URL; the default is stored as "not set". */
+    suspend fun setRoutingServerUrl(value: String) = dataStore.edit {
+        it.setOrRemove(Keys.ROUTING_URL, value.takeIf { url -> url != ServerUrls.DEFAULT_ROUTING_URL })
+    }
 }
 
 private fun <T> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {

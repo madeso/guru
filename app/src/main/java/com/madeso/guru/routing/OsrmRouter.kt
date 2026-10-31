@@ -12,33 +12,31 @@ import java.util.Locale
 
 /**
  * Snaps lines to paths and roads with an OSRM server. Only used when the user picks a routing
- * profile in the planner, since it sends the drawn points to [baseUrl].
+ * profile in the planner, since it sends the drawn points to the configured server.
  */
-class OsrmRouter(
-    private val userAgent: String,
-    private val baseUrl: String = DEFAULT_BASE_URL,
-) {
+class OsrmRouter(private val userAgent: String) {
     /**
      * Matches a freehand line to the road network (falling back to routing through the points)
      * and returns the snapped line, or null when the server can't be used.
      */
-    suspend fun match(routing: Routing, points: List<LatLon>, radiusMeters: Double): List<LatLon>? {
+    suspend fun match(baseUrl: String, routing: Routing, points: List<LatLon>, radiusMeters: Double): List<LatLon>? {
         val profile = routing.profile ?: return null
         if (points.size < 2) return null
         val radius = String.format(Locale.ROOT, "%.0f", radiusMeters)
         val radiuses = List(points.size) { radius }.joinToString(";")
-        return request(profile, "match", points, "&gaps=ignore&tidy=true&radiuses=$radiuses", "matchings")
-            ?: route(routing, points)
+        return request(baseUrl, profile, "match", points, "&gaps=ignore&tidy=true&radiuses=$radiuses", "matchings")
+            ?: route(baseUrl, routing, points)
     }
 
     /** Routes through [points] in order and returns the route line, or null on failure. */
-    suspend fun route(routing: Routing, points: List<LatLon>): List<LatLon>? {
+    suspend fun route(baseUrl: String, routing: Routing, points: List<LatLon>): List<LatLon>? {
         val profile = routing.profile ?: return null
         if (points.size < 2) return null
-        return request(profile, "route", points, "", "routes")
+        return request(baseUrl, profile, "route", points, "", "routes")
     }
 
     private suspend fun request(
+        baseUrl: String,
         profile: String,
         service: String,
         points: List<LatLon>,
@@ -76,8 +74,6 @@ class OsrmRouter(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "https://routing.openstreetmap.de"
-        const val HOST = "routing.openstreetmap.de"
         private const val TIMEOUT_MS = 15_000
     }
 }
