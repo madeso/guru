@@ -13,7 +13,6 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Hiking
 import androidx.compose.material.icons.filled.IceSkating
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Nightlife
 import androidx.compose.material.icons.filled.NordicWalking
 import androidx.compose.material.icons.filled.PedalBike
@@ -62,13 +61,8 @@ inline fun <reified VM : ViewModel> guruViewModelFactory(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DrawerTopBar(title: String, onOpenDrawer: () -> Unit) {
-    TopAppBar(
-        title = { Text(title) },
-        navigationIcon = {
-            IconButton(onClick = onOpenDrawer) { Icon(Icons.Filled.Menu, contentDescription = "Open navigation") }
-        },
-    )
+fun TitleTopBar(title: String) {
+    TopAppBar(title = { Text(title) })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

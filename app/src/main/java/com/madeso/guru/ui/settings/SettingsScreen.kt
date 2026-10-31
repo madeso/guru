@@ -43,12 +43,12 @@ import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
-import com.madeso.guru.ui.common.DrawerTopBar
+import com.madeso.guru.ui.common.TitleTopBar
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
-fun SettingsScreen(onOpenDrawer: () -> Unit, viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
+fun SettingsScreen(viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isTracking by viewModel.isTracking.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -78,7 +78,7 @@ fun SettingsScreen(onOpenDrawer: () -> Unit, viewModel: SettingsViewModel = view
         }
     }
 
-    Scaffold(topBar = { DrawerTopBar("Settings", onOpenDrawer) }) { padding ->
+    Scaffold(topBar = { TitleTopBar("Settings") }) { padding ->
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),

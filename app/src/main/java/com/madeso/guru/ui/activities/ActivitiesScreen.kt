@@ -32,7 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
-import com.madeso.guru.ui.common.DrawerTopBar
+import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.formatDateTime
@@ -40,13 +40,12 @@ import com.madeso.guru.ui.common.icon
 
 @Composable
 fun ActivitiesScreen(
-    onOpenDrawer: () -> Unit,
     onOpenActivity: (Long) -> Unit,
     viewModel: ActivitiesViewModel = viewModel(factory = ActivitiesViewModel.Factory),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    Scaffold(topBar = { DrawerTopBar("Activities", onOpenDrawer) }) { padding ->
+    Scaffold(topBar = { TitleTopBar("Activities") }) { padding ->
         val list = activities
         when {
             list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {

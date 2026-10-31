@@ -63,7 +63,7 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.tracking.TrackingState
-import com.madeso.guru.ui.common.DrawerTopBar
+import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.icon
@@ -78,13 +78,12 @@ private val TrackingPermissions = arrayOf(
 
 @Composable
 fun TrackScreen(
-    onOpenDrawer: () -> Unit,
     onFinished: (activityId: Long) -> Unit,
     viewModel: TrackViewModel = viewModel(factory = TrackViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    Scaffold(topBar = { DrawerTopBar("Track", onOpenDrawer) }) { padding ->
+    Scaffold(topBar = { TitleTopBar("Track") }) { padding ->
         val contentModifier = Modifier.padding(padding).fillMaxSize().padding(16.dp)
         when (val s = state) {
             TrackingState.Idle -> StartContent(
