@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -29,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -52,6 +56,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.ActivityCategory
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.location.hasLocationPermission
@@ -101,6 +106,7 @@ fun TrackScreen(
 private fun StartContent(onStart: (ActivityType) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var selectedType by rememberSaveable { mutableStateOf(ActivityType.RUN) }
+    var selectedCategory by rememberSaveable { mutableStateOf(selectedType.category) }
     var permissionDenied by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.hasLocationPermission()) {
@@ -113,8 +119,25 @@ private fun StartContent(onStart: (ActivityType) -> Unit, modifier: Modifier = M
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Activity type", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (type in ActivityType.entries) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (category in ActivityCategory.entries) {
+                FilterChip(
+                    selected = category == selectedCategory,
+                    onClick = { selectedCategory = category },
+                    label = { Text(category.label) },
+                    leadingIcon = { Icon(category.icon, contentDescription = null, Modifier.size(18.dp)) },
+                )
+            }
+        }
+        HorizontalDivider()
+        FlowRow(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (type in ActivityType.inCategory(selectedCategory)) {
                 FilterChip(
                     selected = type == selectedType,
                     onClick = { selectedType = type },
@@ -123,7 +146,6 @@ private fun StartContent(onStart: (ActivityType) -> Unit, modifier: Modifier = M
                 )
             }
         }
-        Spacer(Modifier.weight(1f))
         if (permissionDenied) {
             Text(
                 "Location permission is required to track activities.",
