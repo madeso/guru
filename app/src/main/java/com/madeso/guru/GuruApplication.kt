@@ -1,0 +1,50 @@
+package com.madeso.guru
+
+import android.app.Application
+import android.content.Context
+import com.madeso.guru.data.ActivityRepository
+import com.madeso.guru.data.db.GuruDatabase
+import com.madeso.guru.data.settings.SettingsRepository
+import com.madeso.guru.export.GpxExporter
+import com.madeso.guru.location.LocationSourceFactory
+import com.madeso.guru.tracking.TrackingService
+import com.madeso.guru.tracking.TrackingStateHolder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.osmdroid.config.Configuration
+import java.io.File
+
+/** Manual dependency container shared across the app. */
+class AppContainer(context: Context) {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val database = GuruDatabase.create(context)
+    val activityRepository = ActivityRepository(database.activityDao())
+    val settingsRepository = SettingsRepository(context)
+    val locationSourceFactory = LocationSourceFactory(context)
+    val trackingState = TrackingStateHolder()
+    val gpxExporter = GpxExporter(context.contentResolver, activityRepository)
+}
+
+class GuruApplication : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        TrackingService.createNotificationChannel(this)
+        configureOsmdroid()
+        // A new process cannot have a running tracker, so anything unfinished was interrupted.
+        container.appScope.launch { container.activityRepository.finalizeOrphans() }
+    }
+
+    private fun configureOsmdroid() {
+        Configuration.getInstance().apply {
+            userAgentValue = packageName
+            osmdroidBasePath = File(cacheDir, "osmdroid")
+            osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
+        }
+    }
+}

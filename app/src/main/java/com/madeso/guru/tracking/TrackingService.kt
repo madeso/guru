@@ -1,0 +1,269 @@
+package com.madeso.guru.tracking
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import com.madeso.guru.GuruApplication
+import com.madeso.guru.MainActivity
+import com.madeso.guru.R
+import com.madeso.guru.data.db.TrackPointEntity
+import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.Geo
+import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.location.LocationConfig
+import com.madeso.guru.location.hasLocationPermission
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+
+/** Foreground service that owns location collection while an activity is being tracked. */
+class TrackingService : LifecycleService() {
+    private val container get() = (application as GuruApplication).container
+    private val holder get() = container.trackingState
+    private var locationJob: Job? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            ACTION_START -> {
+                val type = intent.getStringExtra(EXTRA_TYPE)
+                    ?.let { name -> ActivityType.entries.firstOrNull { it.name == name } }
+                    ?: ActivityType.RUN
+                start(type)
+            }
+            ACTION_PAUSE -> pause()
+            ACTION_RESUME -> resume()
+            ACTION_STOP -> stop()
+            else -> if (holder.value is TrackingState.Idle) stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun start(type: ActivityType) {
+        if (holder.value is TrackingState.Active) return
+        try {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(type, paused = false, elapsedMs = 0),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Unable to start location foreground service", e)
+            stopSelf()
+            return
+        }
+        if (!hasLocationPermission()) {
+            stopTracking()
+            return
+        }
+        lifecycleScope.launch {
+            val startTime = System.currentTimeMillis()
+            val id = container.activityRepository.startActivity(type, startTime)
+            holder.value = TrackingState.Active(
+                activityId = id,
+                type = type,
+                startTime = startTime,
+                paused = false,
+                accumulatedMs = 0,
+                resumedAtElapsed = SystemClock.elapsedRealtime(),
+                segment = 0,
+                distanceMeters = 0.0,
+                points = emptyList(),
+                lastAccuracy = null,
+            )
+            startLocationUpdates()
+        }
+    }
+
+    private fun pause() {
+        val s = holder.value as? TrackingState.Active ?: return stopIfIdle()
+        if (s.paused) return
+        locationJob?.cancel()
+        val paused = s.copy(paused = true, accumulatedMs = s.elapsedMs(), resumedAtElapsed = null)
+        holder.value = paused
+        updateNotification(paused)
+        container.appScope.launch {
+            container.activityRepository.updateProgress(s.activityId, paused.accumulatedMs, paused.distanceMeters)
+        }
+    }
+
+    private fun resume() {
+        val s = holder.value as? TrackingState.Active ?: return stopIfIdle()
+        if (!s.paused) return
+        val resumed = s.copy(paused = false, resumedAtElapsed = SystemClock.elapsedRealtime(), segment = s.segment + 1)
+        holder.value = resumed
+        updateNotification(resumed)
+        startLocationUpdates()
+    }
+
+    private fun stop() {
+        if (holder.value is TrackingState.Idle) return stopIfIdle()
+        stopTracking()
+    }
+
+    private fun stopIfIdle() {
+        if (holder.value is TrackingState.Idle) stopSelf()
+    }
+
+    private fun stopTracking() {
+        locationJob?.cancel()
+        finishActiveActivity()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun finishActiveActivity() {
+        val s = holder.value as? TrackingState.Active ?: return
+        holder.value = TrackingState.Idle
+        val duration = s.elapsedMs()
+        val end = System.currentTimeMillis()
+        container.appScope.launch {
+            container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters)
+        }
+    }
+
+    private fun startLocationUpdates() {
+        locationJob?.cancel()
+        locationJob = lifecycleScope.launch {
+            val settings = container.settingsRepository.current()
+            val source = container.locationSourceFactory.create(settings.locationProvider)
+            source.locations(LocationConfig(settings.gpsIntervalSeconds * 1000L, settings.gpsAccuracy))
+                .catch { Log.w(TAG, "Location updates failed", it) }
+                .collect { onLocation(it) }
+        }
+    }
+
+    private suspend fun onLocation(location: Location) {
+        val s = holder.value as? TrackingState.Active ?: return
+        if (s.paused) return
+        val accuracy = if (location.hasAccuracy()) location.accuracy else null
+        if (accuracy != null && accuracy > MAX_ACCEPTED_ACCURACY_METERS) {
+            holder.value = s.copy(lastAccuracy = accuracy)
+            return
+        }
+        val previous = s.points.lastOrNull()?.takeIf { it.segment == s.segment }
+        val delta = previous?.let {
+            Geo.distanceMeters(it.latitude, it.longitude, location.latitude, location.longitude)
+        } ?: 0.0
+        if (previous != null && delta < MIN_MOVEMENT_METERS) {
+            holder.value = s.copy(lastAccuracy = accuracy)
+            return
+        }
+        val updated = s.copy(
+            points = s.points + RoutePoint(location.latitude, location.longitude, s.segment),
+            distanceMeters = s.distanceMeters + delta,
+            lastAccuracy = accuracy,
+        )
+        holder.value = updated
+        val repo = container.activityRepository
+        repo.addPoint(
+            TrackPointEntity(
+                activityId = s.activityId,
+                segment = s.segment,
+                time = location.time,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                altitude = if (location.hasAltitude()) location.altitude else null,
+                accuracy = accuracy,
+                speed = if (location.hasSpeed()) location.speed else null,
+            ),
+        )
+        repo.updateProgress(s.activityId, updated.elapsedMs(), updated.distanceMeters)
+    }
+
+    override fun onDestroy() {
+        locationJob?.cancel()
+        // Persist the activity if the service is torn down without an explicit stop.
+        finishActiveActivity()
+        super.onDestroy()
+    }
+
+    private fun updateNotification(state: TrackingState.Active) {
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification(state.type, state.paused, state.elapsedMs()))
+    }
+
+    private fun buildNotification(type: ActivityType, paused: Boolean, elapsedMs: Long): Notification {
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(type.label)
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (paused) {
+            builder.setContentText("Paused")
+                .setShowWhen(false)
+                .addAction(0, "Resume", serviceIntent(ACTION_RESUME, 1))
+        } else {
+            builder.setContentText("Tracking")
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis() - elapsedMs)
+                .addAction(0, "Pause", serviceIntent(ACTION_PAUSE, 2))
+        }
+        builder.addAction(0, "Stop", serviceIntent(ACTION_STOP, 3))
+        return builder.build()
+    }
+
+    private fun serviceIntent(action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
+        this,
+        requestCode,
+        Intent(this, TrackingService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    companion object {
+        private const val TAG = "TrackingService"
+        private const val ACTION_START = "com.madeso.guru.tracking.START"
+        private const val ACTION_PAUSE = "com.madeso.guru.tracking.PAUSE"
+        private const val ACTION_RESUME = "com.madeso.guru.tracking.RESUME"
+        private const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
+        private const val EXTRA_TYPE = "type"
+        private const val NOTIFICATION_ID = 1
+        const val CHANNEL_ID = "tracking"
+
+        /** Fixes worse than this are ignored to avoid inflating the distance. */
+        private const val MAX_ACCEPTED_ACCURACY_METERS = 40f
+
+        /** Movement below this is treated as GPS jitter while standing still. */
+        private const val MIN_MOVEMENT_METERS = 3.0
+
+        fun createNotificationChannel(context: Context) {
+            val channel = NotificationChannel(CHANNEL_ID, "Activity tracking", NotificationManager.IMPORTANCE_LOW)
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+
+        fun start(context: Context, type: ActivityType) {
+            context.startForegroundService(
+                Intent(context, TrackingService::class.java).setAction(ACTION_START).putExtra(EXTRA_TYPE, type.name),
+            )
+        }
+
+        fun pause(context: Context) = send(context, ACTION_PAUSE)
+        fun resume(context: Context) = send(context, ACTION_RESUME)
+        fun stop(context: Context) = send(context, ACTION_STOP)
+
+        private fun send(context: Context, action: String) {
+            context.startService(Intent(context, TrackingService::class.java).setAction(action))
+        }
+    }
+}

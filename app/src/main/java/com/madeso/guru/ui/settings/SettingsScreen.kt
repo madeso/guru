@@ -1,0 +1,196 @@
+package com.madeso.guru.ui.settings
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.GpsAccuracy
+import com.madeso.guru.data.settings.LocationProviderType
+import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.data.settings.ThemeMode
+import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.ui.common.DrawerTopBar
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+@Composable
+fun SettingsScreen(onOpenDrawer: () -> Unit, viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val isTracking by viewModel.isTracking.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gpx+xml"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val count = viewModel.exportAll(uri)
+                val message = if (count == null) "Export failed" else "Exported $count activities"
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    Scaffold(topBar = { DrawerTopBar("Settings", onOpenDrawer) }) { padding ->
+        Column(
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            SectionTitle("General")
+            ChoiceSetting("Units", UnitSystem.entries, settings.units, viewModel::setUnits) {
+                if (it == UnitSystem.METRIC) "Metric" else "Imperial"
+            }
+            ChoiceSetting("Theme", ThemeMode.entries, settings.themeMode, viewModel::setThemeMode) { it.label }
+            ChoiceSetting("Map", MapStyle.entries, settings.mapStyle, viewModel::setMapStyle) { it.label }
+            Description(
+                if (settings.mapStyle == MapStyle.SIMPLE) {
+                    "Draws the route offline without map tiles."
+                } else {
+                    "Shows the route on OpenStreetMap. Tiles are downloaded over the internet and cached."
+                },
+            )
+            SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
+
+            HorizontalDivider()
+            SectionTitle("GPS")
+            ChoiceSetting(
+                "Location provider",
+                LocationProviderType.entries,
+                settings.locationProvider,
+                viewModel::setLocationProvider,
+            ) { it.label }
+            Description(providerDescription(settings, viewModel.playServicesAvailable))
+            ChoiceSetting("Accuracy", GpsAccuracy.entries, settings.gpsAccuracy, viewModel::setGpsAccuracy) { it.label }
+            Description(
+                if (settings.gpsAccuracy == GpsAccuracy.HIGH) {
+                    "Uses GPS for the most precise route; uses more battery."
+                } else {
+                    "Saves battery at the cost of a less precise route."
+                },
+            )
+            ChoiceSetting(
+                "Update interval",
+                AppSettings.GPS_INTERVAL_OPTIONS,
+                settings.gpsIntervalSeconds,
+                viewModel::setGpsIntervalSeconds,
+            ) { "$it s" }
+            if (isTracking) Description("GPS changes apply to the next activity.")
+
+            HorizontalDivider()
+            SectionTitle("Data")
+            OutlinedButton(
+                onClick = { exportLauncher.launch("guru-activities-${LocalDate.now()}.gpx") },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Export all activities (GPX)") }
+            OutlinedButton(
+                onClick = { confirmDeleteAll = true },
+                enabled = !isTracking,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text("Delete all data") }
+            if (isTracking) Description("Finish the current activity before deleting data.")
+        }
+    }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text("Delete all data?") },
+            text = { Text("All activities and routes will be permanently removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAll = false
+                    scope.launch {
+                        viewModel.deleteAll()
+                        Toast.makeText(context, "All activities deleted", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAll = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun providerDescription(settings: AppSettings, playServicesAvailable: Boolean): String = when {
+    settings.locationProvider == LocationProviderType.PLATFORM ->
+        "Android's built-in LocationManager. Works on every device without Google services; " +
+            "first fix may take longer and it can use a bit more battery."
+    playServicesAvailable ->
+        "Google Play Services fused location. Faster fixes and better battery use by combining GPS, Wi-Fi and " +
+            "cell data; requires Google Play Services."
+    else -> "Google Play Services is not available on this device, so Android's LocationManager is used instead."
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun Description(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun <T> ChoiceSetting(
+    title: String,
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: (T) -> String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                ) { Text(label(option), maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchSetting(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

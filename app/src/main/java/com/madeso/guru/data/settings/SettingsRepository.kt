@@ -1,0 +1,81 @@
+package com.madeso.guru.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.madeso.guru.domain.UnitSystem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+enum class LocationProviderType(val label: String) {
+    PLATFORM("Android"),
+    FUSED("Play Services"),
+}
+
+enum class MapStyle(val label: String) { SIMPLE("Simple"), OSM("OpenStreetMap") }
+
+enum class GpsAccuracy(val label: String) { HIGH("High"), BALANCED("Balanced") }
+
+data class AppSettings(
+    val units: UnitSystem = UnitSystem.METRIC,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val locationProvider: LocationProviderType = LocationProviderType.PLATFORM,
+    val mapStyle: MapStyle = MapStyle.SIMPLE,
+    val gpsAccuracy: GpsAccuracy = GpsAccuracy.HIGH,
+    val gpsIntervalSeconds: Int = 2,
+    val keepScreenOn: Boolean = true,
+) {
+    companion object {
+        val GPS_INTERVAL_OPTIONS = listOf(1, 2, 5, 10)
+    }
+}
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+class SettingsRepository(context: Context) {
+    private val dataStore = context.settingsDataStore
+
+    private object Keys {
+        val UNITS = stringPreferencesKey("units")
+        val THEME = stringPreferencesKey("theme")
+        val PROVIDER = stringPreferencesKey("location_provider")
+        val MAP_STYLE = stringPreferencesKey("map_style")
+        val ACCURACY = stringPreferencesKey("gps_accuracy")
+        val INTERVAL = intPreferencesKey("gps_interval_seconds")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+    }
+
+    val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
+        val defaults = AppSettings()
+        AppSettings(
+            units = prefs[Keys.UNITS].toEnum(defaults.units),
+            themeMode = prefs[Keys.THEME].toEnum(defaults.themeMode),
+            locationProvider = prefs[Keys.PROVIDER].toEnum(defaults.locationProvider),
+            mapStyle = prefs[Keys.MAP_STYLE].toEnum(defaults.mapStyle),
+            gpsAccuracy = prefs[Keys.ACCURACY].toEnum(defaults.gpsAccuracy),
+            gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
+        )
+    }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    suspend fun setUnits(value: UnitSystem) = dataStore.edit { it[Keys.UNITS] = value.name }
+    suspend fun setThemeMode(value: ThemeMode) = dataStore.edit { it[Keys.THEME] = value.name }
+    suspend fun setLocationProvider(value: LocationProviderType) = dataStore.edit { it[Keys.PROVIDER] = value.name }
+    suspend fun setMapStyle(value: MapStyle) = dataStore.edit { it[Keys.MAP_STYLE] = value.name }
+    suspend fun setGpsAccuracy(value: GpsAccuracy) = dataStore.edit { it[Keys.ACCURACY] = value.name }
+    suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
+    suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
+}
+
+private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
+    enumValues<T>().firstOrNull { it.name == this } ?: default

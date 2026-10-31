@@ -1,0 +1,45 @@
+package com.madeso.guru.data.db
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.madeso.guru.domain.ActivityType
+
+@Entity(tableName = "activities")
+data class ActivityEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: ActivityType,
+    /** Wall clock start time in epoch millis. */
+    val startTime: Long,
+    /** Wall clock end time in epoch millis, null while the activity is still being tracked. */
+    val endTime: Long?,
+    /** Active (non-paused) duration. */
+    val durationMs: Long,
+    val distanceMeters: Double,
+)
+
+@Entity(
+    tableName = "track_points",
+    foreignKeys = [
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["activityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("activityId")],
+)
+data class TrackPointEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val activityId: Long,
+    /** Incremented on every resume so pauses split the route into separate segments. */
+    val segment: Int,
+    val time: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val altitude: Double?,
+    val accuracy: Float?,
+    val speed: Float?,
+)

@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+inspo/
+.vscode/
+.github/

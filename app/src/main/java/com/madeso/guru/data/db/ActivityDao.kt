@@ -1,0 +1,49 @@
+package com.madeso.guru.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ActivityDao {
+    @Query("SELECT * FROM activities WHERE endTime IS NOT NULL ORDER BY startTime DESC")
+    fun observeFinished(): Flow<List<ActivityEntity>>
+
+    @Query("SELECT * FROM activities WHERE endTime IS NOT NULL ORDER BY startTime ASC")
+    suspend fun getFinished(): List<ActivityEntity>
+
+    @Query("SELECT * FROM activities WHERE endTime IS NULL")
+    suspend fun getUnfinished(): List<ActivityEntity>
+
+    @Query("SELECT * FROM activities WHERE id = :id")
+    fun observe(id: Long): Flow<ActivityEntity?>
+
+    @Query("SELECT * FROM activities WHERE id = :id")
+    suspend fun get(id: Long): ActivityEntity?
+
+    @Insert
+    suspend fun insert(activity: ActivityEntity): Long
+
+    @Update
+    suspend fun update(activity: ActivityEntity)
+
+    @Query("UPDATE activities SET durationMs = :durationMs, distanceMeters = :distanceMeters WHERE id = :id")
+    suspend fun updateProgress(id: Long, durationMs: Long, distanceMeters: Double)
+
+    @Query("DELETE FROM activities WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM activities")
+    suspend fun deleteAll()
+
+    @Insert
+    suspend fun insertPoint(point: TrackPointEntity): Long
+
+    @Query("SELECT * FROM track_points WHERE activityId = :activityId ORDER BY time ASC, id ASC")
+    fun observePoints(activityId: Long): Flow<List<TrackPointEntity>>
+
+    @Query("SELECT * FROM track_points WHERE activityId = :activityId ORDER BY time ASC, id ASC")
+    suspend fun getPoints(activityId: Long): List<TrackPointEntity>
+}
