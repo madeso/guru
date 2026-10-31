@@ -3,6 +3,7 @@ package com.madeso.guru.data.db
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -70,4 +71,20 @@ interface ActivityDao {
             "FROM heart_rate_samples WHERE activityId = :activityId",
     )
     suspend fun heartRateSummary(activityId: Long): HeartRateSummary
+
+    @Query("SELECT COUNT(*) FROM activities WHERE startTime BETWEEN :from AND :to")
+    suspend fun countStartingBetween(from: Long, to: Long): Int
+
+    /** Inserts a finished activity with its track and heart rate samples and returns its id. */
+    @Transaction
+    suspend fun insertComplete(
+        activity: ActivityEntity,
+        points: List<TrackPointEntity>,
+        heartRate: List<HeartRateSampleEntity>,
+    ): Long {
+        val id = insert(activity)
+        insertPoints(points.map { it.copy(activityId = id) })
+        insertHeartRates(heartRate.map { it.copy(activityId = id) })
+        return id
+    }
 }

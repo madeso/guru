@@ -32,6 +32,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.ui.common.ImportActivitiesDialog
+import com.madeso.guru.ui.common.ImportEventEffect
+import com.madeso.guru.ui.common.ImportGpxButton
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
@@ -45,7 +48,18 @@ fun ActivitiesScreen(
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    Scaffold(topBar = { TitleTopBar("Activities") }) { padding ->
+    val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
+    val importEvent by viewModel.importEvent.collectAsStateWithLifecycle()
+    ImportEventEffect(importEvent, onOpen = onOpenActivity, onHandled = viewModel::importEventHandled)
+    pendingImport?.let { document ->
+        ImportActivitiesDialog(
+            document = document,
+            onDismiss = viewModel::cancelImport,
+            onImport = viewModel::importActivities,
+            onImportAsRoutes = viewModel::importAsRoutes,
+        )
+    }
+    Scaffold(topBar = { TitleTopBar("Activities") { ImportGpxButton(viewModel::readGpx) } }) { padding ->
         val list = activities
         when {
             list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -53,7 +67,7 @@ fun ActivitiesScreen(
             }
             list.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "No activities yet.\nStart one from the Track screen.",
+                    "No activities yet.\nStart one from the Track screen, or import a GPX file.",
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -123,5 +123,31 @@ class ActivityRepository(
 
     suspend fun delete(id: Long) = dao.delete(id)
 
+    /** True when an activity starts within [toleranceMs] of [startTime], e.g. the same GPX imported twice. */
+    suspend fun existsStartingAt(startTime: Long, toleranceMs: Long = 1_000): Boolean =
+        dao.countStartingBetween(startTime - toleranceMs, startTime + toleranceMs) > 0
+
+    /** Stores a finished activity recorded elsewhere; calories are estimated like for tracked ones. */
+    suspend fun insertFinished(
+        activity: ActivityEntity,
+        points: List<TrackPointEntity>,
+        heartRate: List<HeartRateSampleEntity>,
+        profile: BodyProfile,
+    ): Long {
+        val bpm = heartRate.map { it.bpm }
+        val withHeartRate = activity.copy(
+            avgHeartRate = bpm.takeIf { it.isNotEmpty() }?.average()?.let { Math.round(it).toInt() },
+            maxHeartRate = bpm.maxOrNull(),
+        )
+        val calories = Energy.calories(
+            activity.type,
+            profile,
+            activity.durationMs,
+            activity.distanceMeters,
+            Energy.heartRateEnergy(heartRate.map { it.time to it.bpm }, profile),
+        )
+        return dao.insertComplete(withHeartRate.copy(calories = calories), points, heartRate)
+    }
+
     suspend fun deleteAll() = dao.deleteAll()
 }

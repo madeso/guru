@@ -61,8 +61,8 @@ inline fun <reified VM : ViewModel> guruViewModelFactory(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TitleTopBar(title: String) {
-    TopAppBar(title = { Text(title) })
+fun TitleTopBar(title: String, actions: @Composable () -> Unit = {}) {
+    TopAppBar(title = { Text(title) }, actions = { actions() })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

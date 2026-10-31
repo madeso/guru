@@ -37,7 +37,16 @@ import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.ui.common.ImportEvent
+import com.madeso.guru.ui.common.ImportEventEffect
+import com.madeso.guru.ui.common.ImportGpxButton
 import com.madeso.guru.ui.common.TitleTopBar
+import com.madeso.guru.ui.common.plural
+import com.madeso.guru.export.GpxImporter
+import android.net.Uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +55,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-class RoutesViewModel(routes: Flow<List<RouteEntity>>, settings: Flow<AppSettings>) : ViewModel() {
+class RoutesViewModel(
+    routes: Flow<List<RouteEntity>>,
+    settings: Flow<AppSettings>,
+    private val importer: GpxImporter,
+) : ViewModel() {
     /** Null until the first database load completes. */
     val routes: StateFlow<List<RouteEntity>?> = routes
         .map<List<RouteEntity>, List<RouteEntity>?> { it }
@@ -55,9 +68,33 @@ class RoutesViewModel(routes: Flow<List<RouteEntity>>, settings: Flow<AppSetting
     val settings: StateFlow<AppSettings> =
         settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
+    private val _importEvent = MutableStateFlow<ImportEvent?>(null)
+    val importEvent: StateFlow<ImportEvent?> = _importEvent.asStateFlow()
+
+    /** Every track and route in the file becomes a planned route; a single one is opened. */
+    fun importGpx(uri: Uri) = viewModelScope.launch {
+        _importEvent.value = runCatching {
+            val document = importer.read(uri)
+            if (document.tracks.isEmpty()) {
+                ImportEvent("No tracks or routes found in ${document.fileName}")
+            } else {
+                val ids = importer.importRoutes(document)
+                ImportEvent("Imported " + plural(ids.size, "route", "routes"), ids.singleOrNull())
+            }
+        }.getOrElse { ImportEvent(it.message ?: "Import failed") }
+    }
+
+    fun importEventHandled() {
+        _importEvent.value = null
+    }
+
     companion object {
         val Factory = guruViewModelFactory { app, _ ->
-            RoutesViewModel(app.container.routeRepository.observeAll(), app.container.settingsRepository.settings)
+            RoutesViewModel(
+                app.container.routeRepository.observeAll(),
+                app.container.settingsRepository.settings,
+                app.container.gpxImporter,
+            )
         }
     }
 }
@@ -70,8 +107,10 @@ fun RoutesScreen(
 ) {
     val routes by viewModel.routes.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val importEvent by viewModel.importEvent.collectAsStateWithLifecycle()
+    ImportEventEffect(importEvent, onOpen = onOpenRoute, onHandled = viewModel::importEventHandled)
     Scaffold(
-        topBar = { TitleTopBar("Routes") },
+        topBar = { TitleTopBar("Routes") { ImportGpxButton(viewModel::importGpx) } },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNewRoute,
@@ -87,7 +126,7 @@ fun RoutesScreen(
             }
             list.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "No routes yet.\nPlan one on the map, or save a recorded activity as a route.",
+                    "No routes yet.\nPlan one on the map, save a recorded activity as a route, or import a GPX file.",
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

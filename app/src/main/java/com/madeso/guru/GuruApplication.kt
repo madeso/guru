@@ -10,6 +10,7 @@ import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.TileProvider
 import com.madeso.guru.export.GpxExporter
+import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
@@ -53,6 +54,7 @@ class AppContainer(context: Context) {
     val stepCounter = StepCounter(context)
     val trackingState = TrackingStateHolder()
     val gpxExporter = GpxExporter(context.contentResolver, activityRepository)
+    val gpxImporter = GpxImporter(context.contentResolver, activityRepository, routeRepository, settingsRepository)
     val healthConnect = HealthConnectManager(context, database, settingsRepository)
 }
 
