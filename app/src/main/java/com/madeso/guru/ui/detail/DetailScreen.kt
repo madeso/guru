@@ -3,6 +3,7 @@ package com.madeso.guru.ui.detail
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddRoad
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -29,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +64,7 @@ import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.gear.GearSelectionDialog
 import com.madeso.guru.ui.gear.icon
 import com.madeso.guru.ui.gear.kind
+import com.madeso.guru.ui.map.MapShape
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -69,6 +75,7 @@ import java.util.Locale
 fun DetailScreen(
     onBack: () -> Unit,
     onOpenRoute: (Long) -> Unit,
+    onOpenMap: () -> Unit,
     viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
 ) {
     val activity by viewModel.activity.collectAsStateWithLifecycle()
@@ -207,13 +214,34 @@ fun DetailScreen(
                 )
             }
             HeartRateChart(heartRate, Modifier.fillMaxWidth().height(160.dp))
-            RouteMap(
-                points = points,
-                style = settings.mapStyle,
-                followLatest = false,
-                modifier = Modifier.fillMaxWidth().height(360.dp),
-                plannedRoute = followedRoute?.points.orEmpty(),
-            )
+            Box(Modifier.fillMaxWidth().height(360.dp)) {
+                RouteMap(
+                    points = points,
+                    style = settings.mapStyle,
+                    followLatest = false,
+                    modifier = Modifier.fillMaxSize(),
+                    plannedRoute = followedRoute?.points.orEmpty(),
+                    interactive = false,
+                )
+                // Covers the map so drags scroll the page and a tap opens the fullscreen map.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clip(MapShape)
+                        .clickable(onClickLabel = "Open map", onClick = onOpenMap),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.OpenInFull,
+                        contentDescription = "Open map",
+                        modifier = Modifier.padding(8.dp).size(20.dp),
+                    )
+                }
+            }
             followedRoute?.let {
                 Text(
                     "Followed route: ${it.name}",

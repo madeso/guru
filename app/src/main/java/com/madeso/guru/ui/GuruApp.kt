@@ -27,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.madeso.guru.ui.activities.ActivitiesScreen
+import com.madeso.guru.ui.detail.ActivityMapScreen
 import com.madeso.guru.ui.detail.DetailScreen
 import com.madeso.guru.ui.detail.DetailViewModel
 import com.madeso.guru.ui.gear.GearScreen
@@ -49,9 +50,11 @@ object Routes {
     const val HEALTH_CONNECT = "health-connect"
     const val HEALTH_PRIVACY = "health-connect/privacy"
     const val DETAIL = "activity/{${DetailViewModel.ARG_ID}}"
+    const val ACTIVITY_MAP = "activity/{${DetailViewModel.ARG_ID}}/map"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
 
     fun detail(id: Long) = "activity/$id"
+    fun activityMap(id: Long) = "activity/$id/map"
     fun planner(id: Long? = null) = if (id == null) "route" else "route?${RoutePlannerViewModel.ARG_ID}=$id"
 }
 
@@ -104,10 +107,12 @@ fun GuruApp(
         },
     ) { padding ->
         // Screens have their own Scaffolds; consume the outer insets so they aren't applied twice.
+        // The fullscreen map draws under the system bars and handles the insets itself.
+        val edgeToEdge = currentDestination?.route == Routes.ACTIVITY_MAP
         NavHost(
             navController = navController,
             startDestination = Routes.TRACK,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            modifier = if (edgeToEdge) Modifier else Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
             composable(Routes.TRACK) {
                 TrackScreen(onFinished = { id -> navController.navigate(Routes.detail(id)) })
@@ -140,11 +145,19 @@ fun GuruApp(
             composable(
                 Routes.DETAIL,
                 arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),
-            ) {
+            ) { entry ->
+                val activityId = entry.arguments?.getLong(DetailViewModel.ARG_ID) ?: 0L
                 DetailScreen(
                     onBack = { navController.popBackStack() },
                     onOpenRoute = { id -> navController.navigate(Routes.planner(id)) },
+                    onOpenMap = { navController.navigate(Routes.activityMap(activityId)) },
                 )
+            }
+            composable(
+                Routes.ACTIVITY_MAP,
+                arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),
+            ) {
+                ActivityMapScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 Routes.PLANNER,

@@ -5,7 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -52,7 +55,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 
-internal val MapShape = RoundedCornerShape(12.dp)
+val MapShape = RoundedCornerShape(12.dp)
 private val StartColor = Color(0xFF2E7D32)
 
 /** The route uses a fixed high-contrast color, lighter when the tiles are recolored for night. */
@@ -66,6 +69,9 @@ internal val PlannedRouteColor = Color(0xB3EF6C00)
  * Shows a route either as a simple offline drawing or on OpenStreetMap tiles.
  * When [followLatest] is true the map keeps the newest point in view (live tracking).
  * [plannedRoute] is drawn beneath the recorded track.
+ * A non-[interactive] map can't be panned or zoomed. [edgeToEdge] maps are drawn without rounded
+ * corners and keep their content clear of the system bars. Changing [fitRequest] zooms the map back
+ * to the whole route.
  */
 @Composable
 fun RouteMap(
@@ -74,18 +80,28 @@ fun RouteMap(
     followLatest: Boolean,
     modifier: Modifier = Modifier,
     plannedRoute: List<LatLon> = emptyList(),
+    interactive: Boolean = true,
+    edgeToEdge: Boolean = false,
+    fitRequest: Int = 0,
 ) {
     when (style) {
-        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute)
-        MapStyle.OSM -> OsmRouteMap(points, followLatest, modifier, plannedRoute)
+        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge)
+        MapStyle.OSM -> OsmRouteMap(points, followLatest, modifier, plannedRoute, interactive, edgeToEdge, fitRequest)
     }
 }
 
 @Composable
-fun CanvasRouteMap(points: List<RoutePoint>, modifier: Modifier = Modifier, plannedRoute: List<LatLon> = emptyList()) {
+fun CanvasRouteMap(
+    points: List<RoutePoint>,
+    modifier: Modifier = Modifier,
+    plannedRoute: List<LatLon> = emptyList(),
+    edgeToEdge: Boolean = false,
+) {
     val lineColor = MaterialTheme.colorScheme.primary
     val endColor = MaterialTheme.colorScheme.error
-    Box(modifier.clip(MapShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    val shape = if (edgeToEdge) RectangleShape else MapShape
+    val insets = if (edgeToEdge) Modifier.systemBarsPadding() else Modifier
+    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (points.isEmpty() && plannedRoute.isEmpty()) {
             Text(
                 "No GPS points yet",
@@ -94,7 +110,7 @@ fun CanvasRouteMap(points: List<RoutePoint>, modifier: Modifier = Modifier, plan
             )
             return@Box
         }
-        Canvas(Modifier.fillMaxSize().padding(24.dp)) {
+        Canvas(Modifier.fillMaxSize().then(insets).padding(24.dp)) {
             // Equirectangular projection is accurate enough for the small area of a single activity.
             val all = points.map { LatLon(it.latitude, it.longitude) } + plannedRoute
             val xScale = cos(Math.toRadians(all.sumOf { it.latitude } / all.size))
@@ -148,6 +164,7 @@ private const val MIN_SPAN_DEGREES = 0.0005
 private class OsmViewState {
     var fitted = false
     var fittedWithPlan = false
+    var fitRequest = 0
 }
 
 /** The map colors from settings, with Auto resolved against the current app theme. */
@@ -190,12 +207,22 @@ internal fun MapAttribution(modifier: Modifier = Modifier) {
     )
 }
 
-/** An OpenStreetMap view with the tile provider's attribution in the bottom corner. */
+/**
+ * An OpenStreetMap view with the tile provider's attribution in the bottom corner. [edgeToEdge] maps
+ * have square corners and keep the attribution above the navigation bar.
+ */
 @Composable
-internal fun AttributedMap(mapView: MapView, modifier: Modifier, update: (MapView) -> Unit) {
-    Box(modifier.clip(MapShape)) {
+internal fun AttributedMap(
+    mapView: MapView,
+    modifier: Modifier,
+    edgeToEdge: Boolean = false,
+    update: (MapView) -> Unit,
+) {
+    Box(modifier.clip(if (edgeToEdge) RectangleShape else MapShape)) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize(), update = update)
-        MapAttribution(Modifier.align(Alignment.BottomEnd))
+        MapAttribution(
+            Modifier.align(Alignment.BottomEnd).then(if (edgeToEdge) Modifier.navigationBarsPadding() else Modifier),
+        )
     }
 }
 
@@ -252,12 +279,20 @@ fun OsmRouteMap(
     followLatest: Boolean,
     modifier: Modifier = Modifier,
     plannedRoute: List<LatLon> = emptyList(),
+    interactive: Boolean = true,
+    edgeToEdge: Boolean = false,
+    fitRequest: Int = 0,
 ) {
     val mapView = rememberMapView()
     val viewState = remember { OsmViewState() }
     val lineColor = (if (rememberMapColors() == MapColors.NIGHT) OsmNightRouteColor else OsmRouteColor).toArgb()
+    // A preview has no zoom gestures; the screen showing it covers it so touches never reach it.
+    LaunchedEffect(mapView, interactive) {
+        mapView.setMultiTouchControls(interactive)
+        mapView.isClickable = interactive
+    }
 
-    AttributedMap(mapView, modifier) { view ->
+    AttributedMap(mapView, modifier, edgeToEdge) { view ->
         view.overlays.clear()
         if (plannedRoute.isNotEmpty()) {
             view.overlays.add(
@@ -282,6 +317,12 @@ fun OsmRouteMap(
                     setOnClickListener { _, _, _ -> true }
                 },
             )
+        }
+        val refit = fitRequest != viewState.fitRequest
+        viewState.fitRequest = fitRequest
+        if (refit) {
+            viewState.fitted = false
+            viewState.fittedWithPlan = false
         }
         if (points.isNotEmpty()) {
             val geoPoints = points.map { GeoPoint(it.latitude, it.longitude) }
