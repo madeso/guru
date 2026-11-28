@@ -50,7 +50,9 @@ import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -71,7 +73,8 @@ internal val PlannedRouteColor = Color(0xB3EF6C00)
  * [plannedRoute] is drawn beneath the recorded track.
  * A non-[interactive] map can't be panned or zoomed. [edgeToEdge] maps are drawn without rounded
  * corners and keep their content clear of the system bars. Changing [fitRequest] zooms the map back
- * to the whole route.
+ * to the whole route. [position] draws the current position with its accuracy circle; a following map
+ * centers on it.
  */
 @Composable
 fun RouteMap(
@@ -83,12 +86,18 @@ fun RouteMap(
     interactive: Boolean = true,
     edgeToEdge: Boolean = false,
     fitRequest: Int = 0,
+    position: AccuracyCircle? = null,
 ) {
     when (style) {
-        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge)
-        MapStyle.OSM -> OsmRouteMap(points, followLatest, modifier, plannedRoute, interactive, edgeToEdge, fitRequest)
+        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position)
+        MapStyle.OSM -> OsmRouteMap(points, followLatest, modifier, plannedRoute, interactive, edgeToEdge, fitRequest, position)
     }
 }
+
+/** The current position and the radius it is accurate to, in meters. */
+data class AccuracyCircle(val center: LatLon, val radiusMeters: Double)
+
+private const val METERS_PER_DEGREE_LATITUDE = 111_320.0
 
 @Composable
 fun CanvasRouteMap(
@@ -96,13 +105,15 @@ fun CanvasRouteMap(
     modifier: Modifier = Modifier,
     plannedRoute: List<LatLon> = emptyList(),
     edgeToEdge: Boolean = false,
+    position: AccuracyCircle? = null,
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
+    val positionColor = MaterialTheme.colorScheme.primary
     val endColor = MaterialTheme.colorScheme.error
     val shape = if (edgeToEdge) RectangleShape else MapShape
     val insets = if (edgeToEdge) Modifier.systemBarsPadding() else Modifier
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        if (points.isEmpty() && plannedRoute.isEmpty()) {
+        if (points.isEmpty() && plannedRoute.isEmpty() && position == null) {
             Text(
                 "No GPS points yet",
                 Modifier.align(Alignment.Center),
@@ -112,7 +123,8 @@ fun CanvasRouteMap(
         }
         Canvas(Modifier.fillMaxSize().then(insets).padding(24.dp)) {
             // Equirectangular projection is accurate enough for the small area of a single activity.
-            val all = points.map { LatLon(it.latitude, it.longitude) } + plannedRoute
+            // The accuracy circle is not fitted, so a poor fix does not shrink the route.
+            val all = points.map { LatLon(it.latitude, it.longitude) } + plannedRoute + listOfNotNull(position?.center)
             val xScale = cos(Math.toRadians(all.sumOf { it.latitude } / all.size))
             val xs = all.map { it.longitude * xScale }
             val ys = all.map { it.latitude }
@@ -139,22 +151,30 @@ fun CanvasRouteMap(
                     style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
-            if (points.isEmpty()) return@Canvas
-
-            val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            var path: Path? = null
-            for (i in points.indices) {
-                val p = project(i)
-                if (i == 0 || points[i].segment != points[i - 1].segment) {
-                    path?.let { drawPath(it, lineColor, style = stroke) }
-                    path = Path().apply { moveTo(p.x, p.y) }
-                } else {
-                    path?.lineTo(p.x, p.y)
+            if (points.isNotEmpty()) {
+                val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                var path: Path? = null
+                for (i in points.indices) {
+                    val p = project(i)
+                    if (i == 0 || points[i].segment != points[i - 1].segment) {
+                        path?.let { drawPath(it, lineColor, style = stroke) }
+                        path = Path().apply { moveTo(p.x, p.y) }
+                    } else {
+                        path?.lineTo(p.x, p.y)
+                    }
                 }
+                path?.let { drawPath(it, lineColor, style = stroke) }
+                drawCircle(StartColor, radius = 6.dp.toPx(), center = project(0))
+                drawCircle(endColor, radius = 6.dp.toPx(), center = project(points.lastIndex))
             }
-            path?.let { drawPath(it, lineColor, style = stroke) }
-            drawCircle(StartColor, radius = 6.dp.toPx(), center = project(0))
-            drawCircle(endColor, radius = 6.dp.toPx(), center = project(points.lastIndex))
+            position?.let {
+                val center = project(it.center)
+                val radius = (it.radiusMeters / METERS_PER_DEGREE_LATITUDE * scale).toFloat()
+                drawCircle(positionColor.copy(alpha = 0.15f), radius = radius, center = center)
+                drawCircle(positionColor.copy(alpha = 0.6f), radius = radius, center = center, style = Stroke(1.5.dp.toPx()))
+                drawCircle(Color.White, radius = 7.dp.toPx(), center = center)
+                drawCircle(positionColor, radius = 5.dp.toPx(), center = center)
+            }
         }
     }
 }
@@ -282,8 +302,10 @@ fun OsmRouteMap(
     interactive: Boolean = true,
     edgeToEdge: Boolean = false,
     fitRequest: Int = 0,
+    position: AccuracyCircle? = null,
 ) {
     val mapView = rememberMapView()
+    val positionColor = MaterialTheme.colorScheme.primary.toArgb()
     val viewState = remember { OsmViewState() }
     val lineColor = (if (rememberMapColors() == MapColors.NIGHT) OsmNightRouteColor else OsmRouteColor).toArgb()
     // A preview has no zoom gestures; the screen showing it covers it so touches never reach it.
@@ -318,6 +340,7 @@ fun OsmRouteMap(
                 },
             )
         }
+        position?.let { view.overlays.add(PositionOverlay(it, positionColor)) }
         val refit = fitRequest != viewState.fitRequest
         viewState.fitRequest = fitRequest
         if (refit) {
@@ -327,13 +350,16 @@ fun OsmRouteMap(
         if (points.isNotEmpty()) {
             val geoPoints = points.map { GeoPoint(it.latitude, it.longitude) }
             if (followLatest) {
-                view.controller.setCenter(geoPoints.last())
+                view.controller.setCenter(position?.let { GeoPoint(it.center.latitude, it.center.longitude) } ?: geoPoints.last())
             } else if (!viewState.fitted || (plannedRoute.isNotEmpty() && !viewState.fittedWithPlan)) {
                 // Refit once if the planned route arrives after the track.
                 viewState.fitted = true
                 viewState.fittedWithPlan = plannedRoute.isNotEmpty()
                 fitToRoute(view, geoPoints + plannedRoute.map { GeoPoint(it.latitude, it.longitude) })
             }
+        } else if (followLatest && position != null) {
+            // Before the first recorded point, follow the fix.
+            view.controller.setCenter(GeoPoint(position.center.latitude, position.center.longitude))
         } else if (plannedRoute.isNotEmpty() && !viewState.fitted) {
             // Before the first GPS fix, show the whole planned route.
             viewState.fitted = true
@@ -345,6 +371,39 @@ fun OsmRouteMap(
 }
 
 internal const val DEFAULT_ZOOM = 17.0
+
+/** Draws the current position as a dot inside its translucent accuracy circle. */
+private class PositionOverlay(private val position: AccuracyCircle, color: Int) : Overlay() {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        alpha = 40
+    }
+    private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        alpha = 150
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+    }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE }
+
+    override fun draw(canvas: android.graphics.Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow) return
+        val projection = mapView.projection
+        val center = projection.toPixels(GeoPoint(position.center.latitude, position.center.longitude), null)
+        // Measure the radius by projecting a point that far north, which also accounts for the latitude.
+        val edgeLatitude = position.center.latitude + position.radiusMeters / METERS_PER_DEGREE_LATITUDE
+        val edge = projection.toPixels(GeoPoint(edgeLatitude, position.center.longitude), null)
+        val radius = abs(center.y - edge.y).toFloat()
+        val density = mapView.resources.displayMetrics.density
+        val x = center.x.toFloat()
+        val y = center.y.toFloat()
+        canvas.drawCircle(x, y, radius, fill)
+        canvas.drawCircle(x, y, radius, outline)
+        canvas.drawCircle(x, y, 7 * density, halo)
+        canvas.drawCircle(x, y, 5 * density, dot)
+    }
+}
 
 internal fun fitToRoute(view: MapView, points: List<GeoPoint>) {
     val raw = BoundingBox.fromGeoPointsSafe(points)

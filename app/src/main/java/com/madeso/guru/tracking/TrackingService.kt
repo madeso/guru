@@ -22,10 +22,12 @@ import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Geo
+import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.heartrate.SensorEvent
 import com.madeso.guru.heartrate.hasBluetoothConnectPermission
 import com.madeso.guru.location.LocationConfig
+import com.madeso.guru.location.gnssSatellites
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.steps.hasActivityRecognitionPermission
 import kotlinx.coroutines.Job
@@ -98,7 +100,6 @@ class TrackingService : LifecycleService() {
                 segment = 0,
                 distanceMeters = 0.0,
                 points = emptyList(),
-                lastAccuracy = null,
                 heartRate = sensor?.let { HeartRateStatus(it.name) },
                 steps = if (countSteps) 0 else null,
                 profile = settings.profile(),
@@ -199,7 +200,8 @@ class TrackingService : LifecycleService() {
         val s = holder.value as? TrackingState.Active ?: return stopIfIdle()
         if (s.paused) return
         locationJob?.cancel()
-        val paused = s.copy(paused = true, accumulatedMs = s.elapsedMs(), resumedAtElapsed = null)
+        // No fixes arrive while paused, so don't show a stale position.
+        val paused = s.copy(paused = true, accumulatedMs = s.elapsedMs(), resumedAtElapsed = null, fix = null, satellites = null)
         holder.value = paused
         updateNotification(paused)
         container.appScope.launch {
@@ -250,6 +252,17 @@ class TrackingService : LifecycleService() {
         locationJob?.cancel()
         locationJob = lifecycleScope.launch {
             val settings = container.settingsRepository.current()
+            // A child of the location job, so pausing and stopping end it too.
+            launch {
+                gnssSatellites()
+                    .catch {
+                        Log.w(TAG, "GNSS status failed", it)
+                        container.errorLog.record("GNSS status", it)
+                    }
+                    .collect { counts ->
+                        (holder.value as? TrackingState.Active)?.let { holder.value = it.copy(satellites = counts) }
+                    }
+            }
             val source = container.locationSourceFactory.create(settings.locationProvider)
             source.locations(LocationConfig(settings.gpsIntervalSeconds * 1000L, settings.gpsAccuracy))
                 .catch {
@@ -264,8 +277,19 @@ class TrackingService : LifecycleService() {
         val s = holder.value as? TrackingState.Active ?: return
         if (s.paused) return
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
+        val fix = GpsFix(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            accuracyMeters = accuracy,
+            altitudeMeters = if (location.hasAltitude()) location.altitude else null,
+            verticalAccuracyMeters = if (location.hasVerticalAccuracy()) location.verticalAccuracyMeters else null,
+            speedMetersPerSecond = if (location.hasSpeed()) location.speed else null,
+            bearingDegrees = if (location.hasBearing()) location.bearing else null,
+            provider = location.provider,
+            elapsedRealtimeMs = location.elapsedRealtimeNanos / 1_000_000,
+        )
         if (accuracy != null && accuracy > MAX_ACCEPTED_ACCURACY_METERS) {
-            holder.value = s.copy(lastAccuracy = accuracy)
+            holder.value = s.copy(fix = fix.copy(recorded = false))
             return
         }
         val previous = s.points.lastOrNull()?.takeIf { it.segment == s.segment }
@@ -273,13 +297,13 @@ class TrackingService : LifecycleService() {
             Geo.distanceMeters(it.latitude, it.longitude, location.latitude, location.longitude)
         } ?: 0.0
         if (previous != null && delta < MIN_MOVEMENT_METERS) {
-            holder.value = s.copy(lastAccuracy = accuracy)
+            holder.value = s.copy(fix = fix)
             return
         }
         val updated = s.copy(
             points = s.points + RoutePoint(location.latitude, location.longitude, s.segment),
             distanceMeters = s.distanceMeters + delta,
-            lastAccuracy = accuracy,
+            fix = fix,
         )
         holder.value = updated
         val repo = container.activityRepository

@@ -1,5 +1,9 @@
 package com.madeso.guru.ui.track
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.SatelliteAlt
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.Manifest
@@ -64,6 +68,7 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
+import com.madeso.guru.domain.GpsInfo
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
@@ -75,6 +80,7 @@ import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.GearPicker
+import com.madeso.guru.ui.map.AccuracyCircle
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.delay
 import com.madeso.guru.ui.common.MenuAction
@@ -120,7 +126,12 @@ fun TrackScreen(
                         MenuAction("Start presets", Icons.Filled.Bookmarks, onClick = onOpenPresets),
                     )
                 } else {
-                    emptyList()
+                    listOf(
+                        MenuAction(
+                            if (settings.showGpsDetails) "Hide GPS details" else "Show GPS details",
+                            Icons.Filled.SatelliteAlt,
+                        ) { viewModel.setShowGpsDetails(!settings.showGpsDetails) },
+                    )
                 },
             )
         },
@@ -268,11 +279,13 @@ private fun ActiveContent(
             Spacer(Modifier.size(8.dp))
             Text(state.type.label, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.weight(1f))
+            val accuracy = state.lastAccuracy
             Text(
                 when {
                     state.paused -> "Paused"
-                    state.lastAccuracy == null -> "Waiting for GPS…"
-                    else -> "GPS ±${state.lastAccuracy.toInt()} m"
+                    state.fix == null -> "Waiting for GPS…"
+                    accuracy == null -> "GPS"
+                    else -> "GPS ±" + GpsInfo.length(accuracy.toDouble(), settings.units)
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = if (state.paused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -308,13 +321,23 @@ private fun ActiveContent(
             ),
         )
         state.route?.let { route -> RouteProgressLine(route, state.points.lastOrNull(), settings.units) }
-        RouteMap(
-            points = state.points,
-            style = settings.mapStyle,
-            followLatest = true,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            plannedRoute = state.route?.points.orEmpty(),
-        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            val fix = state.fix
+            RouteMap(
+                points = state.points,
+                style = settings.mapStyle,
+                followLatest = true,
+                modifier = Modifier.fillMaxSize(),
+                plannedRoute = state.route?.points.orEmpty(),
+                position = fix?.let { AccuracyCircle(LatLon(it.latitude, it.longitude), (it.accuracyMeters ?: 0f).toDouble()) },
+            )
+            if (settings.showGpsDetails && !state.paused) {
+                GpsDetailsOverlay(
+                    rows = GpsInfo.rows(fix, state.satellites, settings.units, now),
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (state.paused) {
                 FilledTonalButton(onClick = onResume, modifier = Modifier.weight(1f).height(56.dp)) {
@@ -357,6 +380,31 @@ private fun ActiveContent(
             },
             dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** GPS details drawn over the top of the live map. */
+@Composable
+private fun GpsDetailsOverlay(rows: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 2.dp,
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for ((label, value) in rows) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(72.dp),
+                    )
+                    Text(value, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
     }
 }
 

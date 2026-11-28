@@ -4,9 +4,11 @@ import android.os.SystemClock
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Energy
+import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.HeartRateEnergy
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.domain.SatelliteCounts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +28,10 @@ sealed interface TrackingState {
         val segment: Int,
         val distanceMeters: Double,
         val points: List<RoutePoint>,
-        val lastAccuracy: Float?,
+        /** Latest fix from the location provider, null before the first one and while paused. */
+        val fix: GpsFix? = null,
+        /** GNSS satellites, null when the platform doesn't report them (e.g. before the first status). */
+        val satellites: SatelliteCounts? = null,
         /** Null when no heart rate sensor is used for this activity. */
         val heartRate: HeartRateStatus? = null,
         /** Steps while not paused, null when the step counter is not used. */
@@ -37,6 +42,8 @@ sealed interface TrackingState {
         /** Planned route being followed, drawn on the live map. */
         val route: PlannedRoute? = null,
     ) : TrackingState {
+        val lastAccuracy: Float? get() = fix?.accuracyMeters
+
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
             accumulatedMs + (resumedAtElapsed?.let { now - it } ?: 0L)
 

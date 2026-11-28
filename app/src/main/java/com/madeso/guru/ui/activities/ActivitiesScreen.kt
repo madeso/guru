@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.activities
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,9 +24,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.ui.text.style.TextAlign
@@ -32,7 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.domain.ActivityGroups
+import com.madeso.guru.domain.ActivityListRow
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.GroupTotals
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.ImportActivitiesDialog
 import com.madeso.guru.ui.common.ImportEventEffect
@@ -41,8 +51,14 @@ import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
-import com.madeso.guru.ui.common.formatDateTime
+import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.common.icon
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @Composable
 fun ActivitiesScreen(
@@ -79,16 +95,120 @@ fun ActivitiesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            else -> LazyColumn(
+            else -> GroupedActivityList(
+                activities = list,
+                units = settings.units,
+                onOpenActivity = onOpenActivity,
                 modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item { TotalsCard(list, settings.units) }
-                items(list, key = { it.id }) { activity ->
-                    ActivityRow(activity, settings.units, onClick = { onOpenActivity(activity.id) })
+            )
+        }
+    }
+}
+
+/**
+ * Activities under month and day headers. The month and day of the topmost visible row stay pinned at the
+ * top while scrolling; a lazy list only pins one sticky header at a time, so they are drawn as an overlay.
+ */
+@Composable
+private fun GroupedActivityList(
+    activities: List<ActivityEntity>,
+    units: UnitSystem,
+    onOpenActivity: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rows = remember(activities) {
+        ActivityGroups.group(activities, ZoneId.systemDefault(), { it.startTime }, { it.distanceMeters })
+    }
+    val monthHeaders = remember(rows) { rows.filterIsInstance<ActivityListRow.MonthHeader>().associateBy { it.month } }
+    val dayHeaders = remember(rows) { rows.filterIsInstance<ActivityListRow.DayHeader>().associateBy { it.day } }
+    val listState = rememberLazyListState()
+    // The totals card is item 0, so row i is list item i + 1.
+    val pinned by remember(rows) {
+        derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex - 1) }
+    }
+    Box(modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "totals") { TotalsCard(activities, units) }
+            items(
+                rows,
+                key = { row ->
+                    when (row) {
+                        is ActivityListRow.MonthHeader -> "month-${row.month}"
+                        is ActivityListRow.DayHeader -> "day-${row.day}"
+                        is ActivityListRow.Item -> row.item.id
+                    }
+                },
+                contentType = { it::class },
+            ) { row ->
+                when (row) {
+                    is ActivityListRow.MonthHeader -> MonthHeader(row.month, row.totals, units)
+                    is ActivityListRow.DayHeader -> DayHeader(row.day, row.totals, units)
+                    is ActivityListRow.Item -> ActivityRow(row.item, units, onClick = { onOpenActivity(row.item.id) })
                 }
             }
+        }
+        pinned?.let { row ->
+            // Purely visual: the same headers are in the list for screen readers.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 4.dp)
+                    .clearAndSetSemantics {},
+            ) {
+                monthHeaders[row.month]?.let { MonthHeader(it.month, it.totals, units) }
+                row.day?.let { dayHeaders[it] }?.let { DayHeader(it.day, it.totals, units) }
+            }
+        }
+    }
+}
+
+private fun monthLabel(month: YearMonth): String =
+    month.format(DateTimeFormatter.ofPattern("LLLL yyyy")).replaceFirstChar { it.titlecase() }
+
+private fun dayLabel(day: LocalDate): String =
+    day.format(DateTimeFormatter.ofPattern("EEEE d MMMM")).replaceFirstChar { it.titlecase() }
+
+private fun totalsLabel(totals: GroupTotals, units: UnitSystem): String =
+    plural(totals.count, "activity", "activities") + " • " + Formatters.distance(totals.distanceMeters, units)
+
+@Composable
+private fun MonthHeader(month: YearMonth, totals: GroupTotals, units: UnitSystem) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            monthLabel(month),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        Text(
+            totalsLabel(totals, units),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DayHeader(day: LocalDate, totals: GroupTotals, units: UnitSystem) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            dayLabel(day),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        if (totals.count > 1) {
+            Text(
+                totalsLabel(totals, units),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -107,6 +227,11 @@ private fun TotalsCard(activities: List<ActivityEntity>, units: UnitSystem) {
     }
 }
 
+private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+
+private fun formatTime(epochMs: Long): String =
+    timeFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+
 @Composable
 private fun ActivityRow(activity: ActivityEntity, units: UnitSystem, onClick: () -> Unit) {
     Card(
@@ -118,8 +243,9 @@ private fun ActivityRow(activity: ActivityEntity, units: UnitSystem, onClick: ()
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(activity.type.label, style = MaterialTheme.typography.titleMedium)
+                // The day header shows the date.
                 Text(
-                    formatDateTime(activity.startTime),
+                    formatTime(activity.startTime),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

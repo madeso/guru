@@ -60,6 +60,8 @@ data class AppSettings(
     val gpsAccuracy: GpsAccuracy = GpsAccuracy.HIGH,
     val gpsIntervalSeconds: Int = 2,
     val keepScreenOn: Boolean = true,
+    /** Overlay with GPS details on the live tracking map. */
+    val showGpsDetails: Boolean = false,
     val startScreen: StartScreen = StartScreen.TRACK,
     /** Open Track instead of [startScreen] while an activity is being recorded. */
     val trackWhileRecording: Boolean = true,
@@ -103,6 +105,7 @@ class SettingsRepository(context: Context) {
         val ACCURACY = stringPreferencesKey("gps_accuracy")
         val INTERVAL = intPreferencesKey("gps_interval_seconds")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val SHOW_GPS_DETAILS = booleanPreferencesKey("show_gps_details")
         val START_SCREEN = stringPreferencesKey("start_screen")
         val TRACK_WHILE_RECORDING = booleanPreferencesKey("track_while_recording")
         val LAST_TAB = stringPreferencesKey("last_tab")
@@ -137,6 +140,7 @@ class SettingsRepository(context: Context) {
             gpsAccuracy = prefs[Keys.ACCURACY].toEnum(defaults.gpsAccuracy),
             gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
+            showGpsDetails = prefs[Keys.SHOW_GPS_DETAILS] ?: defaults.showGpsDetails,
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
             trackWhileRecording = prefs[Keys.TRACK_WHILE_RECORDING] ?: defaults.trackWhileRecording,
             lastTab = StartScreen.tabOrNull(prefs[Keys.LAST_TAB]),
@@ -171,6 +175,7 @@ class SettingsRepository(context: Context) {
     suspend fun setGpsAccuracy(value: GpsAccuracy) = dataStore.edit { it[Keys.ACCURACY] = value.name }
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
+    suspend fun setShowGpsDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_GPS_DETAILS] = value }
     suspend fun setStartScreen(value: StartScreen) = dataStore.edit { it[Keys.START_SCREEN] = value.name }
     suspend fun setTrackWhileRecording(value: Boolean) = dataStore.edit { it[Keys.TRACK_WHILE_RECORDING] = value }
     suspend fun setLastTab(value: StartScreen) = dataStore.edit {
