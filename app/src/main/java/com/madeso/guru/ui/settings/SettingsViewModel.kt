@@ -12,6 +12,7 @@ import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
@@ -57,6 +58,7 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setHomeAgainEnabled(value: Boolean) = update { repo.setHomeAgainEnabled(value) }
     fun setHomeWifi(value: String?) = update { repo.setHomeWifi(value) }
     fun setHomeAgainMinutes(value: Int) = update { repo.setHomeAgainMinutes(value) }
+    fun setHomeAgainAction(value: HomeAgainAction) = update { repo.setHomeAgainAction(value) }
 
     /** Saves the Wi-Fi the phone is on as home; returns its name, or null when none could be read. */
     suspend fun useCurrentWifiAsHome(): String? =

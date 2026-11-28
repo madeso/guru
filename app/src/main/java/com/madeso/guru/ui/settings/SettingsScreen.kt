@@ -63,6 +63,7 @@ import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HomeAgain
+import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
@@ -246,11 +247,11 @@ fun SettingsScreen(
 
             HorizontalDivider()
             SectionTitle("Home again")
-            SwitchSetting("Stop tracking at home", settings.homeAgainEnabled, viewModel::setHomeAgainEnabled)
+            SwitchSetting("React when I get home", settings.homeAgainEnabled, viewModel::setHomeAgainEnabled)
             Description(
-                "Finishes and saves the activity when your phone joins your home Wi-Fi, once it has been tracked for " +
-                    "the time below, so starting at home doesn't end it right away. You get a notification when it " +
-                    "happens. The network name stays on this phone.",
+                "When your phone joins your home Wi-Fi, once the activity has been tracked for the time below, Guru " +
+                    "${settings.homeAgainAction.description}. Starting at home doesn't trigger it right away. The " +
+                    "network name stays on this phone.",
             )
             if (settings.homeAgainEnabled) {
                 Text(
@@ -277,6 +278,12 @@ fun SettingsScreen(
                     settings.homeAgainMinutes,
                     viewModel::setHomeAgainMinutes,
                 ) { "$it min of tracking" }
+                DropdownSetting(
+                    "When home",
+                    HomeAgainAction.entries,
+                    settings.homeAgainAction,
+                    viewModel::setHomeAgainAction,
+                ) { it.label }
                 Description("Paused time doesn't count. Location must be on for Android to tell Guru the Wi-Fi name.")
             }
 

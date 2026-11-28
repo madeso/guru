@@ -27,4 +27,14 @@ class HomeAgainTest {
         assertFalse(HomeAgain.shouldStop(null, "\"Home\"", 60 * minute, 15))
         assertEquals(15, HomeAgain.DEFAULT_MINUTES)
     }
+
+    @Test
+    fun actions() {
+        assertEquals(HomeAgainAction.COMPLETE_NOTIFY, HomeAgainAction.DEFAULT)
+        assertEquals("notifies you", HomeAgainAction.NOTIFY.description)
+        assertEquals("pauses tracking and notifies you", HomeAgainAction.PAUSE_NOTIFY.description)
+        assertEquals("completes and saves the activity", HomeAgainAction.COMPLETE.description)
+        // Each action does exactly one of nothing, pausing or completing.
+        HomeAgainAction.entries.forEach { assertFalse(it.pauses && it.completes) }
+    }
 }

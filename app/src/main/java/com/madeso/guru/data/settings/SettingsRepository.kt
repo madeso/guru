@@ -15,6 +15,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HomeAgain
+import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.ServerUrls
@@ -80,6 +81,7 @@ data class AppSettings(
     val homeAgainEnabled: Boolean = false,
     val homeWifi: String? = null,
     val homeAgainMinutes: Int = HomeAgain.DEFAULT_MINUTES,
+    val homeAgainAction: HomeAgainAction = HomeAgainAction.DEFAULT,
     val startScreen: StartScreen = StartScreen.TRACK,
     /** Open Track instead of [startScreen] while an activity is being recorded. */
     val trackWhileRecording: Boolean = true,
@@ -134,6 +136,7 @@ class SettingsRepository(context: Context) {
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
         val HOME_WIFI = stringPreferencesKey("home_again_wifi")
         val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
+        val HOME_AGAIN_ACTION = stringPreferencesKey("home_again_action")
         val START_SCREEN = stringPreferencesKey("start_screen")
         val TRACK_WHILE_RECORDING = booleanPreferencesKey("track_while_recording")
         val LAST_TAB = stringPreferencesKey("last_tab")
@@ -181,6 +184,7 @@ class SettingsRepository(context: Context) {
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifi = prefs[Keys.HOME_WIFI],
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
+            homeAgainAction = prefs[Keys.HOME_AGAIN_ACTION].toEnum(defaults.homeAgainAction),
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
             trackWhileRecording = prefs[Keys.TRACK_WHILE_RECORDING] ?: defaults.trackWhileRecording,
             lastTab = StartScreen.tabOrNull(prefs[Keys.LAST_TAB]),
@@ -229,6 +233,7 @@ class SettingsRepository(context: Context) {
         if (name == null) it.remove(Keys.HOME_WIFI) else it[Keys.HOME_WIFI] = name
     }
     suspend fun setHomeAgainMinutes(value: Int) = dataStore.edit { it[Keys.HOME_AGAIN_MINUTES] = value }
+    suspend fun setHomeAgainAction(value: HomeAgainAction) = dataStore.edit { it[Keys.HOME_AGAIN_ACTION] = value.name }
     suspend fun setStartScreen(value: StartScreen) = dataStore.edit { it[Keys.START_SCREEN] = value.name }
     suspend fun setTrackWhileRecording(value: Boolean) = dataStore.edit { it[Keys.TRACK_WHILE_RECORDING] = value }
     suspend fun setLastTab(value: StartScreen) = dataStore.edit {

@@ -26,6 +26,7 @@ import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.HomeAgain
+import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.TrackingNotificationText
 import com.madeso.guru.domain.UnitSystem
@@ -372,6 +373,7 @@ class TrackingService : LifecycleService() {
         homeAgainJob?.cancel()
         val home = settings.homeWifi?.takeIf { settings.homeAgainEnabled } ?: return
         val minutes = settings.homeAgainMinutes
+        val action = settings.homeAgainAction
         homeAgainJob = lifecycleScope.launch {
             val current = MutableStateFlow<String?>(null)
             launch {
@@ -385,9 +387,13 @@ class TrackingService : LifecycleService() {
             while (true) {
                 val s = holder.value as? TrackingState.Active ?: break
                 if (HomeAgain.shouldStop(home, current.value, s.elapsedMs(), minutes)) {
-                    showHomeAgainNotification(s, home)
-                    // Last, since stopping cancels this job.
-                    stop()
+                    // Once per activity: after resuming at home it doesn't fire again.
+                    if (action.notifies) showHomeAgainNotification(s, home, action)
+                    when {
+                        // Last, since completing cancels this job.
+                        action.completes -> stop()
+                        action.pauses -> pause()
+                    }
                     break
                 }
                 // Wake up early when the network changes.
@@ -396,7 +402,7 @@ class TrackingService : LifecycleService() {
         }
     }
 
-    private fun showHomeAgainNotification(state: TrackingState.Active, wifi: String) {
+    private fun showHomeAgainNotification(state: TrackingState.Active, wifi: String, action: HomeAgainAction) {
         val contentIntent = PendingIntent.getActivity(
             this,
             5,
@@ -407,14 +413,30 @@ class TrackingService : LifecycleService() {
             Formatters.distance(state.distanceMeters, units),
             Formatters.duration(state.elapsedMs()),
         ).joinToString(" • ")
-        val notification = NotificationCompat.Builder(this, HOME_AGAIN_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, HOME_AGAIN_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Home again: ${state.type.label} saved")
-            .setContentText("$summary. Stopped on joining $wifi.")
+            .setContentTitle(
+                when {
+                    action.completes -> "Home again: ${state.type.label} saved"
+                    action.pauses -> "Home again: ${state.type.label} paused"
+                    else -> "Home again: you joined $wifi"
+                },
+            )
+            .setContentText(
+                when {
+                    action.completes -> "$summary. Completed on joining $wifi."
+                    action.pauses -> "$summary. Paused on joining $wifi; resume or complete it."
+                    else -> "$summary. Still tracking; complete the activity when you're done."
+                },
+            )
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .build()
+        if (!action.completes) {
+            if (action.pauses) builder.addAction(R.drawable.ic_play, "Resume", serviceIntent(ACTION_RESUME, 6))
+            builder.addAction(R.drawable.ic_stop, "Complete", serviceIntent(ACTION_STOP, 7))
+        }
+        val notification = builder.build()
         getSystemService(NotificationManager::class.java).notify(HOME_AGAIN_NOTIFICATION_ID, notification)
     }
 
@@ -472,16 +494,17 @@ class TrackingService : LifecycleService() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDeleteIntent(serviceIntent(ACTION_SHOW_NOTIFICATION, 4))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        // Stop only pauses, as in the app; completing is offered while paused.
         if (paused) {
             builder.setShowWhen(false)
                 .addAction(R.drawable.ic_play, "Resume", serviceIntent(ACTION_RESUME, 1))
+                .addAction(R.drawable.ic_stop, "Complete", serviceIntent(ACTION_STOP, 3))
         } else {
             builder.setShowWhen(true)
                 .setUsesChronometer(true)
                 .setWhen(System.currentTimeMillis() - elapsedMs)
-                .addAction(R.drawable.ic_pause, "Pause", serviceIntent(ACTION_PAUSE, 2))
+                .addAction(R.drawable.ic_pause, "Stop", serviceIntent(ACTION_PAUSE, 2))
         }
-        builder.addAction(R.drawable.ic_stop, "Stop", serviceIntent(ACTION_STOP, 3))
         return builder.build()
     }
 

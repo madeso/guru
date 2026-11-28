@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -168,7 +169,7 @@ fun TrackScreen(
             menu = menu,
             onPause = viewModel::pause,
             onResume = viewModel::resume,
-            onStop = {
+            onComplete = {
                 viewModel.stop()
                 onFinished(s.activityId)
             },
@@ -305,7 +306,8 @@ private fun StartContent(
                     val homeWifi = settings.homeWifi
                     if (settings.homeAgainEnabled && homeWifi != null) {
                         Text(
-                            "Home again: stops on joining \"$homeWifi\" after ${settings.homeAgainMinutes} min",
+                            "Home again: ${settings.homeAgainAction.label.lowercase()} on joining \"$homeWifi\" " +
+                                "after ${settings.homeAgainMinutes} min",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -382,7 +384,7 @@ private fun ActiveContent(
     menu: List<MenuAction>,
     onPause: () -> Unit,
     onResume: () -> Unit,
-    onStop: () -> Unit,
+    onComplete: () -> Unit,
 ) {
     val now by produceState(SystemClock.elapsedRealtime()) {
         while (true) {
@@ -392,7 +394,6 @@ private fun ActiveContent(
     }
     val elapsed = state.elapsedMs(now)
     val calories = state.calories(now)
-    var confirmStop by remember { mutableStateOf(false) }
     var controlsHeight by remember { mutableStateOf(0.dp) }
     val context = LocalContext.current
     var notificationsAllowed by remember { mutableStateOf(context.hasNotificationPermission()) }
@@ -405,6 +406,12 @@ private fun ActiveContent(
     DisposableEffect(settings.keepScreenOn) {
         view.keepScreenOn = settings.keepScreenOn
         onDispose { view.keepScreenOn = false }
+    }
+
+    // Stopping only pauses; the activity is completed from the pause screen.
+    if (state.paused) {
+        PausedContent(state, settings, menu, elapsed, calories, onResume, onComplete)
+        return
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -439,7 +446,7 @@ private fun ActiveContent(
             if (!notificationsAllowed) {
                 Surface(shape = MaterialTheme.shapes.small, color = floatingColor(), shadowElevation = 2.dp) {
                     Text(
-                        "Notifications are off: pause and stop only from here.",
+                        "Notifications are off: stop and complete only from here.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -450,57 +457,96 @@ private fun ActiveContent(
                 GpsDetailsOverlay(rows = GpsInfo.rows(fix, state.satellites, settings.units, now))
             }
         }
-        Row(
+        Button(
+            onClick = onPause,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .measureHeight { controlsHeight = it }
+                .padding(12.dp)
+                .height(64.dp),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+        ) {
+            Icon(Icons.Filled.Stop, contentDescription = null)
+            Spacer(Modifier.size(8.dp))
+            Text("Stop", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/**
+ * Shown while an activity is paused (also after Stop): the whole route so far with a summary, and the choice
+ * to resume or to complete the activity, which saves it and ends tracking.
+ */
+@Composable
+private fun PausedContent(
+    state: TrackingState.Active,
+    settings: AppSettings,
+    menu: List<MenuAction>,
+    elapsed: Long,
+    calories: Double,
+    onResume: () -> Unit,
+    onComplete: () -> Unit,
+) {
+    var controlsHeight by remember { mutableStateOf(0.dp) }
+    Box(Modifier.fillMaxSize()) {
+        RouteMap(
+            points = state.points,
+            style = settings.mapStyle,
+            // Show the whole route rather than following the position.
+            followLatest = false,
+            modifier = Modifier.fillMaxSize(),
+            plannedRoute = state.route?.points.orEmpty(),
+            edgeToEdge = true,
+            emptyText = "No GPS points recorded yet",
+            overlayPadding = PaddingValues(bottom = controlsHeight),
+        )
+        FloatingMenuButton(menu, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp))
+        Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .measureHeight { controlsHeight = it }
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val tonalElevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 6.dp)
-            if (state.paused) {
-                FilledTonalButton(onClick = onResume, modifier = Modifier.weight(1f).height(56.dp), elevation = tonalElevation) {
+            ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = floatingColor())) {
+                Column(Modifier.padding(top = 12.dp)) {
+                    Text(
+                        "Paused",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    Text(
+                        "Resume to keep tracking, or complete the activity to save it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    LiveStats(state, settings, elapsed, calories)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(
+                    onClick = onResume,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    elevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 6.dp),
+                ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
                     Text("Resume")
                 }
-            } else {
-                FilledTonalButton(onClick = onPause, modifier = Modifier.weight(1f).height(56.dp), elevation = tonalElevation) {
-                    Icon(Icons.Filled.Pause, contentDescription = null)
+                Button(
+                    onClick = onComplete,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text("Pause")
+                    Text("Complete activity")
                 }
             }
-            Button(
-                onClick = { confirmStop = true },
-                modifier = Modifier.weight(1f).height(56.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
-            ) {
-                Icon(Icons.Filled.Stop, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
-                Text("Finish")
-            }
         }
-    }
-
-    if (confirmStop) {
-        AlertDialog(
-            onDismissRequest = { confirmStop = false },
-            title = { Text("Finish activity?") },
-            text = { Text("The activity will be saved and tracking stops.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmStop = false
-                    onStop()
-                }) { Text("Finish") }
-            },
-            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
-        )
     }
 }
 

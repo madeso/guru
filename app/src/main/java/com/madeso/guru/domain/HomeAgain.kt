@@ -1,8 +1,30 @@
 package com.madeso.guru.domain
 
+/** What "Home again" does on reaching home. Persisted by [name]. */
+enum class HomeAgainAction(val label: String, val pauses: Boolean, val completes: Boolean, val notifies: Boolean) {
+    NOTIFY("Only notify me", pauses = false, completes = false, notifies = true),
+    PAUSE("Pause", pauses = true, completes = false, notifies = false),
+    PAUSE_NOTIFY("Pause and notify me", pauses = true, completes = false, notifies = true),
+    COMPLETE("Complete the activity", pauses = false, completes = true, notifies = false),
+    COMPLETE_NOTIFY("Complete and notify me", pauses = false, completes = true, notifies = true),
+    ;
+
+    /** E.g. "pauses tracking and notifies you", for the setting's description. */
+    val description: String
+        get() = listOfNotNull(
+            "pauses tracking".takeIf { pauses },
+            "completes and saves the activity".takeIf { completes },
+            "notifies you".takeIf { notifies },
+        ).joinToString(" and ")
+
+    companion object {
+        val DEFAULT = COMPLETE_NOTIFY
+    }
+}
+
 /**
- * "Home again": finishing an activity automatically when the phone joins the home Wi-Fi, but only after it
- * has been tracked for a while, so starting at home doesn't end it right away.
+ * "Home again": reacting ([HomeAgainAction]) when the phone joins the home Wi-Fi, but only after the activity
+ * has been tracked for a while, so starting at home doesn't trigger it right away.
  */
 object HomeAgain {
     const val DEFAULT_MINUTES = 15
