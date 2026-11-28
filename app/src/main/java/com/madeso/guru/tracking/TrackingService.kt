@@ -18,11 +18,14 @@ import com.madeso.guru.MainActivity
 import com.madeso.guru.R
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
+import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Energy
+import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GpsFix
+import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.TrackingNotificationText
 import com.madeso.guru.domain.UnitSystem
@@ -31,11 +34,16 @@ import com.madeso.guru.heartrate.hasBluetoothConnectPermission
 import com.madeso.guru.location.LocationConfig
 import com.madeso.guru.location.gnssSatellites
 import com.madeso.guru.location.hasLocationPermission
+import com.madeso.guru.location.wifiNetworkName
 import com.madeso.guru.steps.hasActivityRecognitionPermission
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Foreground service that owns location collection while an activity is being tracked. */
 class TrackingService : LifecycleService() {
@@ -45,6 +53,7 @@ class TrackingService : LifecycleService() {
     private var heartRateJob: Job? = null
     private var stepJob: Job? = null
     private var notificationJob: Job? = null
+    private var homeAgainJob: Job? = null
 
     /** Units for the notification text, read from settings when tracking starts. */
     private var units = UnitSystem.METRIC
@@ -122,6 +131,7 @@ class TrackingService : LifecycleService() {
             sensor?.let { startHeartRate(it) }
             if (countSteps) startSteps()
             startNotificationUpdates()
+            startHomeAgain(settings)
         }
     }
 
@@ -249,6 +259,7 @@ class TrackingService : LifecycleService() {
         heartRateJob?.cancel()
         stepJob?.cancel()
         notificationJob?.cancel()
+        homeAgainJob?.cancel()
         finishActiveActivity()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -346,9 +357,65 @@ class TrackingService : LifecycleService() {
         heartRateJob?.cancel()
         stepJob?.cancel()
         notificationJob?.cancel()
+        homeAgainJob?.cancel()
         // Persist the activity if the service is torn down without an explicit stop.
         finishActiveActivity()
         super.onDestroy()
+    }
+
+    /**
+     * "Home again": finishes the activity once the phone is on the home Wi-Fi and it has been tracked long
+     * enough. Checked when the network changes and every [HOME_AGAIN_CHECK_MS], since the time limit may pass
+     * while already at home.
+     */
+    private fun startHomeAgain(settings: AppSettings) {
+        homeAgainJob?.cancel()
+        val home = settings.homeWifi?.takeIf { settings.homeAgainEnabled } ?: return
+        val minutes = settings.homeAgainMinutes
+        homeAgainJob = lifecycleScope.launch {
+            val current = MutableStateFlow<String?>(null)
+            launch {
+                wifiNetworkName()
+                    .catch {
+                        Log.w(TAG, "Wi-Fi monitor failed", it)
+                        container.errorLog.record("Home again", it, details = "Watching the Wi-Fi network")
+                    }
+                    .collect { current.value = it }
+            }
+            while (true) {
+                val s = holder.value as? TrackingState.Active ?: break
+                if (HomeAgain.shouldStop(home, current.value, s.elapsedMs(), minutes)) {
+                    showHomeAgainNotification(s, home)
+                    // Last, since stopping cancels this job.
+                    stop()
+                    break
+                }
+                // Wake up early when the network changes.
+                withTimeoutOrNull(HOME_AGAIN_CHECK_MS) { current.drop(1).first() }
+            }
+        }
+    }
+
+    private fun showHomeAgainNotification(state: TrackingState.Active, wifi: String) {
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            5,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val summary = listOf(
+            Formatters.distance(state.distanceMeters, units),
+            Formatters.duration(state.elapsedMs()),
+        ).joinToString(" • ")
+        val notification = NotificationCompat.Builder(this, HOME_AGAIN_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Home again: ${state.type.label} saved")
+            .setContentText("$summary. Stopped on joining $wifi.")
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(HOME_AGAIN_NOTIFICATION_ID, notification)
     }
 
     private fun updateNotification(state: TrackingState.Active) = showNotification(state, force = true)
@@ -433,6 +500,9 @@ class TrackingService : LifecycleService() {
         private const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
         private const val ACTION_SHOW_NOTIFICATION = "com.madeso.guru.tracking.SHOW_NOTIFICATION"
         private const val NOTIFICATION_UPDATE_MS = 5_000L
+        private const val HOME_AGAIN_CHECK_MS = 15_000L
+        private const val HOME_AGAIN_NOTIFICATION_ID = 2
+        private const val HOME_AGAIN_CHANNEL_ID = "home_again"
         private const val EXTRA_TYPE = "type"
         private const val EXTRA_ROUTE = "route"
         private const val EXTRA_GEAR = "gear"
@@ -453,7 +523,10 @@ class TrackingService : LifecycleService() {
 
         fun createNotificationChannel(context: Context) {
             val channel = NotificationChannel(CHANNEL_ID, "Activity tracking", NotificationManager.IMPORTANCE_LOW)
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val homeAgain = NotificationChannel(HOME_AGAIN_CHANNEL_ID, "Home again", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Tells you when an activity was finished on reaching your home Wi-Fi"
+            }
+            context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, homeAgain))
         }
 
         fun start(context: Context, type: ActivityType, routeId: Long? = null, gearIds: List<Long> = emptyList()) {

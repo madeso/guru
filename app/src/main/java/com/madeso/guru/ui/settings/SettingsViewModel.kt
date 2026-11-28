@@ -18,6 +18,7 @@ import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.heartrate.FoundSensor
+import com.madeso.guru.location.currentWifiNetworkName
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Year
 
-class SettingsViewModel(app: GuruApplication) : ViewModel() {
+class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     private val container = app.container
     private val repo = container.settingsRepository
 
@@ -53,6 +54,13 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
     fun setStartScreen(value: StartScreen) = update { repo.setStartScreen(value) }
     fun setTrackWhileRecording(value: Boolean) = update { repo.setTrackWhileRecording(value) }
     fun setWeatherEnabled(value: Boolean) = update { repo.setWeatherEnabled(value) }
+    fun setHomeAgainEnabled(value: Boolean) = update { repo.setHomeAgainEnabled(value) }
+    fun setHomeWifi(value: String?) = update { repo.setHomeWifi(value) }
+    fun setHomeAgainMinutes(value: Int) = update { repo.setHomeAgainMinutes(value) }
+
+    /** Saves the Wi-Fi the phone is on as home; returns its name, or null when none could be read. */
+    suspend fun useCurrentWifiAsHome(): String? =
+        app.currentWifiNetworkName()?.also { repo.setHomeWifi(it) }
     fun setHeartRateSensor(value: HeartRateSensor?) = update { repo.setHeartRateSensor(value) }
     fun setSex(value: Sex?) = update { repo.setSex(value) }
 

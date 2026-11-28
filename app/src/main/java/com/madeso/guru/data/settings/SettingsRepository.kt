@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.ServerUrls
@@ -75,6 +76,10 @@ data class AppSettings(
     val startCountdownSeconds: Int = 0,
     /** Opt-in: look up each activity's weather on Open-Meteo, sending its rounded start position and time. */
     val weatherEnabled: Boolean = false,
+    /** "Home again": finish the activity when the phone joins [homeWifi], after [homeAgainMinutes] of tracking. */
+    val homeAgainEnabled: Boolean = false,
+    val homeWifi: String? = null,
+    val homeAgainMinutes: Int = HomeAgain.DEFAULT_MINUTES,
     val startScreen: StartScreen = StartScreen.TRACK,
     /** Open Track instead of [startScreen] while an activity is being recorded. */
     val trackWhileRecording: Boolean = true,
@@ -126,6 +131,9 @@ class SettingsRepository(context: Context) {
         val SHOW_GPS_DETAILS = booleanPreferencesKey("show_gps_details")
         val START_COUNTDOWN = intPreferencesKey("start_countdown_seconds")
         val WEATHER_ENABLED = booleanPreferencesKey("weather_enabled")
+        val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
+        val HOME_WIFI = stringPreferencesKey("home_again_wifi")
+        val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
         val START_SCREEN = stringPreferencesKey("start_screen")
         val TRACK_WHILE_RECORDING = booleanPreferencesKey("track_while_recording")
         val LAST_TAB = stringPreferencesKey("last_tab")
@@ -170,6 +178,9 @@ class SettingsRepository(context: Context) {
             showGpsDetails = prefs[Keys.SHOW_GPS_DETAILS] ?: defaults.showGpsDetails,
             startCountdownSeconds = prefs[Keys.START_COUNTDOWN] ?: defaults.startCountdownSeconds,
             weatherEnabled = prefs[Keys.WEATHER_ENABLED] ?: defaults.weatherEnabled,
+            homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
+            homeWifi = prefs[Keys.HOME_WIFI],
+            homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
             trackWhileRecording = prefs[Keys.TRACK_WHILE_RECORDING] ?: defaults.trackWhileRecording,
             lastTab = StartScreen.tabOrNull(prefs[Keys.LAST_TAB]),
@@ -212,6 +223,12 @@ class SettingsRepository(context: Context) {
     suspend fun setShowGpsDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_GPS_DETAILS] = value }
     suspend fun setStartCountdownSeconds(value: Int) = dataStore.edit { it[Keys.START_COUNTDOWN] = value }
     suspend fun setWeatherEnabled(value: Boolean) = dataStore.edit { it[Keys.WEATHER_ENABLED] = value }
+    suspend fun setHomeAgainEnabled(value: Boolean) = dataStore.edit { it[Keys.HOME_AGAIN] = value }
+    suspend fun setHomeWifi(value: String?) = dataStore.edit {
+        val name = HomeAgain.normalizeSsid(value)
+        if (name == null) it.remove(Keys.HOME_WIFI) else it[Keys.HOME_WIFI] = name
+    }
+    suspend fun setHomeAgainMinutes(value: Int) = dataStore.edit { it[Keys.HOME_AGAIN_MINUTES] = value }
     suspend fun setStartScreen(value: StartScreen) = dataStore.edit { it[Keys.START_SCREEN] = value.name }
     suspend fun setTrackWhileRecording(value: Boolean) = dataStore.edit { it[Keys.TRACK_WHILE_RECORDING] = value }
     suspend fun setLastTab(value: StartScreen) = dataStore.edit {

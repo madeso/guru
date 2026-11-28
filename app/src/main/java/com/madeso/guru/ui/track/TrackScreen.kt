@@ -302,6 +302,14 @@ private fun StartContent(
                     RoutePicker(routes, routes.firstOrNull { it.id == selectedRouteId }, settings.units, onSelect = { onRouteSelected(it?.id) })
                     GearPicker(gear, selectedGear, settings.units, onSelect = onGearSelected)
                     CountdownOptions(selected = countdownTotal, onSelect = onCountdownSelected)
+                    val homeWifi = settings.homeWifi
+                    if (settings.homeAgainEnabled && homeWifi != null) {
+                        Text(
+                            "Home again: stops on joining \"$homeWifi\" after ${settings.homeAgainMinutes} min",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (heartRateSensor != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(

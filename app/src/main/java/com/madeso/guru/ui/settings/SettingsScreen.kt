@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.settings
 
+import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,6 +62,7 @@ import com.madeso.guru.data.settings.effectiveWeekStart
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
@@ -68,6 +70,7 @@ import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
+import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.health.HealthConnectDeleteChoice
@@ -94,6 +97,23 @@ fun SettingsScreen(
     val hasHealthConnectData by viewModel.hasHealthConnectData.collectAsStateWithLifecycle()
     val errorCount by viewModel.errorCount.collectAsStateWithLifecycle()
     var showScan by remember { mutableStateOf(false) }
+
+    var editHomeWifi by remember { mutableStateOf(false) }
+    fun useCurrentWifi() {
+        scope.launch {
+            val name = viewModel.useCurrentWifiAsHome()
+            Toast.makeText(
+                context,
+                name?.let { "Home Wi-Fi set to $it" }
+                    ?: "No Wi-Fi name found. Connect to the network and make sure Location is on.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+    // Android only reveals the Wi-Fi name with the location permission.
+    val wifiPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) useCurrentWifi() else Toast.makeText(context, "Location permission is needed to read the Wi-Fi name", Toast.LENGTH_LONG).show()
+    }
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -225,6 +245,42 @@ fun SettingsScreen(
             }
 
             HorizontalDivider()
+            SectionTitle("Home again")
+            SwitchSetting("Stop tracking at home", settings.homeAgainEnabled, viewModel::setHomeAgainEnabled)
+            Description(
+                "Finishes and saves the activity when your phone joins your home Wi-Fi, once it has been tracked for " +
+                    "the time below, so starting at home doesn't end it right away. You get a notification when it " +
+                    "happens. The network name stays on this phone.",
+            )
+            if (settings.homeAgainEnabled) {
+                Text(
+                    settings.homeWifi?.let { "Home Wi-Fi: $it" } ?: "No home Wi-Fi chosen yet",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (settings.homeWifi == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (context.hasLocationPermission()) {
+                                useCurrentWifi()
+                            } else {
+                                wifiPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Use current Wi-Fi") }
+                    OutlinedButton(onClick = { editHomeWifi = true }, modifier = Modifier.weight(1f)) { Text("Enter name") }
+                }
+                DropdownSetting(
+                    "Stop after at least",
+                    HomeAgain.MINUTE_OPTIONS,
+                    settings.homeAgainMinutes,
+                    viewModel::setHomeAgainMinutes,
+                ) { "$it min of tracking" }
+                Description("Paused time doesn't count. Location must be on for Android to tell Guru the Wi-Fi name.")
+            }
+
+            HorizontalDivider()
             SectionTitle("Weather")
             SwitchSetting("Look up weather for activities", settings.weatherEnabled, viewModel::setWeatherEnabled)
             Description(
@@ -328,6 +384,30 @@ fun SettingsScreen(
                 },
             )
         }
+    }
+
+    if (editHomeWifi) {
+        var name by remember { mutableStateOf(settings.homeWifi.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { editHomeWifi = false },
+            title = { Text("Home Wi-Fi") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Network name (SSID)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setHomeWifi(name)
+                    editHomeWifi = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editHomeWifi = false }) { Text("Cancel") } },
+        )
     }
 
     if (showScan) {
