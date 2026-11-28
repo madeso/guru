@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.CollectionView
 import com.madeso.guru.data.settings.GpsAccuracy
@@ -65,13 +66,16 @@ import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.data.settings.effectiveWeekStart
 import com.madeso.guru.domain.ActivityCalendar
+import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
+import com.madeso.guru.domain.RowField
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
@@ -79,6 +83,9 @@ import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.location.hasLocationPermission
+import com.madeso.guru.ui.activities.ActivityRowCard
+import com.madeso.guru.ui.activities.RowContext
+import com.madeso.guru.ui.activities.rowDisplay
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.common.plural
@@ -194,6 +201,30 @@ fun SettingsScreen(
                 viewModel::setRoutesView,
             ) { it.label }
             Description("Switch views any time from the menu on those tabs.")
+
+            HorizontalDivider()
+            SectionTitle("Activity list")
+            val row = settings.activityRow
+            // A sample activity laid out like the list will show it.
+            ActivityRowCard(
+                icon = ActivityType.RUN.icon,
+                display = rowDisplay(
+                    SAMPLE_ACTIVITY,
+                    row,
+                    settings.units,
+                    RowContext(routeName = "River loop", healthStatus = HealthStatus.SHARED, gear = listOf("Trail shoes")),
+                ),
+                weather = null,
+                units = settings.units,
+                onClick = {},
+            )
+            SwitchSetting("Time of day in the title", row.timeOfDay) { viewModel.setActivityRow(row.copy(timeOfDay = it)) }
+            Description("For example \"Morning run\" instead of \"Run\".")
+            SwitchSetting("Followed route's name as the title", row.routeName) { viewModel.setActivityRow(row.copy(routeName = it)) }
+            Description("When the activity followed a saved route, its name replaces the activity type.")
+            DropdownSetting("Under the title", RowField.entries, row.bottomLeft, { viewModel.setActivityRow(row.copy(bottomLeft = it)) }) { it.label }
+            DropdownSetting("Top right", RowField.entries, row.topRight, { viewModel.setActivityRow(row.copy(topRight = it)) }) { it.label }
+            DropdownSetting("Bottom right", RowField.entries, row.bottomRight, { viewModel.setActivityRow(row.copy(bottomRight = it)) }) { it.label }
 
             HorizontalDivider()
             SectionTitle("Activity calendar")
@@ -693,3 +724,16 @@ private fun NumberField(
         },
     )
 }
+
+/** A 5 km morning run following a route, for the activity list preview. */
+private val SAMPLE_ACTIVITY = ActivityEntity(
+    id = 0,
+    type = ActivityType.RUN,
+    startTime = java.time.LocalDate.now().atTime(7, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+    endTime = java.time.LocalDate.now().atTime(8, 2).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+    durationMs = 32 * 60_000L,
+    distanceMeters = 5_200.0,
+    steps = 5_400,
+    calories = 410.0,
+    routeId = 1,
+)

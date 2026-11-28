@@ -55,6 +55,7 @@ import com.madeso.guru.domain.ActivityListRow
 import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.GroupTotals
+import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.ImportActivitiesDialog
 import com.madeso.guru.ui.common.ImportEventEffect
@@ -91,8 +92,24 @@ fun ActivitiesScreen(
     val view by viewModel.view.collectAsStateWithLifecycle()
     val mapLines by viewModel.mapLines.collectAsStateWithLifecycle()
     val calendar by viewModel.calendar.collectAsStateWithLifecycle()
-    var ghost by remember { mutableStateOf<ActivityEntity?>(null) }
+    val routeNames by viewModel.routeNames.collectAsStateWithLifecycle()
+    val gearNames by viewModel.gearNames.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    // Each row as configured in Settings → Activity list.
+    val display: (ActivityEntity) -> RowDisplay = { activity ->
+        rowDisplay(
+            activity,
+            settings.activityRow,
+            settings.units,
+            RowContext(
+                routeName = activity.routeId?.let { routeNames[it] },
+                healthStatus = healthStatuses[activity.id] ?: HealthStatus.NOT_SHARED,
+                source = sources[activity.id],
+                gear = gearNames[activity.id].orEmpty(),
+            ),
+        )
+    }
+    var ghost by remember { mutableStateOf<ActivityEntity?>(null) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
     val importEvent by viewModel.importEvent.collectAsStateWithLifecycle()
@@ -209,6 +226,7 @@ fun ActivitiesScreen(
                     GroupedActivityList(
                         activities = list,
                         weather = weather,
+                        display = display,
                         units = settings.units,
                         onOpenActivity = onOpenActivity,
                         modifier = Modifier.fillMaxSize(),
@@ -270,6 +288,7 @@ fun ActivitiesScreen(
 private fun GroupedActivityList(
     activities: List<ActivityEntity>,
     weather: Map<Long, ActivityWeather>,
+    display: (ActivityEntity) -> RowDisplay,
     units: UnitSystem,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -306,7 +325,13 @@ private fun GroupedActivityList(
                 when (row) {
                     is ActivityListRow.MonthHeader -> MonthHeader(row.month, row.totals, units)
                     is ActivityListRow.DayHeader -> DayHeader(row.day, row.totals, units)
-                    is ActivityListRow.Item -> ActivityRow(row.item, weather[row.item.id], units, onClick = { onOpenActivity(row.item.id) })
+                    is ActivityListRow.Item -> ActivityRowCard(
+                        row.item.type.icon,
+                        display(row.item),
+                        weather[row.item.id],
+                        units,
+                        onClick = { onOpenActivity(row.item.id) },
+                    )
                 }
             }
         }
@@ -385,43 +410,3 @@ private fun TotalsCard(activities: List<ActivityEntity>, units: UnitSystem) {
     }
 }
 
-private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-
-private fun formatTime(epochMs: Long): String =
-    timeFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
-
-@Composable
-private fun ActivityRow(activity: ActivityEntity, weather: ActivityWeather?, units: UnitSystem, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(activity.type.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.size(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(activity.type.label, style = MaterialTheme.typography.titleMedium)
-                // The day header shows the date.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        formatTime(activity.startTime),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (weather != null) {
-                        Spacer(Modifier.size(8.dp))
-                        WeatherBadge(weather, units)
-                    }
-                }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(Formatters.distance(activity.distanceMeters, units), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    Formatters.duration(activity.durationMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}

@@ -10,6 +10,7 @@ import com.madeso.guru.data.WeatherRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
+import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.CollectionView
 import com.madeso.guru.data.settings.SettingsRepository
@@ -60,6 +61,7 @@ class ActivitiesViewModel(
     syncStatus: Flow<Map<Long, HealthSyncEntity>>,
     private val loadPoints: suspend (Long) -> List<LatLon>,
     private val settingsRepository: SettingsRepository,
+    routes: Flow<List<RouteEntity>>,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
     /** Weather by activity id, for the list rows. */
@@ -101,6 +103,16 @@ class ActivitiesViewModel(
                 ActivityFilters.GURU_SOURCE
             }
         }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Names of saved routes, for titling activities that followed one. */
+    val routeNames: StateFlow<Map<Long, String>> = routes.map { list -> list.associate { it.id to it.name } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Names of the gear each activity used. */
+    val gearNames: StateFlow<Map<Long, List<String>>> = combine(gearRepository.observeUsage(), gearRepository.observeGearByActivity()) { all, byActivity ->
+        val names = all.associate { it.gear.id to it.gear.name }
+        byActivity.mapValues { (_, ids) -> ids.mapNotNull { names[it] }.sorted() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** The activities matching [filter]; null until loaded. */
@@ -334,6 +346,7 @@ class ActivitiesViewModel(
                 app.container.healthConnect.observeAllStatus(),
                 { id -> app.container.activityRepository.getPoints(id).map { LatLon(it.latitude, it.longitude) } },
                 app.container.settingsRepository,
+                app.container.routeRepository.observeAll(),
                 handle,
             )
         }

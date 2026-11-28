@@ -12,6 +12,7 @@ import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
+import com.madeso.guru.domain.ActivityRowSettings
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.GhostMode
@@ -65,6 +66,7 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setCalendarPastWeeks(value: Int) = update { repo.setCalendarPastWeeks(value) }
     fun setCalendarFutureWeeks(value: Int) = update { repo.setCalendarFutureWeeks(value) }
     fun setGhostMode(value: GhostMode) = update { repo.setGhostMode(value) }
+    fun setActivityRow(value: ActivityRowSettings) = update { repo.setActivityRow(value) }
 
     /** Shows or hides ghosts of [type] when only some ghosts are shown. */
     fun setGhostShown(type: ActivityType, shown: Boolean) = update {

@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.madeso.guru.domain.ActivityCalendar
+import com.madeso.guru.domain.ActivityRowSettings
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.CalendarMode
@@ -107,6 +108,8 @@ data class AppSettings(
     val ghostMode: GhostMode = GhostMode.ALL,
     /** Types without ghosts when [ghostMode] is [GhostMode.SOME]. */
     val ghostHiddenTypes: Set<ActivityType> = emptySet(),
+    /** Title and info slots of the rows in the activity list. */
+    val activityRow: ActivityRowSettings = ActivityRowSettings(),
     /** "Home again": finish the activity when the phone joins [homeWifi], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
     val homeWifi: String? = null,
@@ -173,6 +176,11 @@ class SettingsRepository(context: Context) {
         val CALENDAR_FUTURE = intPreferencesKey("calendar_future_weeks")
         val GHOST_MODE = stringPreferencesKey("ghost_mode")
         val GHOST_HIDDEN = stringSetPreferencesKey("ghost_hidden_types")
+        val ROW_TIME_OF_DAY = booleanPreferencesKey("row_title_time_of_day")
+        val ROW_ROUTE_NAME = booleanPreferencesKey("row_title_route_name")
+        val ROW_BOTTOM_LEFT = stringPreferencesKey("row_bottom_left")
+        val ROW_TOP_RIGHT = stringPreferencesKey("row_top_right")
+        val ROW_BOTTOM_RIGHT = stringPreferencesKey("row_bottom_right")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
         val HOME_WIFI = stringPreferencesKey("home_again_wifi")
         val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
@@ -231,6 +239,13 @@ class SettingsRepository(context: Context) {
             calendarFutureWeeks = prefs[Keys.CALENDAR_FUTURE] ?: defaults.calendarFutureWeeks,
             ghostMode = prefs[Keys.GHOST_MODE].toEnum(defaults.ghostMode),
             ghostHiddenTypes = prefs[Keys.GHOST_HIDDEN].orEmpty().mapNotNull { ActivityType.fromName(it) }.toSet(),
+            activityRow = ActivityRowSettings(
+                timeOfDay = prefs[Keys.ROW_TIME_OF_DAY] ?: defaults.activityRow.timeOfDay,
+                routeName = prefs[Keys.ROW_ROUTE_NAME] ?: defaults.activityRow.routeName,
+                bottomLeft = prefs[Keys.ROW_BOTTOM_LEFT].toEnum(defaults.activityRow.bottomLeft),
+                topRight = prefs[Keys.ROW_TOP_RIGHT].toEnum(defaults.activityRow.topRight),
+                bottomRight = prefs[Keys.ROW_BOTTOM_RIGHT].toEnum(defaults.activityRow.bottomRight),
+            ),
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifi = prefs[Keys.HOME_WIFI],
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
@@ -286,6 +301,13 @@ class SettingsRepository(context: Context) {
     suspend fun setCalendarPastWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_PAST] = value }
     suspend fun setCalendarFutureWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_FUTURE] = value }
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
+    suspend fun setActivityRow(value: ActivityRowSettings) = dataStore.edit {
+        it[Keys.ROW_TIME_OF_DAY] = value.timeOfDay
+        it[Keys.ROW_ROUTE_NAME] = value.routeName
+        it[Keys.ROW_BOTTOM_LEFT] = value.bottomLeft.name
+        it[Keys.ROW_TOP_RIGHT] = value.topRight.name
+        it[Keys.ROW_BOTTOM_RIGHT] = value.bottomRight.name
+    }
     suspend fun setGhostHiddenTypes(value: Set<ActivityType>) = dataStore.edit { it[Keys.GHOST_HIDDEN] = value.map { t -> t.name }.toSet() }
 
     /** Stops showing ghosts of [type]: from all ghosts this switches to some, without that type. */
