@@ -7,6 +7,8 @@ import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.PointEditSettings
+import com.madeso.guru.domain.PointEditing
 import com.madeso.guru.domain.RouteSegment
 import com.madeso.guru.domain.RouteSegments
 import com.madeso.guru.domain.Routing
@@ -88,6 +90,10 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
 
     fun setRouting(routing: Routing) = mutableState.update { it.copy(routing = routing) }
 
+    fun setPointEdit(value: PointEditSettings) {
+        viewModelScope.launch { settingsRepository.setPointEdit(value) }
+    }
+
     fun addTap(point: LatLon) = add(SegmentKind.TAP, listOf(point), toleranceMeters = 0.0)
 
     /** Adds a finished freehand stroke; [toleranceMeters] is about a few pixels at the current zoom. */
@@ -130,6 +136,48 @@ class RoutePlannerViewModel(app: GuruApplication, savedStateHandle: SavedStateHa
         history.clear()
         history.addAll(snapshots)
         mutableState.update { it.copy(segments = it.segments.swap(), routingKeys = it.routingKeys - key) }
+    }
+
+    /** The route line when a drag started; moves are always computed from it so they don't drift. */
+    private var dragBase: List<LatLon>? = null
+    private var dragKey = 0L
+
+    /**
+     * Editing points works on the whole line, which then becomes one hand-edited piece (undo brings back the
+     * pieces it was made of). New taps and strokes keep adding pieces after it.
+     */
+    private fun edited(line: List<LatLon>, key: Long = nextKey++) =
+        listOf(EditSegment(key, RouteSegment(SegmentKind.TRACK, Routing.NONE, line, line)))
+
+    fun startPointDrag() {
+        val current = mutableState.value
+        history.addLast(current.segments)
+        if (history.size > MAX_UNDO) history.removeFirst()
+        dragBase = current.points
+        dragKey = nextKey++
+        mutableState.update { it.copy(canUndo = true) }
+    }
+
+    /** Moves point [index] to [position]; with [proportional], points along the line follow (see [PointEditing.move]). */
+    fun dragPoint(index: Int, position: LatLon, proportional: Boolean) {
+        val base = dragBase ?: return
+        val radius = if (proportional) settings.value.pointEdit.influenceMeters else 0.0
+        val line = PointEditing.move(base, index, position, radius)
+        mutableState.update { it.copy(segments = edited(line, dragKey), routingKeys = emptySet(), dirty = true) }
+    }
+
+    fun endPointDrag() {
+        dragBase = null
+    }
+
+    fun deletePoint(index: Int) {
+        val line = mutableState.value.points
+        if (index in line.indices) edit { edited(PointEditing.delete(line, index)) }
+    }
+
+    fun insertPoint(after: Int, point: LatLon) {
+        val line = mutableState.value.points
+        edit { edited(PointEditing.insert(line, after, point)) }
     }
 
     fun clear() {

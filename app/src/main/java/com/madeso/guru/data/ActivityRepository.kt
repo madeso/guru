@@ -143,6 +143,19 @@ class ActivityRepository(
     suspend fun delete(id: Long) = dao.delete(id)
 
     /**
+     * Stores an edited GPS track. The distance is scaled by how the length of the drawn path changed, so it stays
+     * consistent with how it was measured while tracking (jitter filtering); without an old path it is the new one.
+     */
+    suspend fun replaceTrack(id: Long, points: List<TrackPointEntity>) {
+        val activity = dao.get(id) ?: return
+        fun path(list: List<TrackPointEntity>) = ActivityTrim.pathMeters(list.map { TimedPoint(it.time, it.latitude, it.longitude, it.segment) })
+        val oldPath = path(dao.getPoints(id))
+        val newPath = path(points)
+        val distance = if (oldPath > 0) activity.distanceMeters * newPath / oldPath else newPath
+        dao.replaceTrack(activity.copy(distanceMeters = distance), points)
+    }
+
+    /**
      * Trims a finished activity to [from]..[to]: GPS points and heart rate samples outside are deleted, and
      * duration, distance and steps are scaled to what is kept (see [ActivityTrim]). Calories are estimated
      * again unless [keepCalories] (values from another app), which scales them instead. Returns false when

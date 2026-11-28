@@ -56,13 +56,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.domain.EditTool
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.Routing
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.domain.ServerUrls
+import com.madeso.guru.ui.map.EditCallbacks
+import com.madeso.guru.ui.map.EditOptionsSheet
+import com.madeso.guru.ui.map.EditToolbar
 import com.madeso.guru.ui.map.RoutePlannerMap
+import com.madeso.guru.ui.map.hint
 import kotlinx.coroutines.launch
 import com.madeso.guru.ui.common.MenuAction
 
@@ -74,7 +79,8 @@ fun RoutePlannerScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var drawMode by rememberSaveable { mutableStateOf(false) }
+    var tool by rememberSaveable { mutableStateOf(EditTool.ADD) }
+    var showOptions by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -121,10 +127,18 @@ fun RoutePlannerScreen(
                 val initialCenter = remember { context.lastKnownLatLon() }
                 RoutePlannerMap(
                     points = state.points,
-                    drawMode = drawMode,
+                    tool = tool,
                     initialCenter = initialCenter,
-                    onTap = viewModel::addTap,
-                    onStroke = viewModel::addStroke,
+                    callbacks = EditCallbacks(
+                        onTap = viewModel::addTap,
+                        onStroke = viewModel::addStroke,
+                        onDragStart = { viewModel.startPointDrag() },
+                        onDrag = { index, position -> viewModel.dragPoint(index, position, tool == EditTool.PROPORTIONAL) },
+                        onDragEnd = viewModel::endPointDrag,
+                        onInsert = viewModel::insertPoint,
+                        onDelete = viewModel::deletePoint,
+                    ),
+                    style = settings.pointEdit,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (state.isRouting) {
@@ -138,31 +152,22 @@ fun RoutePlannerScreen(
                     Text(
                         when {
                             state.isRouting -> "Finding paths…"
-                            drawMode -> "Draw with one finger; use two fingers to move the map"
-                            state.points.isEmpty() -> "Tap the map to add the start point"
-                            else -> "Tap to add the next point"
+                            tool == EditTool.ADD && state.points.isEmpty() -> "Tap the map to add the start point"
+                            else -> tool.hint
                         },
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
+            EditToolbar(EditTool.entries, tool, onSelect = { tool = it }, onOptions = { showOptions = true })
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    SegmentedButton(
-                        selected = !drawMode,
-                        onClick = { drawMode = false },
-                        shape = SegmentedButtonDefaults.itemShape(0, 2),
-                        icon = { Icon(Icons.Filled.TouchApp, contentDescription = null, Modifier.size(18.dp)) },
-                    ) { Text("Tap") }
-                    SegmentedButton(
-                        selected = drawMode,
-                        onClick = { drawMode = true },
-                        shape = SegmentedButtonDefaults.itemShape(1, 2),
-                        icon = { Icon(Icons.Filled.Draw, contentDescription = null, Modifier.size(18.dp)) },
-                    ) { Text("Draw") }
-                }
-                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Editing points makes the route one hand-edited piece; undo goes back.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
                 IconButton(onClick = viewModel::undo, enabled = state.canUndo) {
                     Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
                 }
@@ -204,6 +209,10 @@ fun RoutePlannerScreen(
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
         )
     }
+    if (showOptions) {
+        EditOptionsSheet(settings.pointEdit, onChange = viewModel::setPointEdit, onDismiss = { showOptions = false })
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

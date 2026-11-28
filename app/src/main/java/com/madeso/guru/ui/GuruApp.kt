@@ -34,6 +34,7 @@ import com.madeso.guru.ui.detail.ActivityEditScreen
 import com.madeso.guru.ui.detail.ActivityMapScreen
 import com.madeso.guru.ui.detail.DetailScreen
 import com.madeso.guru.ui.detail.DetailViewModel
+import com.madeso.guru.ui.detail.TrackEditScreen
 import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.health.HealthConnectScreen
 import com.madeso.guru.ui.offline.DownloadAreaScreen
@@ -87,6 +88,7 @@ object Routes {
     const val DETAIL = "activity/{${DetailViewModel.ARG_ID}}"
     const val ACTIVITY_MAP = "activity/{${DetailViewModel.ARG_ID}}/map"
     const val ACTIVITY_EDIT = "activity/{${DetailViewModel.ARG_ID}}/edit"
+    const val TRACK_EDIT = "activity/{${DetailViewModel.ARG_ID}}/track"
     const val ROUTE_PREVIEW = "route-preview/{${RoutePreviewViewModel.ARG_ID}}"
     const val ACTIVITY_TYPE_PICKER = "activity-type?selected={selected}"
     const val ARG_SELECTED_TYPE = "selected"
@@ -103,6 +105,7 @@ object Routes {
     }
     fun activityMap(id: Long) = "activity/$id/map"
     fun editActivity(id: Long) = "activity/$id/edit"
+    fun editTrack(id: Long) = "activity/$id/track"
     fun routePreview(id: Long) = "route-preview/$id"
     fun activityTypePicker(selected: ActivityType) = "activity-type?$ARG_SELECTED_TYPE=${selected.name}"
     fun syncRun(id: Long) = "health-connect/history/$id"
@@ -329,11 +332,19 @@ fun GuruApp(
             composable(
                 Routes.ACTIVITY_EDIT,
                 arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),
-            ) {
+            ) { entry ->
+                val activityId = entry.arguments?.getLong(DetailViewModel.ARG_ID) ?: 0L
                 ActivityEditScreen(
                     onDone = { navController.popBackStack() },
-                    typePick = rememberActivityTypePick(it, navController, Routes::activityTypePicker),
+                    onEditTrack = { navController.navigate(Routes.editTrack(activityId)) },
+                    typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
                 )
+            }
+            composable(
+                Routes.TRACK_EDIT,
+                arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),
+            ) {
+                TrackEditScreen(onDone = { navController.popBackStack() })
             }
             composable(
                 Routes.ROUTE_PREVIEW,

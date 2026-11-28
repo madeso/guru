@@ -21,6 +21,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -55,6 +56,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ActivityEditScreen(
     onDone: () -> Unit,
+    onEditTrack: () -> Unit = {},
     typePick: ActivityTypePick = ActivityTypePick.None,
     viewModel: ActivityEditViewModel = viewModel(factory = ActivityEditViewModel.Factory),
 ) {
@@ -126,6 +128,12 @@ fun ActivityEditScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            OutlinedButton(onClick = onEditTrack, modifier = Modifier.fillMaxWidth()) { Text("Edit GPS points") }
+            Text(
+                "Move, delete and add points of the recorded track. Saved separately from this screen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             trim?.let {
                 TrimSection(
                     preview = it,

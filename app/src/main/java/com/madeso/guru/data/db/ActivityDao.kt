@@ -102,6 +102,14 @@ interface ActivityDao {
     @Query("DELETE FROM heart_rate_samples WHERE activityId = :activityId AND (time < :from OR time > :to)")
     suspend fun deleteHeartRateOutside(activityId: Long, from: Long, to: Long)
 
+    /** Replaces the GPS track of [activity] with [points] and stores the activity (with its new distance). */
+    @Transaction
+    suspend fun replaceTrack(activity: ActivityEntity, points: List<TrackPointEntity>) {
+        deletePoints(activity.id)
+        insertPoints(points.map { it.copy(id = 0, activityId = activity.id) })
+        update(activity)
+    }
+
     /** Drops GPS points and heart rate samples outside [from]..[to] and stores [trimmed] with the new heart rate summary. */
     @Transaction
     suspend fun applyTrim(trimmed: ActivityEntity, from: Long, to: Long): ActivityEntity {

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -24,6 +25,7 @@ import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.MapDataMode
+import com.madeso.guru.domain.PointEditSettings
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.TileProvider
@@ -110,6 +112,8 @@ data class AppSettings(
     val ghostHiddenTypes: Set<ActivityType> = emptySet(),
     /** Title and info slots of the rows in the activity list. */
     val activityRow: ActivityRowSettings = ActivityRowSettings(),
+    /** Point size and color on the editing map, and how far proportional moves reach. */
+    val pointEdit: PointEditSettings = PointEditSettings(),
     /** "Home again": finish the activity when the phone joins [homeWifi], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
     val homeWifi: String? = null,
@@ -181,6 +185,9 @@ class SettingsRepository(context: Context) {
         val ROW_BOTTOM_LEFT = stringPreferencesKey("row_bottom_left")
         val ROW_TOP_RIGHT = stringPreferencesKey("row_top_right")
         val ROW_BOTTOM_RIGHT = stringPreferencesKey("row_bottom_right")
+        val EDIT_POINT_SIZE = floatPreferencesKey("edit_point_size")
+        val EDIT_POINT_COLOR = stringPreferencesKey("edit_point_color")
+        val EDIT_INFLUENCE = doublePreferencesKey("edit_influence_meters")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
         val HOME_WIFI = stringPreferencesKey("home_again_wifi")
         val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
@@ -246,6 +253,11 @@ class SettingsRepository(context: Context) {
                 topRight = prefs[Keys.ROW_TOP_RIGHT].toEnum(defaults.activityRow.topRight),
                 bottomRight = prefs[Keys.ROW_BOTTOM_RIGHT].toEnum(defaults.activityRow.bottomRight),
             ),
+            pointEdit = PointEditSettings(
+                pointSizeDp = prefs[Keys.EDIT_POINT_SIZE] ?: defaults.pointEdit.pointSizeDp,
+                pointColor = prefs[Keys.EDIT_POINT_COLOR].toEnum(defaults.pointEdit.pointColor),
+                influenceMeters = prefs[Keys.EDIT_INFLUENCE] ?: defaults.pointEdit.influenceMeters,
+            ),
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifi = prefs[Keys.HOME_WIFI],
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
@@ -301,6 +313,12 @@ class SettingsRepository(context: Context) {
     suspend fun setCalendarPastWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_PAST] = value }
     suspend fun setCalendarFutureWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_FUTURE] = value }
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
+    suspend fun setPointEdit(value: PointEditSettings) = dataStore.edit {
+        it[Keys.EDIT_POINT_SIZE] = value.pointSizeDp
+        it[Keys.EDIT_POINT_COLOR] = value.pointColor.name
+        it[Keys.EDIT_INFLUENCE] = value.influenceMeters
+    }
+
     suspend fun setActivityRow(value: ActivityRowSettings) = dataStore.edit {
         it[Keys.ROW_TIME_OF_DAY] = value.timeOfDay
         it[Keys.ROW_ROUTE_NAME] = value.routeName
