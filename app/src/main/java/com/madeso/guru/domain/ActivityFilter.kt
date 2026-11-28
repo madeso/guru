@@ -42,28 +42,67 @@ enum class HealthStatus(val label: String) {
     }
 }
 
+/** A filter option's state: no effect, keep only matching activities, or drop matching activities. */
+enum class TriState {
+    ANY,
+    INCLUDE,
+    EXCLUDE,
+    ;
+
+    /** The next state when the option is tapped. */
+    fun next(): TriState = entries[(ordinal + 1) % entries.size]
+}
+
 /**
- * What the activity list shows. Empty [types] or [gearIds] means any; [from] and [to] are the inclusive
- * dates of a [FilterPeriod.CUSTOM] period, either of which may be open. Empty [healthStatuses] and
- * [sources] mean any; a source is the app a workout was imported from, or [ActivityFilters.GURU_SOURCE].
+ * Include and exclude choices for one group of options. An activity passes when it has an included value (or
+ * nothing is included) and no excluded value.
+ */
+data class TriFilter<T>(val include: Set<T> = emptySet(), val exclude: Set<T> = emptySet()) {
+    val isActive: Boolean get() = include.isNotEmpty() || exclude.isNotEmpty()
+
+    fun state(value: T): TriState = when (value) {
+        in include -> TriState.INCLUDE
+        in exclude -> TriState.EXCLUDE
+        else -> TriState.ANY
+    }
+
+    fun with(value: T, state: TriState): TriFilter<T> = when (state) {
+        TriState.ANY -> TriFilter(include - value, exclude - value)
+        TriState.INCLUDE -> TriFilter(include + value, exclude - value)
+        TriState.EXCLUDE -> TriFilter(include - value, exclude + value)
+    }
+
+    /** Moves [value] to its next state: don't care, include, exclude, don't care. */
+    fun cycle(value: T): TriFilter<T> = with(value, state(value).next())
+
+    fun matches(value: T): Boolean = (include.isEmpty() || value in include) && value !in exclude
+
+    /** For items with several values (e.g. gear): any included value, and none excluded. */
+    fun matchesAny(values: Set<T>): Boolean =
+        (include.isEmpty() || values.any { it in include }) && values.none { it in exclude }
+}
+
+/**
+ * What the activity list shows. [from] and [to] are the inclusive dates of a [FilterPeriod.CUSTOM] period,
+ * either of which may be open. A source is the app a workout was imported from, or [ActivityFilters.GURU_SOURCE].
  */
 data class ActivityFilter(
-    val types: Set<ActivityType> = emptySet(),
+    val types: TriFilter<ActivityType> = TriFilter(),
     val period: FilterPeriod = FilterPeriod.ANY,
     val from: LocalDate? = null,
     val to: LocalDate? = null,
-    val gearIds: Set<Long> = emptySet(),
-    val healthStatuses: Set<HealthStatus> = emptySet(),
-    val sources: Set<String> = emptySet(),
+    val gearIds: TriFilter<Long> = TriFilter(),
+    val healthStatuses: TriFilter<HealthStatus> = TriFilter(),
+    val sources: TriFilter<String> = TriFilter(),
 ) {
     /** Number of filter groups in use, for the menu label. */
     val activeCount: Int
         get() = listOf(
-            types.isNotEmpty(),
+            types.isActive,
             period != FilterPeriod.ANY,
-            gearIds.isNotEmpty(),
-            healthStatuses.isNotEmpty(),
-            sources.isNotEmpty(),
+            gearIds.isActive,
+            healthStatuses.isActive,
+            sources.isActive,
         ).count { it }
 
     val isActive: Boolean get() = activeCount > 0
@@ -85,7 +124,7 @@ object ActivityFilters {
         FilterPeriod.CUSTOM -> filter.from to filter.to
     }
 
-    /** The items matching [filter]; an item matches the gear filter when it used any of the chosen gear. */
+    /** The items matching [filter]. */
     fun <T> apply(
         items: List<T>,
         filter: ActivityFilter,
@@ -101,12 +140,12 @@ object ActivityFilters {
         val (first, last) = dateRange(filter, today)
         return items.filter { item ->
             val day = Instant.ofEpochMilli(startTime(item)).atZone(zone).toLocalDate()
-            (filter.types.isEmpty() || type(item) in filter.types) &&
+            filter.types.matches(type(item)) &&
                 (first == null || !day.isBefore(first)) &&
                 (last == null || !day.isAfter(last)) &&
-                (filter.gearIds.isEmpty() || gearIds(item).any { it in filter.gearIds }) &&
-                (filter.healthStatuses.isEmpty() || healthStatus(item) in filter.healthStatuses) &&
-                (filter.sources.isEmpty() || source(item) in filter.sources)
+                filter.gearIds.matchesAny(gearIds(item)) &&
+                filter.healthStatuses.matches(healthStatus(item)) &&
+                filter.sources.matches(source(item))
         }
     }
 }

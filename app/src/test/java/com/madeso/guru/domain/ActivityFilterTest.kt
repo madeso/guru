@@ -35,7 +35,7 @@ class ActivityFilterTest {
 
     @Test
     fun types() {
-        assertEquals(listOf(1L, 3L), ids(ActivityFilter(types = setOf(ActivityType.RUN))))
+        assertEquals(listOf(1L, 3L), ids(ActivityFilter(types = TriFilter(include = setOf(ActivityType.RUN)))))
     }
 
     @Test
@@ -54,13 +54,13 @@ class ActivityFilterTest {
 
     @Test
     fun gearMatchesAnyChosen() {
-        assertEquals(listOf(1L, 4L), ids(ActivityFilter(gearIds = setOf(10))))
-        assertEquals(listOf(1L, 2L, 4L), ids(ActivityFilter(gearIds = setOf(10, 20))))
+        assertEquals(listOf(1L, 4L), ids(ActivityFilter(gearIds = TriFilter(include = setOf(10)))))
+        assertEquals(listOf(1L, 2L, 4L), ids(ActivityFilter(gearIds = TriFilter(include = setOf(10, 20)))))
     }
 
     @Test
     fun filtersCombine() {
-        val filter = ActivityFilter(types = setOf(ActivityType.RUN), period = FilterPeriod.LAST_7_DAYS, gearIds = setOf(10))
+        val filter = ActivityFilter(types = TriFilter(include = setOf(ActivityType.RUN)), period = FilterPeriod.LAST_7_DAYS, gearIds = TriFilter(include = setOf(10)))
         assertEquals(listOf(1L), ids(filter))
         assertEquals(3, filter.activeCount)
     }
@@ -80,7 +80,7 @@ class ActivityFilterTest {
         val statuses = mapOf(1L to HealthStatus.SHARED, 2L to HealthStatus.ROUTE_NOT_REQUESTED, 3L to HealthStatus.NOT_SHARED)
         fun ids(chosen: Set<HealthStatus>) = ActivityFilters.apply(
             items,
-            ActivityFilter(healthStatuses = chosen),
+            ActivityFilter(healthStatuses = TriFilter(include = chosen)),
             ZoneOffset.UTC,
             today,
             type = { it.type },
@@ -97,7 +97,7 @@ class ActivityFilterTest {
         val sources = mapOf(2L to "Samsung Health", 4L to "Fitbit")
         fun ids(chosen: Set<String>) = ActivityFilters.apply(
             items,
-            ActivityFilter(sources = chosen),
+            ActivityFilter(sources = TriFilter(include = chosen)),
             ZoneOffset.UTC,
             today,
             type = { it.type },
@@ -108,7 +108,31 @@ class ActivityFilterTest {
         assertEquals(listOf(2L), ids(setOf("Samsung Health")))
         assertEquals(listOf(1L, 3L), ids(setOf(ActivityFilters.GURU_SOURCE)))
         assertEquals(listOf(2L, 4L), ids(setOf("Samsung Health", "Fitbit")))
-        assertEquals(1, ActivityFilter(sources = setOf("Fitbit")).activeCount)
+        assertEquals(1, ActivityFilter(sources = TriFilter(include = setOf("Fitbit"))).activeCount)
         assertEquals("From Fitbit", ActivityFilters.sourceLabel("Fitbit"))
+    }
+
+    @Test
+    fun triStateCycles() {
+        val filter = TriFilter<ActivityType>()
+        val included = filter.cycle(ActivityType.RUN)
+        assertEquals(TriState.INCLUDE, included.state(ActivityType.RUN))
+        val excluded = included.cycle(ActivityType.RUN)
+        assertEquals(TriState.EXCLUDE, excluded.state(ActivityType.RUN))
+        assertEquals(TriFilter<ActivityType>(), excluded.cycle(ActivityType.RUN))
+    }
+
+    @Test
+    fun excludeDropsMatches() {
+        assertEquals(listOf(2L, 4L), ids(ActivityFilter(types = TriFilter(exclude = setOf(ActivityType.RUN)))))
+        // Activities using gear 20 are dropped, whatever else they used.
+        assertEquals(listOf(1L, 3L), ids(ActivityFilter(gearIds = TriFilter(exclude = setOf(20L)))))
+        // Include and exclude combine: runs and walks, but not with gear 10.
+        val filter = ActivityFilter(
+            types = TriFilter(include = setOf(ActivityType.RUN, ActivityType.WALK)),
+            gearIds = TriFilter(exclude = setOf(10L)),
+        )
+        assertEquals(listOf(3L), ids(filter))
+        assertEquals(2, filter.activeCount)
     }
 }

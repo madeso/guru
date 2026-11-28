@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
@@ -21,9 +23,11 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +42,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.domain.ActivityCategory
@@ -46,6 +54,7 @@ import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.FilterPeriod
 import com.madeso.guru.domain.HealthStatus
+import com.madeso.guru.domain.TriState
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.icon
 import java.time.LocalDate
@@ -113,6 +122,12 @@ fun ActivityFilterSheet(
                 }
             }
 
+            Text(
+                "Tap an option once to include it, twice to exclude it, and again to stop filtering on it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             SectionTitle("Activity type")
             if (types.isEmpty()) {
                 Text("No activities yet.", style = MaterialTheme.typography.bodySmall)
@@ -123,53 +138,38 @@ fun ActivityFilterSheet(
                 Text(category.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (type in inCategory) {
-                        val selected = type in filter.types
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onChange(filter.copy(types = if (selected) filter.types - type else filter.types + type)) },
-                            label = { Text(type.label) },
-                            leadingIcon = { Icon(type.icon, contentDescription = null, Modifier.size(18.dp)) },
-                        )
+                        TriChip(type.label, filter.types.state(type), type.icon) { onChange(filter.copy(types = filter.types.cycle(type))) }
                     }
                 }
             }
 
-            val usedGear = gear.filter { it.activityCount > 0 || it.gear.id in filter.gearIds }
+            val usedGear = gear.filter { it.activityCount > 0 || filter.gearIds.state(it.gear.id) != TriState.ANY }
             if (usedGear.isNotEmpty()) {
                 SectionTitle("Gear")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (item in usedGear) {
                         val id = item.gear.id
-                        val selected = id in filter.gearIds
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onChange(filter.copy(gearIds = if (selected) filter.gearIds - id else filter.gearIds + id)) },
-                            label = { Text(item.gear.name) },
-                            leadingIcon = { Icon(item.icon, contentDescription = null, Modifier.size(18.dp)) },
-                        )
+                        TriChip(item.gear.name, filter.gearIds.state(id), item.icon) { onChange(filter.copy(gearIds = filter.gearIds.cycle(id))) }
                     }
                 }
                 Text(
-                    "Shows activities that used any of the chosen gear.",
+                    "Included: activities that used any of that gear. Excluded: activities that used none of it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
             // Guru first, then the apps workouts came from; a chosen source stays visible so it can be removed.
-            val sourceOptions = (sources + filter.sources).sortedWith(
+            val sourceOptions = (sources + filter.sources.include + filter.sources.exclude).sortedWith(
                 compareBy<String> { it != ActivityFilters.GURU_SOURCE }.thenBy { it.lowercase() },
             )
-            if (sourceOptions.size > 1 || filter.sources.isNotEmpty()) {
+            if (sourceOptions.size > 1 || filter.sources.isActive) {
                 SectionTitle("Source")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (source in sourceOptions) {
-                        val selected = source in filter.sources
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onChange(filter.copy(sources = if (selected) filter.sources - source else filter.sources + source)) },
-                            label = { Text(ActivityFilters.sourceLabel(source)) },
-                        )
+                        TriChip(ActivityFilters.sourceLabel(source), filter.sources.state(source)) {
+                            onChange(filter.copy(sources = filter.sources.cycle(source)))
+                        }
                     }
                 }
                 Text(
@@ -180,23 +180,14 @@ fun ActivityFilterSheet(
             }
 
             // Only states that occur are offered; a chosen one stays visible so it can be removed.
-            val statuses = HealthStatus.entries.filter { it in healthStatuses || it in filter.healthStatuses }
-            if (statuses.size > 1 || filter.healthStatuses.isNotEmpty()) {
+            val statuses = HealthStatus.entries.filter { it in healthStatuses || filter.healthStatuses.state(it) != TriState.ANY }
+            if (statuses.size > 1 || filter.healthStatuses.isActive) {
                 SectionTitle("Health Connect")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (status in statuses) {
-                        val selected = status in filter.healthStatuses
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onChange(
-                                    filter.copy(
-                                        healthStatuses = if (selected) filter.healthStatuses - status else filter.healthStatuses + status,
-                                    ),
-                                )
-                            },
-                            label = { Text(status.label) },
-                        )
+                        TriChip(status.label, filter.healthStatuses.state(status)) {
+                            onChange(filter.copy(healthStatuses = filter.healthStatuses.cycle(status)))
+                        }
                     }
                 }
                 Text(
@@ -274,29 +265,92 @@ fun ActiveFilterChips(
         if (filter.period != FilterPeriod.ANY) {
             RemovableChip(periodLabel(filter), onOpen) { onChange(filter.copy(period = FilterPeriod.ANY, from = null, to = null)) }
         }
-        for (type in ActivityType.entries.filter { it in filter.types }) {
-            RemovableChip(type.label, onOpen) { onChange(filter.copy(types = filter.types - type)) }
+        for (type in ActivityType.entries) {
+            val state = filter.types.state(type)
+            if (state != TriState.ANY) {
+                RemovableChip(type.label, onOpen, state) { onChange(filter.copy(types = filter.types.with(type, TriState.ANY))) }
+            }
         }
-        for (item in gear.filter { it.gear.id in filter.gearIds }) {
-            RemovableChip(item.gear.name, onOpen) { onChange(filter.copy(gearIds = filter.gearIds - item.gear.id)) }
+        for (item in gear) {
+            val state = filter.gearIds.state(item.gear.id)
+            if (state != TriState.ANY) {
+                RemovableChip(item.gear.name, onOpen, state) {
+                    onChange(filter.copy(gearIds = filter.gearIds.with(item.gear.id, TriState.ANY)))
+                }
+            }
         }
-        for (source in filter.sources.sorted()) {
-            RemovableChip(ActivityFilters.sourceLabel(source), onOpen) { onChange(filter.copy(sources = filter.sources - source)) }
+        for (source in (filter.sources.include + filter.sources.exclude).sorted()) {
+            RemovableChip(ActivityFilters.sourceLabel(source), onOpen, filter.sources.state(source)) {
+                onChange(filter.copy(sources = filter.sources.with(source, TriState.ANY)))
+            }
         }
-        for (status in HealthStatus.entries.filter { it in filter.healthStatuses }) {
-            RemovableChip(status.label, onOpen) { onChange(filter.copy(healthStatuses = filter.healthStatuses - status)) }
+        for (status in HealthStatus.entries) {
+            val state = filter.healthStatuses.state(status)
+            if (state != TriState.ANY) {
+                RemovableChip(status.label, onOpen, state) {
+                    onChange(filter.copy(healthStatuses = filter.healthStatuses.with(status, TriState.ANY)))
+                }
+            }
         }
         TextButton(onClick = { onChange(ActivityFilter()) }) { Text("Clear") }
     }
 }
 
-/** A selected chip whose close icon removes the filter; the rest of the chip opens the sheet. */
+/**
+ * A filter option that cycles through don't care, include (check mark) and exclude (crossed out, in the error
+ * colors) when tapped.
+ */
 @Composable
-private fun RemovableChip(label: String, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun TriChip(label: String, state: TriState, icon: ImageVector? = null, onClick: () -> Unit) {
+    val exclude = state == TriState.EXCLUDE
+    FilterChip(
+        selected = state != TriState.ANY,
+        onClick = onClick,
+        label = { Text(label, textDecoration = if (exclude) TextDecoration.LineThrough else null) },
+        leadingIcon = {
+            val shown = when (state) {
+                TriState.INCLUDE -> Icons.Filled.Check
+                TriState.EXCLUDE -> Icons.Filled.Block
+                TriState.ANY -> icon
+            }
+            shown?.let { Icon(it, contentDescription = null, Modifier.size(18.dp)) }
+        },
+        colors = if (exclude) {
+            FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        } else {
+            FilterChipDefaults.filterChipColors()
+        },
+        modifier = Modifier.semantics {
+            stateDescription = when (state) {
+                TriState.ANY -> "Not filtered"
+                TriState.INCLUDE -> "Included"
+                TriState.EXCLUDE -> "Excluded"
+            }
+        },
+    )
+}
+
+/** A selected chip whose close icon removes the filter; the rest of the chip opens the sheet. Excluded ones read "Not …". */
+@Composable
+private fun RemovableChip(label: String, onOpen: () -> Unit, state: TriState = TriState.INCLUDE, onRemove: () -> Unit) {
+    val exclude = state == TriState.EXCLUDE
     InputChip(
         selected = true,
         onClick = onOpen,
-        label = { Text(label) },
+        label = { Text(if (exclude) "Not $label" else label) },
+        colors = if (exclude) {
+            InputChipDefaults.inputChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                selectedTrailingIconColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        } else {
+            InputChipDefaults.inputChipColors()
+        },
         trailingIcon = {
             IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
                 Icon(Icons.Filled.Close, contentDescription = "Remove filter: $label", modifier = Modifier.size(18.dp))

@@ -17,6 +17,7 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.FilterPeriod
 import com.madeso.guru.domain.HealthStatus
+import com.madeso.guru.domain.TriFilter
 import com.madeso.guru.export.GpxDocument
 import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.ui.common.ImportEvent
@@ -111,24 +112,34 @@ class ActivitiesViewModel(
 
     fun setFilter(filter: ActivityFilter) {
         _filter.value = filter
-        handle[KEY_TYPES] = filter.types.map { it.name }.toTypedArray()
+        saveTri(KEY_TYPES, filter.types) { it.name }
         handle[KEY_PERIOD] = filter.period.name
         handle[KEY_FROM] = filter.from?.toEpochDay() ?: NO_DATE
         handle[KEY_TO] = filter.to?.toEpochDay() ?: NO_DATE
-        handle[KEY_GEAR] = filter.gearIds.toLongArray()
-        handle[KEY_HEALTH] = filter.healthStatuses.map { it.name }.toTypedArray()
-        handle[KEY_SOURCES] = filter.sources.toTypedArray()
+        saveTri(KEY_GEAR, filter.gearIds) { it.toString() }
+        saveTri(KEY_HEALTH, filter.healthStatuses) { it.name }
+        saveTri(KEY_SOURCES, filter.sources) { it }
     }
 
+    /** Saves a group's included and excluded values as two string arrays. */
+    private fun <T> saveTri(key: String, filter: TriFilter<T>, name: (T) -> String) {
+        handle[key] = filter.include.map(name).toTypedArray()
+        handle[key + EXCLUDE_SUFFIX] = filter.exclude.map(name).toTypedArray()
+    }
+
+    private fun <T : Any> readTri(key: String, parse: (String) -> T?): TriFilter<T> = TriFilter(
+        include = handle.get<Array<String>>(key).orEmpty().mapNotNull(parse).toSet(),
+        exclude = handle.get<Array<String>>(key + EXCLUDE_SUFFIX).orEmpty().mapNotNull(parse).toSet(),
+    )
+
     private fun readFilter() = ActivityFilter(
-        types = handle.get<Array<String>>(KEY_TYPES).orEmpty().mapNotNull { ActivityType.fromName(it) }.toSet(),
+        types = readTri(KEY_TYPES) { ActivityType.fromName(it) },
         period = FilterPeriod.entries.firstOrNull { it.name == handle.get<String>(KEY_PERIOD) } ?: FilterPeriod.ANY,
         from = handle.get<Long>(KEY_FROM)?.takeIf { it != NO_DATE }?.let(LocalDate::ofEpochDay),
         to = handle.get<Long>(KEY_TO)?.takeIf { it != NO_DATE }?.let(LocalDate::ofEpochDay),
-        gearIds = handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty(),
-        healthStatuses = handle.get<Array<String>>(KEY_HEALTH).orEmpty()
-            .mapNotNull { name -> HealthStatus.entries.firstOrNull { it.name == name } }.toSet(),
-        sources = handle.get<Array<String>>(KEY_SOURCES).orEmpty().toSet(),
+        gearIds = readTri(KEY_GEAR) { it.toLongOrNull() },
+        healthStatuses = readTri(KEY_HEALTH) { name -> HealthStatus.entries.firstOrNull { it.name == name } },
+        sources = readTri(KEY_SOURCES) { it },
     )
 
     val settings: StateFlow<AppSettings> =
@@ -204,6 +215,7 @@ class ActivitiesViewModel(
         private const val KEY_GEAR = "filter_gear"
         private const val KEY_HEALTH = "filter_health"
         private const val KEY_SOURCES = "filter_sources"
+        private const val EXCLUDE_SUFFIX = "_exclude"
         private const val NO_DATE = Long.MIN_VALUE
 
         val Factory = guruViewModelFactory { app, handle ->
