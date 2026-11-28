@@ -79,6 +79,7 @@ fun ActivitiesScreen(
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
+    val healthStatuses by viewModel.healthStatuses.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var showFilter by rememberSaveable { mutableStateOf(false) }
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
@@ -157,6 +158,7 @@ fun ActivitiesScreen(
             filter = filter,
             types = activities.orEmpty().map { it.type }.toSet(),
             gear = gear,
+            healthStatuses = healthStatuses.values.toSet(),
             onChange = viewModel::setFilter,
             onDismiss = { showFilter = false },
         )

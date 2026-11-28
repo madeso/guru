@@ -83,6 +83,9 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
     /** Stores a route the user agreed to share from Health Connect; returns the number of points. */
     suspend fun saveImportedRoute(route: ExerciseRoute): Int = container.healthConnect.saveImportedRoute(activityId, route)
 
+    /** Records that the route was asked for, so the activity list can tell "not shared" from "not requested". */
+    suspend fun markRouteRequested() = container.healthConnect.markRouteRequested(activityId)
+
     /**
      * Deletes what [choice] asks for (see [ActivityDeletion]). Health Connect goes first, so nothing is deleted
      * in Guru when that fails. Returns an error message, or null on success.

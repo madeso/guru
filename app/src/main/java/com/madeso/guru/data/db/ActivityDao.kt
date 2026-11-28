@@ -21,6 +21,10 @@ interface ActivityDao {
     @Query("SELECT * FROM activities WHERE id = :id")
     fun observe(id: Long): Flow<ActivityEntity?>
 
+    /** Activities that have at least one GPS point. */
+    @Query("SELECT DISTINCT activityId FROM track_points")
+    fun observeIdsWithPoints(): Flow<List<Long>>
+
     @Query("SELECT * FROM activities WHERE id = :id")
     suspend fun get(id: Long): ActivityEntity?
 

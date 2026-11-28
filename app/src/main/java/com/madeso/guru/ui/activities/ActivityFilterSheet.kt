@@ -44,6 +44,7 @@ import com.madeso.guru.domain.ActivityCategory
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.FilterPeriod
+import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.icon
 import java.time.LocalDate
@@ -76,6 +77,7 @@ fun ActivityFilterSheet(
     filter: ActivityFilter,
     types: Set<ActivityType>,
     gear: List<GearUsage>,
+    healthStatuses: Set<HealthStatus>,
     onChange: (ActivityFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -147,6 +149,34 @@ fun ActivityFilterSheet(
                 }
                 Text(
                     "Shows activities that used any of the chosen gear.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // Only states that occur are offered; a chosen one stays visible so it can be removed.
+            val statuses = HealthStatus.entries.filter { it in healthStatuses || it in filter.healthStatuses }
+            if (statuses.size > 1 || filter.healthStatuses.isNotEmpty()) {
+                SectionTitle("Health Connect")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (status in statuses) {
+                        val selected = status in filter.healthStatuses
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                onChange(
+                                    filter.copy(
+                                        healthStatuses = if (selected) filter.healthStatuses - status else filter.healthStatuses + status,
+                                    ),
+                                )
+                            },
+                            label = { Text(status.label) },
+                        )
+                    }
+                }
+                Text(
+                    "\"Route not requested\": imported workouts whose GPS route Health Connect hasn't shared yet; open " +
+                        "one and tap Get route. \"Requested but not shared\": you asked, but no route came back.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -224,6 +254,9 @@ fun ActiveFilterChips(
         }
         for (item in gear.filter { it.gear.id in filter.gearIds }) {
             RemovableChip(item.gear.name, onOpen) { onChange(filter.copy(gearIds = filter.gearIds - item.gear.id)) }
+        }
+        for (status in HealthStatus.entries.filter { it in filter.healthStatuses }) {
+            RemovableChip(status.label, onOpen) { onChange(filter.copy(healthStatuses = filter.healthStatuses - status)) }
         }
         TextButton(onClick = { onChange(ActivityFilter()) }) { Text("Clear") }
     }

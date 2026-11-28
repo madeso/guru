@@ -9,12 +9,14 @@ import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.WeatherRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GearUsage
+import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.FilterPeriod
+import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.export.GpxDocument
 import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.ui.common.ImportEvent
@@ -39,6 +41,8 @@ class ActivitiesViewModel(
     private val errorLog: ErrorLogRepository,
     gearRepository: GearRepository,
     weatherRepository: WeatherRepository,
+    idsWithPoints: Flow<Set<Long>>,
+    syncStatus: Flow<Map<Long, HealthSyncEntity>>,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
     /** Weather by activity id, for the list rows. */
@@ -59,12 +63,21 @@ class ActivitiesViewModel(
     val gear: StateFlow<List<GearUsage>> = gearRepository.observeUsage()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Each activity's Health Connect state, including whether an imported route was requested. */
+    val healthStatuses: StateFlow<Map<Long, HealthStatus>> = combine(this.activities, syncStatus, idsWithPoints) { all, sync, points ->
+        all.orEmpty().associate { activity ->
+            val row = sync[activity.id]
+            activity.id to HealthStatus.of(row?.direction, row?.status, activity.id in points, row?.routeRequestedAt != null)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** The activities matching [filter]; null until loaded. */
     val filtered: StateFlow<List<ActivityEntity>?> = combine(
         this.activities,
         gearRepository.observeGearByActivity(),
         _filter,
-    ) { all, gearByActivity, filter ->
+        healthStatuses,
+    ) { all, gearByActivity, filter, statuses ->
         all?.let {
             ActivityFilters.apply(
                 it,
@@ -74,6 +87,7 @@ class ActivitiesViewModel(
                 type = { a -> a.type },
                 startTime = { a -> a.startTime },
                 gearIds = { a -> gearByActivity[a.id].orEmpty() },
+                healthStatus = { a -> statuses[a.id] ?: HealthStatus.NOT_SHARED },
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -85,6 +99,7 @@ class ActivitiesViewModel(
         handle[KEY_FROM] = filter.from?.toEpochDay() ?: NO_DATE
         handle[KEY_TO] = filter.to?.toEpochDay() ?: NO_DATE
         handle[KEY_GEAR] = filter.gearIds.toLongArray()
+        handle[KEY_HEALTH] = filter.healthStatuses.map { it.name }.toTypedArray()
     }
 
     private fun readFilter() = ActivityFilter(
@@ -93,6 +108,8 @@ class ActivitiesViewModel(
         from = handle.get<Long>(KEY_FROM)?.takeIf { it != NO_DATE }?.let(LocalDate::ofEpochDay),
         to = handle.get<Long>(KEY_TO)?.takeIf { it != NO_DATE }?.let(LocalDate::ofEpochDay),
         gearIds = handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty(),
+        healthStatuses = handle.get<Array<String>>(KEY_HEALTH).orEmpty()
+            .mapNotNull { name -> HealthStatus.entries.firstOrNull { it.name == name } }.toSet(),
     )
 
     val settings: StateFlow<AppSettings> =
@@ -166,6 +183,7 @@ class ActivitiesViewModel(
         private const val KEY_FROM = "filter_from"
         private const val KEY_TO = "filter_to"
         private const val KEY_GEAR = "filter_gear"
+        private const val KEY_HEALTH = "filter_health"
         private const val NO_DATE = Long.MIN_VALUE
 
         val Factory = guruViewModelFactory { app, handle ->
@@ -176,6 +194,8 @@ class ActivitiesViewModel(
                 app.container.errorLog,
                 app.container.gearRepository,
                 app.container.weatherRepository,
+                app.container.activityRepository.observeIdsWithPoints(),
+                app.container.healthConnect.observeAllStatus(),
                 handle,
             )
         }

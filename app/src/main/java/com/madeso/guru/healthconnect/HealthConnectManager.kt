@@ -43,6 +43,7 @@ import com.madeso.guru.domain.SyncItem
 import com.madeso.guru.domain.SyncOperation
 import com.madeso.guru.domain.SyncTrigger
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Duration
@@ -79,6 +80,12 @@ class HealthConnectManager(
         get() = HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
     fun observeStatus(activityId: Long): Flow<HealthSyncEntity?> = syncDao.observe(activityId)
+
+    /** Sync state of every linked activity, by activity id. */
+    fun observeAllStatus(): Flow<Map<Long, HealthSyncEntity>> = syncDao.observeAll().map { list -> list.associateBy { it.activityId } }
+
+    /** Remembers that the user asked for [activityId]'s route, whether or not Health Connect shared it. */
+    suspend fun markRouteRequested(activityId: Long) = syncDao.setRouteRequested(activityId, System.currentTimeMillis())
 
     fun observePendingExport(): Flow<List<Long>> = syncDao.observePendingExport()
 

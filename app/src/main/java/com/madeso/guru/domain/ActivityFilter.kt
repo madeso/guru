@@ -14,9 +14,37 @@ enum class FilterPeriod(val label: String) {
     CUSTOM("Custom dates"),
 }
 
+/** An activity's state in Health Connect, including whether an imported workout's route was requested. */
+enum class HealthStatus(val label: String) {
+    NOT_SHARED("Not in Health Connect"),
+    SHARED("Shared"),
+    SYNC_FAILED("Sync failed"),
+    IMPORTED_WITH_ROUTE("Imported with route"),
+    ROUTE_NOT_REQUESTED("Imported, route not requested"),
+    ROUTE_NOT_SHARED("Imported, route requested but not shared"),
+    ;
+
+    companion object {
+        /**
+         * [direction] and [status] are the stored sync row's values (null without a row); an imported
+         * activity's route state depends on whether it [hasPoints] and whether the route was [routeRequested].
+         */
+        fun of(direction: String?, status: String?, hasPoints: Boolean, routeRequested: Boolean): HealthStatus = when {
+            direction == null -> NOT_SHARED
+            direction == "IMPORTED" -> when {
+                hasPoints -> IMPORTED_WITH_ROUTE
+                routeRequested -> ROUTE_NOT_SHARED
+                else -> ROUTE_NOT_REQUESTED
+            }
+            status == "FAILED" -> SYNC_FAILED
+            else -> SHARED
+        }
+    }
+}
+
 /**
  * What the activity list shows. Empty [types] or [gearIds] means any; [from] and [to] are the inclusive
- * dates of a [FilterPeriod.CUSTOM] period, either of which may be open.
+ * dates of a [FilterPeriod.CUSTOM] period, either of which may be open. Empty [healthStatuses] means any.
  */
 data class ActivityFilter(
     val types: Set<ActivityType> = emptySet(),
@@ -24,10 +52,12 @@ data class ActivityFilter(
     val from: LocalDate? = null,
     val to: LocalDate? = null,
     val gearIds: Set<Long> = emptySet(),
+    val healthStatuses: Set<HealthStatus> = emptySet(),
 ) {
     /** Number of filter groups in use, for the menu label. */
     val activeCount: Int
-        get() = listOf(types.isNotEmpty(), period != FilterPeriod.ANY, gearIds.isNotEmpty()).count { it }
+        get() = listOf(types.isNotEmpty(), period != FilterPeriod.ANY, gearIds.isNotEmpty(), healthStatuses.isNotEmpty())
+            .count { it }
 
     val isActive: Boolean get() = activeCount > 0
 }
@@ -52,6 +82,7 @@ object ActivityFilters {
         type: (T) -> ActivityType,
         startTime: (T) -> Long,
         gearIds: (T) -> Set<Long>,
+        healthStatus: (T) -> HealthStatus = { HealthStatus.NOT_SHARED },
     ): List<T> {
         if (!filter.isActive) return items
         val (first, last) = dateRange(filter, today)
@@ -60,7 +91,8 @@ object ActivityFilters {
             (filter.types.isEmpty() || type(item) in filter.types) &&
                 (first == null || !day.isBefore(first)) &&
                 (last == null || !day.isAfter(last)) &&
-                (filter.gearIds.isEmpty() || gearIds(item).any { it in filter.gearIds })
+                (filter.gearIds.isEmpty() || gearIds(item).any { it in filter.gearIds }) &&
+                (filter.healthStatuses.isEmpty() || healthStatus(item) in filter.healthStatuses)
         }
     }
 }

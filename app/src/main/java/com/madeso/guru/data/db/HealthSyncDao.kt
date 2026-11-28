@@ -13,6 +13,12 @@ interface HealthSyncDao {
     @Query("SELECT * FROM health_connect_sync WHERE activityId = :activityId")
     suspend fun get(activityId: Long): HealthSyncEntity?
 
+    @Query("SELECT * FROM health_connect_sync")
+    fun observeAll(): Flow<List<HealthSyncEntity>>
+
+    @Query("UPDATE health_connect_sync SET routeRequestedAt = :time WHERE activityId = :activityId")
+    suspend fun setRouteRequested(activityId: Long, time: Long)
+
     @Upsert
     suspend fun upsert(sync: HealthSyncEntity)
 

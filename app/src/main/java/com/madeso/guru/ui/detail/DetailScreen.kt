@@ -90,6 +90,7 @@ fun DetailScreen(
     // Health Connect asks the user before sharing another app's route; null means nothing was shared.
     val routeLauncher = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route ->
         scope.launch {
+            viewModel.markRouteRequested()
             val count = route?.let { viewModel.saveImportedRoute(it) } ?: 0
             val message = if (count > 0) "Added the route ($count GPS points)" else "No route was shared by Health Connect"
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

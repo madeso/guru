@@ -232,6 +232,8 @@ data class HealthSyncEntity(
     val sourceApp: String? = null,
     val syncedAt: Long,
     val error: String? = null,
+    /** When the user last asked Health Connect for an imported workout's route; null if never. */
+    val routeRequestedAt: Long? = null,
 ) {
     companion object {
         const val EXPORTED = "EXPORTED"

@@ -10,6 +10,7 @@ import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.RoutePoint
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -25,6 +26,8 @@ class ActivityRepository(
     fun observeFinished(): Flow<List<ActivityEntity>> = dao.observeFinished()
 
     fun observe(id: Long): Flow<ActivityEntity?> = dao.observe(id)
+
+    fun observeIdsWithPoints(): Flow<Set<Long>> = dao.observeIdsWithPoints().map { it.toSet() }
 
     fun observePoints(id: Long): Flow<List<TrackPointEntity>> = dao.observePoints(id)
 

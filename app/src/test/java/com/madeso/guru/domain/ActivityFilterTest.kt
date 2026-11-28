@@ -64,4 +64,31 @@ class ActivityFilterTest {
         assertEquals(listOf(1L), ids(filter))
         assertEquals(3, filter.activeCount)
     }
+
+    @Test
+    fun healthStatusOf() {
+        assertEquals(HealthStatus.NOT_SHARED, HealthStatus.of(null, null, hasPoints = true, routeRequested = false))
+        assertEquals(HealthStatus.SHARED, HealthStatus.of("EXPORTED", "SYNCED", hasPoints = true, routeRequested = false))
+        assertEquals(HealthStatus.SYNC_FAILED, HealthStatus.of("EXPORTED", "FAILED", hasPoints = true, routeRequested = false))
+        assertEquals(HealthStatus.IMPORTED_WITH_ROUTE, HealthStatus.of("IMPORTED", "SYNCED", hasPoints = true, routeRequested = false))
+        assertEquals(HealthStatus.ROUTE_NOT_REQUESTED, HealthStatus.of("IMPORTED", "SYNCED", hasPoints = false, routeRequested = false))
+        assertEquals(HealthStatus.ROUTE_NOT_SHARED, HealthStatus.of("IMPORTED", "SYNCED", hasPoints = false, routeRequested = true))
+    }
+
+    @Test
+    fun healthStatusFilterMatchesAnyChosen() {
+        val statuses = mapOf(1L to HealthStatus.SHARED, 2L to HealthStatus.ROUTE_NOT_REQUESTED, 3L to HealthStatus.NOT_SHARED)
+        fun ids(chosen: Set<HealthStatus>) = ActivityFilters.apply(
+            items,
+            ActivityFilter(healthStatuses = chosen),
+            ZoneOffset.UTC,
+            today,
+            type = { it.type },
+            startTime = { it.day.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() },
+            gearIds = { it.gear },
+            healthStatus = { statuses[it.id] ?: HealthStatus.NOT_SHARED },
+        ).map { it.id }
+        assertEquals(listOf(2L), ids(setOf(HealthStatus.ROUTE_NOT_REQUESTED)))
+        assertEquals(listOf(1L, 3L, 4L), ids(setOf(HealthStatus.SHARED, HealthStatus.NOT_SHARED)))
+    }
 }

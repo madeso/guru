@@ -82,9 +82,15 @@ fun HealthConnectCard(
                 )
             }
             if (onGetRoute != null) {
+                val requested = sync?.routeRequestedAt
                 Text(
-                    "Health Connect shares routes from other apps only after you agree, so this workout was " +
-                        "imported without its route.",
+                    if (requested != null) {
+                        "You asked for the route ${formatDateTime(requested)}, but Health Connect didn't share one. " +
+                            "The workout may have no route, or you can try again."
+                    } else {
+                        "Health Connect shares routes from other apps only after you agree, so this workout was " +
+                            "imported without its route."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
