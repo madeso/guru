@@ -61,7 +61,6 @@ import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.formatDateTime
-import com.madeso.guru.ui.gear.GearSelectionDialog
 import com.madeso.guru.ui.gear.icon
 import com.madeso.guru.ui.gear.kind
 import com.madeso.guru.ui.map.MapShape
@@ -77,6 +76,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onOpenRoute: (Long) -> Unit,
     onOpenMap: () -> Unit,
+    onEdit: () -> Unit,
     viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
 ) {
     val activity by viewModel.activity.collectAsStateWithLifecycle()
@@ -85,8 +85,6 @@ fun DetailScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
-    val selectableGear by viewModel.selectableGear.collectAsStateWithLifecycle()
-    var editGear by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -112,6 +110,8 @@ fun DetailScreen(
                 emptyList()
             } else {
                 buildList {
+                    // A running activity is still owned by the tracker.
+                    if (current.endTime != null) add(MenuAction("Edit activity", Icons.Filled.Edit, onClick = onEdit))
                     add(
                         MenuAction("Export GPX", Icons.Filled.FileDownload) {
                             val date = Instant.ofEpochMilli(current.startTime).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -199,7 +199,7 @@ fun DetailScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            GearCard(gear, settings.units, onEdit = { editGear = true })
+            GearCard(gear, settings.units)
             val hc = settings.healthConnect
             if (viewModel.healthConnectAvailable && (hc.enabled || healthSync != null)) {
                 HealthConnectCard(
@@ -263,19 +263,6 @@ fun DetailScreen(
                 )
             }
         }
-    }
-
-    if (editGear) {
-        GearSelectionDialog(
-            gear = selectableGear,
-            selected = gear.map { it.gear.id }.toSet(),
-            units = settings.units,
-            onDismiss = { editGear = false },
-            onConfirm = {
-                viewModel.setGear(it)
-                editGear = false
-            },
-        )
     }
 
     if (confirmSaveRoute) {
@@ -348,16 +335,13 @@ fun DetailScreen(
 }
 
 @Composable
-private fun GearCard(gear: List<GearUsage>, units: UnitSystem, onEdit: () -> Unit) {
+private fun GearCard(gear: List<GearUsage>, units: UnitSystem) {
     OutlinedCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Gear", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Edit gear") }
-        }
         Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Text("Gear", style = MaterialTheme.typography.titleSmall)
             if (gear.isEmpty()) {
                 Text(
                     "No gear recorded",

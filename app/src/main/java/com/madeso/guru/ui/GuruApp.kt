@@ -29,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.madeso.guru.ui.activities.ActivitiesScreen
+import com.madeso.guru.ui.detail.ActivityEditScreen
 import com.madeso.guru.ui.detail.ActivityMapScreen
 import com.madeso.guru.ui.detail.DetailScreen
 import com.madeso.guru.ui.detail.DetailViewModel
@@ -37,6 +38,8 @@ import com.madeso.guru.ui.health.HealthConnectScreen
 import com.madeso.guru.ui.settings.MapProvidersScreen
 import com.madeso.guru.ui.health.HealthPrivacyScreen
 import com.madeso.guru.ui.routes.RoutePlannerScreen
+import com.madeso.guru.ui.routes.RoutePreviewScreen
+import com.madeso.guru.ui.routes.RoutePreviewViewModel
 import com.madeso.guru.ui.routes.RoutePlannerViewModel
 import com.madeso.guru.ui.routes.RoutesScreen
 import com.madeso.guru.ui.settings.SettingsScreen
@@ -73,6 +76,8 @@ object Routes {
     const val SYNC_RUN = "health-connect/history/{${SyncRunViewModel.ARG_ID}}"
     const val DETAIL = "activity/{${DetailViewModel.ARG_ID}}"
     const val ACTIVITY_MAP = "activity/{${DetailViewModel.ARG_ID}}/map"
+    const val ACTIVITY_EDIT = "activity/{${DetailViewModel.ARG_ID}}/edit"
+    const val ROUTE_PREVIEW = "route-preview/{${RoutePreviewViewModel.ARG_ID}}"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
 
     fun detail(id: Long) = "activity/$id"
@@ -85,6 +90,8 @@ object Routes {
         StartScreen.PRESETS -> PRESETS
     }
     fun activityMap(id: Long) = "activity/$id/map"
+    fun editActivity(id: Long) = "activity/$id/edit"
+    fun routePreview(id: Long) = "route-preview/$id"
     fun syncRun(id: Long) = "health-connect/history/$id"
     fun editPreset(id: Long) = "preset/edit?${PresetEditorViewModel.ARG_ID}=$id"
 
@@ -191,7 +198,7 @@ fun GuruApp(
             }
             composable(Routes.ROUTES) {
                 RoutesScreen(
-                    onOpenRoute = { id -> navController.navigate(Routes.planner(id)) },
+                    onOpenRoute = { id -> navController.navigate(Routes.routePreview(id)) },
                     onNewRoute = { navController.navigate(Routes.planner()) },
                 )
             }
@@ -264,8 +271,25 @@ fun GuruApp(
                 val activityId = entry.arguments?.getLong(DetailViewModel.ARG_ID) ?: 0L
                 DetailScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenRoute = { id -> navController.navigate(Routes.planner(id)) },
+                    onOpenRoute = { id -> navController.navigate(Routes.routePreview(id)) },
                     onOpenMap = { navController.navigate(Routes.activityMap(activityId)) },
+                    onEdit = { navController.navigate(Routes.editActivity(activityId)) },
+                )
+            }
+            composable(
+                Routes.ACTIVITY_EDIT,
+                arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),
+            ) {
+                ActivityEditScreen(onDone = { navController.popBackStack() })
+            }
+            composable(
+                Routes.ROUTE_PREVIEW,
+                arguments = listOf(navArgument(RoutePreviewViewModel.ARG_ID) { type = NavType.LongType }),
+            ) { entry ->
+                val routeId = entry.arguments?.getLong(RoutePreviewViewModel.ARG_ID) ?: 0L
+                RoutePreviewScreen(
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Routes.planner(routeId)) },
                 )
             }
             composable(

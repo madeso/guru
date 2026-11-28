@@ -104,6 +104,12 @@ class HealthConnectManager(
         if (hc.enabled && hc.autoSync && hc.writeTypes.isNotEmpty() && isAvailable) export(activityId, SyncTrigger.AUTO)
     }
 
+    /** Updates the Health Connect copy of an edited activity if it was exported and automatic sync is on. */
+    suspend fun onActivityEdited(activityId: Long) {
+        if (syncDao.get(activityId)?.direction != HealthSyncEntity.EXPORTED) return
+        onActivityFinished(activityId)
+    }
+
     /** Writes the activity to Health Connect; returns an error message or null on success. */
     suspend fun export(activityId: Long, trigger: SyncTrigger = SyncTrigger.MANUAL): String? = mutex.withLock {
         val run = RunRecorder(SyncOperation.EXPORT, trigger)

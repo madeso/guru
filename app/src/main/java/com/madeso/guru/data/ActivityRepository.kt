@@ -123,6 +123,18 @@ class ActivityRepository(
 
     suspend fun delete(id: Long) = dao.delete(id)
 
+    /**
+     * Changes the type of a finished activity. Calories are estimated again with the current profile unless
+     * [keepCalories] (for values that came from another app).
+     */
+    suspend fun updateType(id: Long, type: ActivityType, keepCalories: Boolean) {
+        val activity = dao.get(id) ?: return
+        if (activity.type == type) return
+        val changed = activity.copy(type = type)
+        val calories = if (keepCalories) activity.calories else estimateCalories(changed, currentProfile())
+        dao.update(changed.copy(calories = calories))
+    }
+
     /** True when an activity starts within [toleranceMs] of [startTime], e.g. the same GPX imported twice. */
     suspend fun existsStartingAt(startTime: Long, toleranceMs: Long = 1_000): Boolean =
         dao.countStartingBetween(startTime - toleranceMs, startTime + toleranceMs) > 0
