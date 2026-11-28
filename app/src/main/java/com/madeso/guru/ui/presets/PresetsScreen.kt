@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.presets
 
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.ui.common.BackTopBar
+import com.madeso.guru.ui.common.icon
+import com.madeso.guru.ui.intervals.IntervalBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,10 +58,13 @@ fun PresetsScreen(
     onEdit: (Long) -> Unit,
     /** Called after the preset was handed to the Track screen. */
     onUsed: () -> Unit,
+    onOpenPlan: (Long) -> Unit = {},
     viewModel: PresetsViewModel = viewModel(factory = PresetsViewModel.Factory),
 ) {
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    val planPresets by viewModel.planPresets.collectAsStateWithLifecycle()
+    var selectedPlan by remember { mutableStateOf<PlanPreset?>(null) }
     var selected by remember { mutableStateOf<PresetItem?>(null) }
     var deleting by remember { mutableStateOf<PresetItem?>(null) }
 
@@ -77,7 +83,7 @@ fun PresetsScreen(
             list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            list.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            list.isEmpty() && planPresets.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     "No presets yet.\nA preset remembers an activity type, a route to follow and gear, " +
                         "so starting a regular workout is one tap. Create one here or with " +
@@ -91,6 +97,13 @@ fun PresetsScreen(
                 contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (planPresets.isNotEmpty()) {
+                    item(key = "plans-header") { SectionHeader("Today from your plans") }
+                    items(planPresets, key = { "plan-${it.ref.eventId}-${it.ref.occurrence}" }) { item ->
+                        PlanPresetCard(item, onClick = { selectedPlan = item })
+                    }
+                    if (list.isNotEmpty()) item(key = "presets-header") { SectionHeader("Presets") }
+                }
                 items(list, key = { it.preset.id }) { item ->
                     PresetCard(item, onClick = { selected = item })
                 }
@@ -123,6 +136,28 @@ fun PresetsScreen(
                 SheetAction(Icons.Filled.Delete, "Delete", destructive = true) {
                     selected = null
                     deleting = item
+                }
+            }
+        }
+    }
+
+    selectedPlan?.let { item ->
+        ModalBottomSheet(onDismissRequest = { selectedPlan = null }) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+                Text(item.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                SheetAction(
+                    Icons.Filled.PlayArrow,
+                    "Use",
+                    supporting = if (tracking) "Finish the current activity first" else "Fill in the Track screen and link the activity to the plan",
+                    enabled = !tracking,
+                ) {
+                    selectedPlan = null
+                    viewModel.usePlanEvent(item.ref)
+                    onUsed()
+                }
+                SheetAction(Icons.AutoMirrored.Filled.EventNote, "Open ${item.planName}") {
+                    selectedPlan = null
+                    onOpenPlan(item.planId)
                 }
             }
         }
@@ -172,6 +207,30 @@ private fun SheetAction(
         ),
         modifier = Modifier.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp),
     )
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun PlanPresetCard(item: PlanPreset, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(item.type.icon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+            Spacer(Modifier.size(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium)
+                item.interval?.let { IntervalBar(it.sections.map { s -> s.color to s.goal }, Modifier.padding(vertical = 4.dp)) }
+                Text(
+                    "${item.planName} · Week ${item.week}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 @Composable

@@ -5,16 +5,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.IntervalRepository
+import com.madeso.guru.data.PendingStart
+import com.madeso.guru.data.PlanRepository
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.EventSchedule
 import com.madeso.guru.domain.IntervalPlan
+import com.madeso.guru.domain.Occurrence
+import com.madeso.guru.domain.PlanEventRef
 import com.madeso.guru.domain.PlannedRoute
+import com.madeso.guru.domain.Plans
 import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +56,37 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     val selectedType: StateFlow<ActivityType> = handle.getStateFlow(KEY_TYPE, ActivityType.RUN)
     val selectedRouteId: StateFlow<Long?> = handle.getStateFlow(KEY_ROUTE, null)
     val selectedIntervalId: StateFlow<Long?> = handle.getStateFlow(KEY_INTERVAL, null)
+
+    /** The selected interval; also a plan event's own interval, which isn't in [intervals]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val selectedInterval: StateFlow<IntervalPlan?> = selectedIntervalId
+        .mapLatest { id -> id?.let { app.container.intervalRepository.plan(it) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The plan event occurrence this activity is for, as `[eventId, occurrence]`. */
+    private val selectedPlanEventIds: StateFlow<LongArray?> = handle.getStateFlow(KEY_PLAN_EVENT, null)
+
+    /** The plan event the activity will be linked to, with a label such as "Beginner 5K · Week 2 · Run 2/3". */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val selectedPlanEvent: StateFlow<Pair<PlanEventRef, String>?> = selectedPlanEventIds
+        .mapLatest { ids -> ids?.takeIf { it.size == 2 }?.let { planEventLabel(PlanEventRef(it[0], it[1].toInt())) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private suspend fun planEventLabel(ref: PlanEventRef): Pair<PlanEventRef, String>? {
+        val repository = app.container.planRepository
+        val event = repository.getEvent(ref.eventId) ?: return null
+        val plan = repository.getPlan(event.planId)?.plan ?: return null
+        val domain = PlanRepository.toDomain(event)
+        val count = (domain.schedule as? EventSchedule.PerWeek)?.times ?: 1
+        val title = Plans.occurrenceTitle(Occurrence(domain, ref.occurrence, count, null, null, null, null), Locale.getDefault())
+        return ref to "${plan.name} · Week ${event.week} · $title"
+    }
+
+    /** Stops linking the activity to a plan event, and drops the event's own interval. */
+    fun clearPlanEvent() {
+        handle[KEY_PLAN_EVENT] = null
+        if (intervals.value.none { it.id == selectedIntervalId.value }) handle[KEY_INTERVAL] = null
+    }
 
     /** Interval programs to pick from, with their sections' names and colors. */
     val intervals: StateFlow<List<IntervalPlan>> = combine(
@@ -89,7 +127,12 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
      * takes the request rather than an older Track entry kept further down the back stack.
      */
     suspend fun applyPendingPresets() {
-        presets.pendingUse.filterNotNull().collect { id -> applyPreset(id) }
+        presets.pendingUse.filterNotNull().collect { request ->
+            when (request) {
+                is PendingStart.Preset -> applyPreset(request)
+                is PendingStart.PlanEvent -> applyPlanEvent(request)
+            }
+        }
     }
 
     /** Selects [type] and preselects the gear used on the latest activity of that type. */
@@ -116,8 +159,27 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         }
     }
 
-    private suspend fun applyPreset(id: Long) {
-        presets.clearUse(id)
+    /** Fills in a plan event's type and interval, and links the activity to it. */
+    private suspend fun applyPlanEvent(request: PendingStart.PlanEvent) {
+        presets.clearUse(request)
+        val event = app.container.planRepository.getEvent(request.ref.eventId) ?: run {
+            _message.value = "The plan event no longer exists"
+            return
+        }
+        val type = ActivityType.fromName(event.activityType) ?: ActivityType.OTHER
+        if (type != selectedType.value) {
+            handle[KEY_TYPE] = type
+            loadDefaultGear(type)
+        }
+        handle[KEY_INTERVAL] = event.intervalProgramId
+        handle[KEY_PLAN_EVENT] = longArrayOf(request.ref.eventId, request.ref.occurrence.toLong())
+        _message.value = planEventLabel(request.ref)?.let { "Using ${it.second}" }
+    }
+
+    private suspend fun applyPreset(request: PendingStart.Preset) {
+        val id = request.id
+        presets.clearUse(request)
+        handle[KEY_PLAN_EVENT] = null
         val preset = presets.get(id) ?: run {
             _message.value = "Preset no longer exists"
             return
@@ -148,8 +210,11 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     fun start() {
         val available = gear.value.map { it.gear.id }.toSet()
         val routeId = selectedRouteId.value?.takeIf { id -> routes.value.any { it.id == id } }
-        val intervalId = selectedIntervalId.value?.takeIf { id -> intervals.value.any { it.id == id } }
-        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available }, intervalId)
+        val intervalId = selectedInterval.value?.id
+        val planEvent = selectedPlanEvent.value?.first
+        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available }, intervalId, planEvent)
+        // The occurrence is done now; the next activity starts unlinked.
+        if (planEvent != null) clearPlanEvent()
     }
     fun setStartCountdownSeconds(value: Int) {
         viewModelScope.launch { app.container.settingsRepository.setStartCountdownSeconds(value) }
@@ -168,6 +233,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         private const val KEY_TYPE = "type"
         private const val KEY_ROUTE = "route"
         private const val KEY_INTERVAL = "interval"
+        private const val KEY_PLAN_EVENT = "plan_event"
         private const val KEY_GEAR = "gear"
 
         val Factory = guruViewModelFactory { app, handle -> TrackViewModel(app, handle) }

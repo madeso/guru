@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.PlanRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.ActivityIntervalEntity
@@ -19,10 +20,14 @@ import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.DeleteChoice
 import com.madeso.guru.domain.MergeChoice
 import com.madeso.guru.domain.PlannedRoute
+import com.madeso.guru.domain.Plans
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SyncTrigger
 import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.ui.common.guruViewModelFactory
+import com.madeso.guru.ui.plans.ActivityPlanInfo
+import java.time.LocalDate
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -59,6 +64,30 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
     /** Interval sections done during this activity. */
     val intervals: StateFlow<List<ActivityIntervalEntity>> = container.intervalRepository.observeActivityIntervals(activityId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The plan event this activity was tracked for, if any. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val plan: StateFlow<ActivityPlanInfo?> = container.planRepository.observeLogForActivity(activityId)
+        .mapLatest { log -> log?.let { planInfo(it.eventId, it.occurrence) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private suspend fun planInfo(eventId: Long, occurrence: Int): ActivityPlanInfo? {
+        val event = container.planRepository.getEvent(eventId) ?: return null
+        val details = container.planRepository.getPlan(event.planId) ?: return null
+        val match = PlanRepository.occurrences(details, LocalDate.now()).firstOrNull { it.event.id == eventId && it.index == occurrence } ?: return null
+        val locale = Locale.getDefault()
+        return ActivityPlanInfo(
+            planId = details.plan.id,
+            planName = details.plan.name,
+            week = event.week,
+            weeks = details.plan.weeks,
+            title = Plans.occurrenceTitle(match, locale),
+            schedule = Plans.scheduleText(match.event.schedule, locale),
+            plannedDate = match.date,
+            interval = event.intervalProgramId?.let { container.intervalRepository.plan(it) },
+            notes = event.notes,
+        )
+    }
 
     val weather: StateFlow<ActivityWeather?> = container.weatherRepository.observe(activityId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

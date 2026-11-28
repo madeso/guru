@@ -67,6 +67,7 @@ import com.madeso.guru.ui.gear.icon
 import com.madeso.guru.ui.intervals.IntervalTable
 import com.madeso.guru.ui.map.MapShape
 import com.madeso.guru.ui.map.RouteMap
+import com.madeso.guru.ui.plans.ActivityPlanCard
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -79,6 +80,7 @@ fun DetailScreen(
     onOpenRoute: (Long) -> Unit,
     onOpenMap: () -> Unit,
     onEdit: () -> Unit,
+    onOpenPlan: (Long) -> Unit = {},
     viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
 ) {
     val activity by viewModel.activity.collectAsStateWithLifecycle()
@@ -88,6 +90,7 @@ fun DetailScreen(
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
     val intervals by viewModel.intervals.collectAsStateWithLifecycle()
+    val plan by viewModel.plan.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -220,6 +223,7 @@ fun DetailScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            plan?.let { info -> ActivityPlanCard(info, onOpenPlan = { onOpenPlan(info.planId) }) }
             if (intervals.isNotEmpty()) IntervalTable(intervals, settings.units)
             WeatherCard(
                 weather = weather,

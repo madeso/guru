@@ -102,6 +102,7 @@ fun SettingsScreen(
     onOpenGear: () -> Unit,
     onOpenPresets: () -> Unit,
     onOpenIntervals: () -> Unit,
+    onOpenPlans: () -> Unit,
     onOpenHealthConnect: () -> Unit,
     onOpenMapProviders: () -> Unit,
     onOpenOfflineMaps: () -> Unit,
@@ -338,6 +339,9 @@ fun SettingsScreen(
             SectionTitle("Intervals")
             OutlinedButton(onClick = onOpenIntervals, modifier = Modifier.fillMaxWidth()) { Text("Manage intervals") }
             Description("Interval programs such as run 4 minutes, walk 90 seconds. Pick one when starting an activity.")
+            SectionTitle("Training plans")
+            OutlinedButton(onClick = onOpenPlans, modifier = Modifier.fillMaxWidth()) { Text("Manage training plans") }
+            Description("Weeks of workouts, such as a beginner 5K plan. Followed plans show on the calendar and offer the day's workout as a start preset.")
             SectionTitle("Start presets")
             OutlinedButton(onClick = onOpenPresets, modifier = Modifier.fillMaxWidth()) { Text("Manage start presets") }
             Description("Saved combinations of activity type, route and gear to quickly fill in the Track screen.")
@@ -540,7 +544,7 @@ fun SettingsScreen(
             title = { Text("Delete all data?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("All activities, planned routes, gear and start presets will be permanently removed from this device.")
+                    Text("All activities, planned routes, gear, start presets, intervals and training plans will be permanently removed from this device.")
                     if (hasHealthConnectData) {
                         HealthConnectDeleteChoice(
                             settings.healthConnect.deleteBehavior,

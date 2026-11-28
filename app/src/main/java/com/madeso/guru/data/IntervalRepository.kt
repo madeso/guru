@@ -42,6 +42,12 @@ class IntervalRepository(private val dao: IntervalDao) {
 
     suspend fun deleteProgram(id: Long) = dao.deleteProgram(id)
 
+    /** Removes every interval and section type; the default types come back the next time intervals are used. */
+    suspend fun deleteAll() {
+        dao.deleteAllPrograms()
+        dao.deleteAllTypes()
+    }
+
     /** The interval [id] ready for tracking, with its sections' names, colors and prompts. */
     suspend fun plan(id: Long): IntervalPlan? {
         val program = dao.getProgram(id) ?: return null

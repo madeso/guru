@@ -2,16 +2,25 @@ package com.madeso.guru.data
 
 import com.madeso.guru.data.db.StartPresetDao
 import com.madeso.guru.data.db.StartPresetEntity
+import com.madeso.guru.domain.PlanEventRef
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class StartPresetRepository(private val dao: StartPresetDao) {
-    private val _pendingUse = MutableStateFlow<Long?>(null)
+/** A start the user asked for elsewhere, waiting for the Track screen to fill it in. */
+sealed interface PendingStart {
+    data class Preset(val id: Long) : PendingStart
 
-    /** Preset the user chose to use, waiting for the Track screen to apply it. */
-    val pendingUse: StateFlow<Long?> = _pendingUse.asStateFlow()
+    /** A plan event offered as a start preset for today. */
+    data class PlanEvent(val ref: PlanEventRef) : PendingStart
+}
+
+class StartPresetRepository(private val dao: StartPresetDao) {
+    private val _pendingUse = MutableStateFlow<PendingStart?>(null)
+
+    /** Preset or plan event the user chose to use, waiting for the Track screen to apply it. */
+    val pendingUse: StateFlow<PendingStart?> = _pendingUse.asStateFlow()
 
     fun observeAll(): Flow<List<StartPresetEntity>> = dao.observeAll()
 
@@ -28,10 +37,14 @@ class StartPresetRepository(private val dao: StartPresetDao) {
     suspend fun deleteAll() = dao.deleteAll()
 
     fun requestUse(id: Long) {
-        _pendingUse.value = id
+        _pendingUse.value = PendingStart.Preset(id)
     }
 
-    fun clearUse(id: Long) {
-        _pendingUse.compareAndSet(id, null)
+    fun requestPlanUse(ref: PlanEventRef) {
+        _pendingUse.value = PendingStart.PlanEvent(ref)
+    }
+
+    fun clearUse(request: PendingStart) {
+        _pendingUse.compareAndSet(request, null)
     }
 }

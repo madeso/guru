@@ -1,5 +1,6 @@
 package com.madeso.guru.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -413,6 +414,8 @@ data class IntervalProgramEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val description: String = "",
+    /** True for a plan event's own interval, which isn't listed with the other intervals. */
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
 )
 
 /** One section of an interval program; either [durationMs] or [distanceMeters] is set. */
@@ -464,4 +467,80 @@ data class ActivityIntervalEntity(
     val avgHeartRate: Int? = null,
     /** False for the section that was still running when the activity ended. */
     val completed: Boolean = true,
+)
+
+/** A training plan: weeks of events. Followed when [startEpochDay] (the first day of week 1) is set. */
+@Entity(tableName = "plans")
+data class PlanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String = "",
+    /** Number of weeks, so empty weeks can exist. */
+    val weeks: Int = 1,
+    val startEpochDay: Long? = null,
+    /** Offer today's events as start presets while following. */
+    @ColumnInfo(defaultValue = "1") val autoPresets: Boolean = true,
+)
+
+/**
+ * One event in week [week] (1-based) of a plan: on [dayOfWeek] (ISO, 1 = Monday) at an optional [timeMinutes],
+ * or, without a day, [timesPerWeek] times any day of the week. [intervalProgramId] is the event's own hidden
+ * interval.
+ */
+@Entity(
+    tableName = "plan_events",
+    foreignKeys = [
+        ForeignKey(entity = PlanEntity::class, parentColumns = ["id"], childColumns = ["planId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(
+            entity = IntervalProgramEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["intervalProgramId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("planId"), Index("intervalProgramId")],
+)
+data class PlanEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val planId: Long,
+    val week: Int,
+    val position: Int = 0,
+    val title: String? = null,
+    /** [com.madeso.guru.domain.ActivityType] name. */
+    val activityType: String,
+    val dayOfWeek: Int? = null,
+    val timeMinutes: Int? = null,
+    val timesPerWeek: Int = 1,
+    val intervalProgramId: Long? = null,
+    val notes: String = "",
+)
+
+/**
+ * What happened to occurrence [occurrence] of an event while following: done (with the activity, when tracked
+ * from the plan) or skipped. Missed isn't stored; it follows from the date.
+ */
+@Entity(
+    tableName = "plan_event_logs",
+    foreignKeys = [
+        ForeignKey(entity = PlanEntity::class, parentColumns = ["id"], childColumns = ["planId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = PlanEventEntity::class, parentColumns = ["id"], childColumns = ["eventId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = ActivityEntity::class, parentColumns = ["id"], childColumns = ["activityId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("planId"), Index(value = ["eventId", "occurrence"], unique = true), Index("activityId")],
+)
+data class PlanEventLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val planId: Long,
+    val eventId: Long,
+    val occurrence: Int,
+    /** [com.madeso.guru.domain.PlanEventStatus] name. */
+    val status: String,
+    val activityId: Long? = null,
+    val at: Long,
+)
+
+data class PlanWithDetails(
+    @Embedded val plan: PlanEntity,
+    @Relation(parentColumn = "id", entityColumn = "planId") val events: List<PlanEventEntity>,
+    @Relation(parentColumn = "id", entityColumn = "planId") val logs: List<PlanEventLogEntity>,
 )

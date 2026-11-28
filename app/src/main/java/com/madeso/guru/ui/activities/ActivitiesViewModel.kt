@@ -6,10 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
+import com.madeso.guru.data.PlanRepository
 import com.madeso.guru.data.WeatherRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
+import com.madeso.guru.data.db.PlanWithDetails
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.CollectionView
@@ -23,10 +25,14 @@ import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.CalendarMode
 import com.madeso.guru.domain.CalendarWeek
 import com.madeso.guru.domain.FilterPeriod
+import com.madeso.guru.domain.FollowedPlan
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.PlanCalendar
+import com.madeso.guru.domain.PlanWeekLabel
+import com.madeso.guru.domain.PlannedDay
 import com.madeso.guru.domain.TriFilter
 import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.domain.shows
@@ -45,6 +51,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -63,6 +70,7 @@ class ActivitiesViewModel(
     private val settingsRepository: SettingsRepository,
     routes: Flow<List<RouteEntity>>,
     private val handle: SavedStateHandle,
+    plans: Flow<List<PlanWithDetails>> = flowOf(emptyList()),
 ) : ViewModel() {
     /** Weather by activity id, for the list rows. */
     val weather: StateFlow<Map<Long, ActivityWeather>> = weatherRepository.observeAll()
@@ -188,7 +196,7 @@ class ActivitiesViewModel(
     private val calendarOffset = handle.getStateFlow(KEY_CALENDAR_OFFSET, 0)
 
     /** The matching activities laid out on the calendar, with last week's ghosts. */
-    val calendar: StateFlow<CalendarState?> = combine(filtered, this.settings, calendarOffset) { list, appSettings, offset ->
+    val calendar: StateFlow<CalendarState?> = combine(filtered, this.settings, calendarOffset, plans) { list, appSettings, offset, planList ->
         list ?: return@combine null
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -201,7 +209,15 @@ class ActivitiesViewModel(
             appSettings.calendarPastWeeks,
             appSettings.calendarFutureWeeks,
         )
+        val followed = planList.mapNotNull { details ->
+            PlanRepository.startOf(details.plan)?.let { start ->
+                FollowedPlan(details.plan.id, details.plan.name, details.plan.weeks, start, PlanRepository.occurrences(details, today))
+            }
+        }
+        val (planned, planWeeks) = PlanCalendar.build(followed, weeks)
         CalendarState(
+            planned = planned,
+            planWeeks = planWeeks,
             mode = appSettings.calendarMode,
             offset = offset,
             range = range,
@@ -348,6 +364,7 @@ class ActivitiesViewModel(
                 app.container.settingsRepository,
                 app.container.routeRepository.observeAll(),
                 handle,
+                app.container.planRepository.observePlans(),
             )
         }
     }
@@ -360,4 +377,8 @@ data class CalendarState(
     val range: ClosedRange<LocalDate>,
     val weekStart: WeekStart,
     val weeks: List<CalendarWeek<ActivityEntity>>,
+    /** Planned workouts of followed plans, by day. */
+    val planned: Map<LocalDate, List<PlannedDay>> = emptyMap(),
+    /** The plan weeks each calendar week (by its first day) falls in. */
+    val planWeeks: Map<LocalDate, List<PlanWeekLabel>> = emptyMap(),
 )

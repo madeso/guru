@@ -44,8 +44,11 @@ class Converters {
         IntervalProgramEntity::class,
         IntervalSectionEntity::class,
         ActivityIntervalEntity::class,
+        PlanEntity::class,
+        PlanEventEntity::class,
+        PlanEventLogEntity::class,
     ],
-    version = 19,
+    version = 20,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -64,6 +67,7 @@ class Converters {
         AutoMigration(from = 15, to = 16),
         AutoMigration(from = 16, to = 17),
         AutoMigration(from = 17, to = 18),
+        AutoMigration(from = 19, to = 20),
     ],
 )
 @TypeConverters(Converters::class)
@@ -78,6 +82,7 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun weatherDao(): WeatherDao
     abstract fun offlineAreaDao(): OfflineAreaDao
     abstract fun intervalDao(): IntervalDao
+    abstract fun planDao(): PlanDao
 
     companion object {
         fun create(context: Context): GuruDatabase =

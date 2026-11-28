@@ -84,10 +84,14 @@ data class EditorState(
 )
 
 /** Creates or edits one interval program; nothing is stored until [save]. */
-class IntervalEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel() {
+class IntervalEditorViewModel(app: GuruApplication, private val handle: SavedStateHandle) : ViewModel() {
     private val repository = app.container.intervalRepository
     private val programId: Long = handle.get<Long>(ARG_ID)?.takeIf { it > 0 } ?: 0L
     val isNew: Boolean get() = programId == 0L
+
+    /** A plan event's own interval: kept out of the interval list. Taken from the program when editing one. */
+    var hidden: Boolean = handle.get<Boolean>(ARG_HIDDEN) ?: false
+        private set
     private var nextKey = 0L
 
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
@@ -103,9 +107,10 @@ class IntervalEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : 
             repository.seedDefaults()
             val units = app.container.settingsRepository.current().units
             val program = if (isNew) null else repository.getProgram(programId)
+            program?.let { hidden = it.program.hidden }
             mutableState.value = EditorState(
                 loading = false,
-                name = program?.program?.name.orEmpty(),
+                name = program?.program?.name ?: handle.get<String>(ARG_NAME).orEmpty(),
                 description = program?.program?.description.orEmpty(),
                 sections = program?.sections?.sortedBy { it.position }?.map { toDraft(it, units) }.orEmpty(),
             )
@@ -164,13 +169,13 @@ class IntervalEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : 
         )
     }
 
-    suspend fun save(): Boolean {
+    /** Stores the interval; returns its id, or null when the name or a section isn't valid. */
+    suspend fun save(): Long? {
         val s = mutableState.value
         val units = settings.value.units
-        val sections = s.sections.map { toEntity(it, units) ?: return false }
-        if (s.name.isBlank() || sections.isEmpty()) return false
-        repository.saveProgram(IntervalProgramEntity(programId, s.name.trim(), s.description.trim()), sections)
-        return true
+        val sections = s.sections.map { toEntity(it, units) ?: return null }
+        if (s.name.isBlank() || sections.isEmpty()) return null
+        return repository.saveProgram(IntervalProgramEntity(programId, s.name.trim(), s.description.trim(), hidden), sections)
     }
 
     suspend fun delete() {
@@ -179,6 +184,10 @@ class IntervalEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : 
 
     companion object {
         const val ARG_ID = "id"
+        const val ARG_HIDDEN = "hidden"
+
+        /** Name for a new interval. */
+        const val ARG_NAME = "name"
         val Factory = guruViewModelFactory { app, handle -> IntervalEditorViewModel(app, handle) }
 
         /** Distances are typed in km (or miles), e.g. "0.4" or "1.5". */

@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 
 /** Name, description and the sections of an interval; each section has a type, a time or distance and optional targets. */
 @Composable
-fun IntervalEditorScreen(onDone: () -> Unit, viewModel: IntervalEditorViewModel = viewModel(factory = IntervalEditorViewModel.Factory)) {
+fun IntervalEditorScreen(onDone: () -> Unit, onSaved: (Long) -> Unit = { onDone() }, viewModel: IntervalEditorViewModel = viewModel(factory = IntervalEditorViewModel.Factory)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val types by viewModel.types.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -76,14 +76,19 @@ fun IntervalEditorScreen(onDone: () -> Unit, viewModel: IntervalEditorViewModel 
     Scaffold(
         topBar = {
             BackTopBar(
-                if (viewModel.isNew) "New interval" else "Edit interval",
+                when {
+                    viewModel.hidden -> "Event interval"
+                    viewModel.isNew -> "New interval"
+                    else -> "Edit interval"
+                },
                 onDone,
                 menu = if (viewModel.isNew) emptyList() else listOf(MenuAction("Delete interval", Icons.Filled.Delete, destructive = true) { confirmDelete = true }),
             ) {
                 TextButton(
                     onClick = {
                         scope.launch {
-                            if (viewModel.save()) onDone() else Toast.makeText(context, "Give it a name and valid sections", Toast.LENGTH_SHORT).show()
+                            val id = viewModel.save()
+                            if (id != null) onSaved(id) else Toast.makeText(context, "Give it a name and valid sections", Toast.LENGTH_SHORT).show()
                         }
                     },
                     enabled = state.name.isNotBlank() && drafts.isNotEmpty() && drafts.all { it.second != null },

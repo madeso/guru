@@ -24,8 +24,14 @@ interface IntervalDao {
     @Query("DELETE FROM interval_types WHERE id = :id")
     suspend fun deleteType(id: Long)
 
+    @Query("DELETE FROM interval_programs")
+    suspend fun deleteAllPrograms()
+
+    @Query("DELETE FROM interval_types")
+    suspend fun deleteAllTypes()
+
     @Transaction
-    @Query("SELECT * FROM interval_programs ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM interval_programs WHERE hidden = 0 ORDER BY name COLLATE NOCASE")
     fun observePrograms(): Flow<List<IntervalProgramWithSections>>
 
     @Transaction

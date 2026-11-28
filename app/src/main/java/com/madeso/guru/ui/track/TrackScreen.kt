@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -104,6 +105,7 @@ import com.madeso.guru.ui.intervals.IntervalCard
 import com.madeso.guru.ui.intervals.IntervalPicker
 import com.madeso.guru.ui.map.AccuracyCircle
 import com.madeso.guru.ui.map.RouteMap
+import com.madeso.guru.ui.plans.PlanEventChip
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import com.madeso.guru.ui.common.MenuAction
@@ -124,6 +126,7 @@ fun TrackScreen(
     onOpenPresets: () -> Unit,
     onSavePreset: (ActivityType, routeId: Long?, gearIds: Set<Long>) -> Unit,
     onOpenIntervals: () -> Unit = {},
+    onOpenPlans: () -> Unit = {},
     typePick: ActivityTypePick = ActivityTypePick.None,
     viewModel: TrackViewModel = viewModel(factory = TrackViewModel.Factory),
 ) {
@@ -135,7 +138,8 @@ fun TrackScreen(
     val selectedRouteId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
     val selectedRoute by viewModel.selectedRoute.collectAsStateWithLifecycle()
     val intervals by viewModel.intervals.collectAsStateWithLifecycle()
-    val selectedIntervalId by viewModel.selectedIntervalId.collectAsStateWithLifecycle()
+    val selectedInterval by viewModel.selectedInterval.collectAsStateWithLifecycle()
+    val selectedPlanEvent by viewModel.selectedPlanEvent.collectAsStateWithLifecycle()
     val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.applyPendingPresets() }
@@ -159,6 +163,7 @@ fun TrackScreen(
             },
             MenuAction("Start presets", Icons.Filled.Bookmarks, onClick = onOpenPresets),
             MenuAction("Intervals", Icons.Filled.Timer, onClick = onOpenIntervals),
+            MenuAction("Training plans", Icons.AutoMirrored.Filled.EventNote, onClick = onOpenPlans),
         )
     } else {
         listOf(
@@ -182,7 +187,9 @@ fun TrackScreen(
             onPickType = { typePick.open(selectedType) },
             onRouteSelected = viewModel::selectRoute,
             intervals = intervals,
-            selectedInterval = intervals.firstOrNull { it.id == selectedIntervalId },
+            selectedInterval = selectedInterval,
+            planEvent = selectedPlanEvent?.second,
+            onClearPlanEvent = viewModel::clearPlanEvent,
             onIntervalSelected = viewModel::selectInterval,
             onOpenIntervals = onOpenIntervals,
             onGearSelected = viewModel::setSelectedGear,
@@ -239,6 +246,8 @@ private fun StartContent(
     selectedInterval: IntervalPlan?,
     onIntervalSelected: (Long?) -> Unit,
     onOpenIntervals: () -> Unit,
+    planEvent: String?,
+    onClearPlanEvent: () -> Unit,
     onGearSelected: (Set<Long>) -> Unit,
     onCountdownSelected: (Int) -> Unit,
     settings: AppSettings,
@@ -333,6 +342,7 @@ private fun StartContent(
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActivityTypeField(selected = selectedType, onClick = onPickType)
                     RoutePicker(routes, routes.firstOrNull { it.id == selectedRouteId }, settings.units, onSelect = { onRouteSelected(it?.id) })
+                    planEvent?.let { PlanEventChip(it, onClear = onClearPlanEvent) }
                     IntervalPicker(intervals, selectedInterval, onSelect = onIntervalSelected, onManage = onOpenIntervals)
                     GearPicker(gear, selectedGear, settings.units, onSelect = onGearSelected)
                     CountdownOptions(selected = countdownTotal, onSelect = onCountdownSelected)

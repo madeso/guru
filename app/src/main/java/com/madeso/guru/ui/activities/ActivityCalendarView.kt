@@ -1,6 +1,7 @@
 package com.madeso.guru.ui.activities
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,8 +45,13 @@ import com.madeso.guru.domain.CalendarDay
 import com.madeso.guru.domain.CalendarMode
 import com.madeso.guru.domain.CalendarWeek
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.OccurrenceState
+import com.madeso.guru.domain.PlanWeekLabel
+import com.madeso.guru.domain.PlannedDay
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.icon
+import com.madeso.guru.ui.plans.color
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
@@ -72,6 +78,7 @@ fun ActivityCalendarView(
     onOpenActivity: (Long) -> Unit,
     onGhost: (ActivityEntity) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlan: (Long) -> Unit = {},
 ) {
     // Read from the configuration, so names follow a change of the phone's language.
     val locale = LocalConfiguration.current.locales[0]
@@ -112,8 +119,16 @@ fun ActivityCalendarView(
         }
         HorizontalDivider()
         for (week in state.weeks) {
-            WeekRow(week, units, onOpenActivity, onGhost)
+            WeekRow(week, state.planned, state.planWeeks[week.start].orEmpty(), units, onOpenActivity, onGhost, onOpenPlan)
             HorizontalDivider()
+        }
+        if (state.planned.isNotEmpty() || state.planWeeks.isNotEmpty()) {
+            Text(
+                "Ringed icons are workouts from the plans you follow; the week column shows the plan week and how " +
+                    "many of its workouts are done. Tap one to open the plan.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (state.weeks.any { week -> week.days.any { it.ghosts.isNotEmpty() } }) {
             Text(
@@ -142,18 +157,33 @@ private const val SUMMARY_WEIGHT = 1.5f
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WeekRow(week: CalendarWeek<ActivityEntity>, units: UnitSystem, onOpenActivity: (Long) -> Unit, onGhost: (ActivityEntity) -> Unit) {
+private fun WeekRow(
+    week: CalendarWeek<ActivityEntity>,
+    planned: Map<LocalDate, List<PlannedDay>>,
+    planWeeks: List<PlanWeekLabel>,
+    units: UnitSystem,
+    onOpenActivity: (Long) -> Unit,
+    onGhost: (ActivityEntity) -> Unit,
+    onOpenPlan: (Long) -> Unit,
+) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 64.dp)) {
         for (day in week.days) {
-            DayCell(day, Modifier.weight(1f).fillMaxHeight(), onOpenActivity, onGhost)
+            DayCell(day, planned[day.date].orEmpty(), Modifier.weight(1f).fillMaxHeight(), onOpenActivity, onGhost, onOpenPlan)
         }
-        SummaryCell(week, units, Modifier.weight(SUMMARY_WEIGHT).fillMaxHeight())
+        SummaryCell(week, planWeeks, units, Modifier.weight(SUMMARY_WEIGHT).fillMaxHeight(), onOpenPlan)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DayCell(day: CalendarDay<ActivityEntity>, modifier: Modifier, onOpenActivity: (Long) -> Unit, onGhost: (ActivityEntity) -> Unit) {
+private fun DayCell(
+    day: CalendarDay<ActivityEntity>,
+    planned: List<PlannedDay>,
+    modifier: Modifier,
+    onOpenActivity: (Long) -> Unit,
+    onGhost: (ActivityEntity) -> Unit,
+    onOpenPlan: (Long) -> Unit,
+) {
     Column(modifier.alpha(if (day.inPeriod) 1f else 0.4f).padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
@@ -169,7 +199,8 @@ private fun DayCell(day: CalendarDay<ActivityEntity>, modifier: Modifier, onOpen
             )
         }
         val shown = day.activities.take(ICONS_PER_DAY)
-        val ghosts = day.ghosts.take((ICONS_PER_DAY - shown.size).coerceAtLeast(0))
+        val plans = planned.take((ICONS_PER_DAY - shown.size).coerceAtLeast(0))
+        val ghosts = day.ghosts.take((ICONS_PER_DAY - shown.size - plans.size).coerceAtLeast(0))
         FlowRow(horizontalArrangement = Arrangement.Center) {
             for (activity in shown) {
                 Icon(
@@ -177,6 +208,22 @@ private fun DayCell(day: CalendarDay<ActivityEntity>, modifier: Modifier, onOpen
                     contentDescription = activity.type.label,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp).clip(CircleShape).clickable { onOpenActivity(activity.id) },
+                )
+            }
+            for (plan in plans) {
+                val occurrence = plan.occurrence
+                val tint = occurrence.state.color()
+                Icon(
+                    occurrence.event.type.icon,
+                    contentDescription = "${occurrence.event.type.label} planned, ${occurrence.state?.label.orEmpty()}",
+                    tint = tint,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .alpha(if (occurrence.state == OccurrenceState.SKIPPED) 0.4f else 1f)
+                        .clip(CircleShape)
+                        .border(1.dp, tint, CircleShape)
+                        .clickable { onOpenPlan(plan.planId) }
+                        .padding(2.dp),
                 )
             }
             for (ghost in ghosts) {
@@ -188,19 +235,36 @@ private fun DayCell(day: CalendarDay<ActivityEntity>, modifier: Modifier, onOpen
                 )
             }
         }
-        val hidden = day.activities.size + day.ghosts.size - shown.size - ghosts.size
+        val hidden = day.activities.size + planned.size + day.ghosts.size - shown.size - plans.size - ghosts.size
         if (hidden > 0) Text("+$hidden", style = MaterialTheme.typography.labelSmall)
     }
 }
 
 /** The week's totals and the change from the previous week; empty for weeks without activity. */
 @Composable
-private fun SummaryCell(week: CalendarWeek<ActivityEntity>, units: UnitSystem, modifier: Modifier) {
+private fun SummaryCell(
+    week: CalendarWeek<ActivityEntity>,
+    planWeeks: List<PlanWeekLabel>,
+    units: UnitSystem,
+    modifier: Modifier,
+    onOpenPlan: (Long) -> Unit,
+) {
     Column(
         modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(4.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        for (label in planWeeks) {
+            Text(
+                "${label.planName} W${label.week}" + if (label.total > 0) " ${label.done}/${label.total}" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                modifier = Modifier.clickable { onOpenPlan(label.planId) },
+            )
+        }
         val totals = week.totals
         if (totals.count == 0) return@Column
         Text(Formatters.distance(totals.distanceMeters, units), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)

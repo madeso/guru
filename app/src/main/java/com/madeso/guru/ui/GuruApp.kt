@@ -1,6 +1,8 @@
 package com.madeso.guru.ui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.StartTarget
 import androidx.compose.runtime.getValue
@@ -48,6 +50,11 @@ import com.madeso.guru.ui.intervals.IntervalTypesScreen
 import com.madeso.guru.ui.intervals.IntervalsScreen
 import com.madeso.guru.ui.offline.DownloadAreaScreen
 import com.madeso.guru.ui.offline.OfflineMapsScreen
+import com.madeso.guru.ui.plans.PlanEventEditorScreen
+import com.madeso.guru.ui.plans.PlanEventEditorViewModel
+import com.madeso.guru.ui.plans.PlanScreen
+import com.madeso.guru.ui.plans.PlanViewModel
+import com.madeso.guru.ui.plans.PlansScreen
 import com.madeso.guru.ui.settings.MapProvidersScreen
 import com.madeso.guru.ui.health.HealthPrivacyScreen
 import com.madeso.guru.ui.health.HealthSharingScreen
@@ -89,7 +96,17 @@ object Routes {
     const val OFFLINE_MAPS = "offline-maps"
     const val INTERVALS = "intervals"
     const val INTERVAL_TYPES = "intervals/types"
-    const val INTERVAL_EDITOR = "intervals/edit?${IntervalEditorViewModel.ARG_ID}={${IntervalEditorViewModel.ARG_ID}}"
+    const val INTERVAL_EDITOR = "intervals/edit?${IntervalEditorViewModel.ARG_ID}={${IntervalEditorViewModel.ARG_ID}}&" +
+        "${IntervalEditorViewModel.ARG_HIDDEN}={${IntervalEditorViewModel.ARG_HIDDEN}}&" +
+        "${IntervalEditorViewModel.ARG_NAME}={${IntervalEditorViewModel.ARG_NAME}}"
+    const val PLANS = "plans"
+    const val PLAN = "plan/{${PlanViewModel.ARG_ID}}"
+    const val PLAN_EVENT = "plan-event?${PlanEventEditorViewModel.ARG_PLAN}={${PlanEventEditorViewModel.ARG_PLAN}}&" +
+        "${PlanEventEditorViewModel.ARG_EVENT}={${PlanEventEditorViewModel.ARG_EVENT}}&" +
+        "${PlanEventEditorViewModel.ARG_WEEK}={${PlanEventEditorViewModel.ARG_WEEK}}"
+
+    /** Saved state key of an interval saved in the interval editor, for the screen that opened it. */
+    const val PICKED_INTERVAL = "picked_interval"
     const val DOWNLOAD_AREA = "offline-maps/download"
     const val HEALTH_CONNECT = "health-connect"
     const val HEALTH_PRIVACY = "health-connect/privacy"
@@ -119,7 +136,12 @@ object Routes {
     fun editActivity(id: Long) = "activity/$id/edit"
     fun editTrack(id: Long) = "activity/$id/track"
     fun routePreview(id: Long) = "route-preview/$id"
-    fun editInterval(id: Long = 0) = "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id"
+    fun editInterval(id: Long = 0, hidden: Boolean = false, name: String? = null) =
+        "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id&${IntervalEditorViewModel.ARG_HIDDEN}=$hidden" +
+            (name?.let { "&${IntervalEditorViewModel.ARG_NAME}=${Uri.encode(it)}" } ?: "")
+    fun plan(id: Long) = "plan/$id"
+    fun planEvent(planId: Long, eventId: Long, week: Int) =
+        "plan-event?${PlanEventEditorViewModel.ARG_PLAN}=$planId&${PlanEventEditorViewModel.ARG_EVENT}=$eventId&${PlanEventEditorViewModel.ARG_WEEK}=$week"
     fun activityTypePicker(selected: ActivityType) = "activity-type?$ARG_SELECTED_TYPE=${selected.name}"
     fun syncRun(id: Long) = "health-connect/history/$id"
     fun editPreset(id: Long) = "preset/edit?${PresetEditorViewModel.ARG_ID}=$id"
@@ -226,6 +248,35 @@ fun GuruApp(
                     onSavePreset = { type, routeId, gearIds -> navController.navigate(Routes.newPreset(type, routeId, gearIds)) },
                     typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
                     onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
+                    onOpenPlans = { navController.navigate(Routes.PLANS) },
+                )
+            }
+            composable(Routes.PLANS) {
+                PlansScreen(onBack = { navController.popBackStack() }, onOpen = { id -> navController.navigate(Routes.plan(id)) })
+            }
+            composable(Routes.PLAN, arguments = listOf(navArgument(PlanViewModel.ARG_ID) { type = NavType.LongType })) {
+                PlanScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditEvent = { planId, eventId, week -> navController.navigate(Routes.planEvent(planId, eventId, week)) },
+                    onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
+                    onStarted = { navController.goToTrack() },
+                )
+            }
+            composable(
+                Routes.PLAN_EVENT,
+                arguments = listOf(
+                    navArgument(PlanEventEditorViewModel.ARG_PLAN) { type = NavType.LongType; defaultValue = 0L },
+                    navArgument(PlanEventEditorViewModel.ARG_EVENT) { type = NavType.LongType; defaultValue = 0L },
+                    navArgument(PlanEventEditorViewModel.ARG_WEEK) { type = NavType.IntType; defaultValue = 1 },
+                ),
+            ) { entry ->
+                val pickedInterval by entry.savedStateHandle.getStateFlow<Long?>(Routes.PICKED_INTERVAL, null).collectAsStateWithLifecycle()
+                PlanEventEditorScreen(
+                    onDone = { navController.popBackStack() },
+                    onEditInterval = { id, name -> navController.navigate(Routes.editInterval(id, hidden = true, name = name)) },
+                    typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
+                    pickedInterval = pickedInterval,
+                    onPickedIntervalConsumed = { entry.savedStateHandle[Routes.PICKED_INTERVAL] = null },
                 )
             }
             composable(Routes.INTERVALS) {
@@ -241,9 +292,19 @@ fun GuruApp(
             }
             composable(
                 Routes.INTERVAL_EDITOR,
-                arguments = listOf(navArgument(IntervalEditorViewModel.ARG_ID) { type = NavType.LongType; defaultValue = 0L }),
+                arguments = listOf(
+                    navArgument(IntervalEditorViewModel.ARG_ID) { type = NavType.LongType; defaultValue = 0L },
+                    navArgument(IntervalEditorViewModel.ARG_HIDDEN) { type = NavType.BoolType; defaultValue = false },
+                    navArgument(IntervalEditorViewModel.ARG_NAME) { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
             ) {
-                IntervalEditorScreen(onDone = { navController.popBackStack() })
+                IntervalEditorScreen(
+                    onDone = { navController.popBackStack() },
+                    onSaved = { id ->
+                        navController.previousBackStackEntry?.savedStateHandle?.set(Routes.PICKED_INTERVAL, id)
+                        navController.popBackStack()
+                    },
+                )
             }
             composable(
                 Routes.ACTIVITY_TYPE_PICKER,
@@ -265,6 +326,7 @@ fun GuruApp(
                 ActivitiesScreen(
                     onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
                     onOpenStats = { navController.navigate(Routes.STATS) },
+                    onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
                 )
             }
             composable(Routes.ROUTES) {
@@ -279,13 +341,8 @@ fun GuruApp(
                     onBack = { navController.popBackStack() },
                     onNew = { navController.navigate(Routes.newPreset()) },
                     onEdit = { id -> navController.navigate(Routes.editPreset(id)) },
-                    // Back to the Track tab, dropping whatever was opened on top of it.
-                    onUsed = {
-                        navController.navigate(Routes.TRACK) {
-                            popUpTo(navController.graph.findStartDestination().id)
-                            launchSingleTop = true
-                        }
-                    },
+                    onUsed = { navController.goToTrack() },
+                    onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
                 )
             }
             composable(
@@ -307,6 +364,7 @@ fun GuruApp(
                     onOpenGear = { navController.navigate(Routes.GEAR) },
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
+                    onOpenPlans = { navController.navigate(Routes.PLANS) },
                     onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
                     onOpenOfflineMaps = { navController.navigate(Routes.OFFLINE_MAPS) },
@@ -376,6 +434,7 @@ fun GuruApp(
                     onOpenRoute = { id -> navController.navigate(Routes.routePreview(id)) },
                     onOpenMap = { navController.navigate(Routes.activityMap(activityId)) },
                     onEdit = { navController.navigate(Routes.editActivity(activityId)) },
+                    onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
                 )
             }
             composable(
@@ -424,5 +483,14 @@ fun GuruApp(
                 RoutePlannerScreen(onBack = { navController.popBackStack() })
             }
         }
+    }
+}
+
+
+/** Back to the Track tab, dropping whatever was opened on top of it. */
+private fun NavHostController.goToTrack() {
+    navigate(Routes.TRACK) {
+        popUpTo(graph.findStartDestination().id)
+        launchSingleTop = true
     }
 }

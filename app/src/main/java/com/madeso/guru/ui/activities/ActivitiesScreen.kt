@@ -80,6 +80,7 @@ import java.time.format.FormatStyle
 fun ActivitiesScreen(
     onOpenActivity: (Long) -> Unit,
     onOpenStats: () -> Unit,
+    onOpenPlan: (Long) -> Unit = {},
     viewModel: ActivitiesViewModel = viewModel(factory = ActivitiesViewModel.Factory),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
@@ -196,6 +197,7 @@ fun ActivitiesScreen(
                             onToday = viewModel::calendarToday,
                             onOpenActivity = onOpenActivity,
                             onGhost = { ghost = it },
+                            onOpenPlan = onOpenPlan,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

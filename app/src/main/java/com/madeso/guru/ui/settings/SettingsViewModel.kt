@@ -144,6 +144,8 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
         container.routeRepository.deleteAll()
         container.gearRepository.deleteAll()
         container.startPresetRepository.deleteAll()
+        container.planRepository.deleteAll()
+        container.intervalRepository.deleteAll()
         // The sync history describes deleted activities, so it goes too.
         container.healthConnect.clearHistory()
         return null

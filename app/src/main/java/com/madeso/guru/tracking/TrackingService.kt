@@ -36,6 +36,7 @@ import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.Intervals
+import com.madeso.guru.domain.PlanEventRef
 import com.madeso.guru.domain.PlannedSection
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SensorReadings
@@ -94,6 +95,8 @@ class TrackingService : LifecycleService() {
                     intent.getLongExtra(EXTRA_ROUTE, -1L).takeIf { it >= 0 },
                     intent.getLongArrayExtra(EXTRA_GEAR)?.toList().orEmpty(),
                     intent.getLongExtra(EXTRA_INTERVAL, -1L).takeIf { it >= 0 },
+                    intent.getLongExtra(EXTRA_PLAN_EVENT, -1L).takeIf { it >= 0 }
+                        ?.let { PlanEventRef(it, intent.getIntExtra(EXTRA_PLAN_OCCURRENCE, 0)) },
                 )
             }
             ACTION_PAUSE -> pause()
@@ -107,7 +110,7 @@ class TrackingService : LifecycleService() {
         return START_NOT_STICKY
     }
 
-    private fun start(type: ActivityType, routeId: Long?, gearIds: List<Long>, intervalId: Long? = null) {
+    private fun start(type: ActivityType, routeId: Long?, gearIds: List<Long>, intervalId: Long? = null, planEvent: PlanEventRef? = null) {
         if (holder.value is TrackingState.Active) return
         try {
             startForeground(
@@ -130,6 +133,7 @@ class TrackingService : LifecycleService() {
             val route = routeId?.let { container.routeRepository.get(it) }
             val id = container.activityRepository.startActivity(type, startTime, route?.id)
             if (gearIds.isNotEmpty()) container.gearRepository.setActivityGear(id, gearIds)
+            planEvent?.let { container.planRepository.markDone(it.eventId, it.occurrence, id) }
             val settings = container.settingsRepository.current()
             val sensor = settings.heartRateSensor
                 ?.takeIf { hasBluetoothConnectPermission() && promoteToConnectedDevice(type) }
@@ -754,6 +758,8 @@ class TrackingService : LifecycleService() {
         private const val EXTRA_ROUTE = "route"
         private const val EXTRA_GEAR = "gear"
         private const val EXTRA_INTERVAL = "interval"
+        private const val EXTRA_PLAN_EVENT = "plan_event"
+        private const val EXTRA_PLAN_OCCURRENCE = "plan_occurrence"
         private const val INTERVAL_TICK_MS = 500L
         private const val BEEP_VOLUME = 80
         private const val BEEP_MS = 300
@@ -787,6 +793,7 @@ class TrackingService : LifecycleService() {
             routeId: Long? = null,
             gearIds: List<Long> = emptyList(),
             intervalId: Long? = null,
+            planEvent: PlanEventRef? = null,
         ) {
             context.startForegroundService(
                 Intent(context, TrackingService::class.java)
@@ -794,7 +801,9 @@ class TrackingService : LifecycleService() {
                     .putExtra(EXTRA_TYPE, type.name)
                     .putExtra(EXTRA_ROUTE, routeId ?: -1L)
                     .putExtra(EXTRA_GEAR, gearIds.toLongArray())
-                    .putExtra(EXTRA_INTERVAL, intervalId ?: -1L),
+                    .putExtra(EXTRA_INTERVAL, intervalId ?: -1L)
+                    .putExtra(EXTRA_PLAN_EVENT, planEvent?.eventId ?: -1L)
+                    .putExtra(EXTRA_PLAN_OCCURRENCE, planEvent?.occurrence ?: 0),
             )
         }
 

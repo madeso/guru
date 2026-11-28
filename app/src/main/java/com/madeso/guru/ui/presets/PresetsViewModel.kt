@@ -3,15 +3,25 @@ package com.madeso.guru.ui.presets
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.PlanRepository
+import com.madeso.guru.data.db.PlanWithDetails
 import com.madeso.guru.data.db.StartPresetEntity
+import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.IntervalPlan
+import com.madeso.guru.domain.PlanEventRef
+import com.madeso.guru.domain.Plans
 import com.madeso.guru.domain.PresetIcon
 import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
+import java.time.LocalDate
+import java.util.Locale
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -25,8 +35,45 @@ data class PresetItem(
     val unavailableGear: Int,
 )
 
+/** A plan event due today, offered as a start preset, e.g. "Monday run" from "Beginner 5K", week 2. */
+data class PlanPreset(
+    val ref: PlanEventRef,
+    val planId: Long,
+    val title: String,
+    val planName: String,
+    val week: Int,
+    val type: ActivityType,
+    val interval: IntervalPlan?,
+)
+
 class PresetsViewModel(app: GuruApplication) : ViewModel() {
     private val container = app.container
+
+    /** Today's events of followed plans that offer start presets. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val planPresets: StateFlow<List<PlanPreset>> = container.planRepository.observePlans()
+        .mapLatest { plans -> todaysPlanPresets(plans) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private suspend fun todaysPlanPresets(plans: List<PlanWithDetails>): List<PlanPreset> {
+        val today = LocalDate.now()
+        val locale = Locale.getDefault()
+        return plans.filter { it.plan.autoPresets && it.plan.startEpochDay != null }.flatMap { details ->
+            Plans.dueToday(PlanRepository.occurrences(details, today)).map { occurrence ->
+                PlanPreset(
+                    ref = PlanEventRef(occurrence.event.id, occurrence.index),
+                    planId = details.plan.id,
+                    title = Plans.occurrenceTitle(occurrence, locale),
+                    planName = details.plan.name,
+                    week = occurrence.event.week,
+                    type = occurrence.event.type,
+                    interval = occurrence.event.intervalId?.let { container.intervalRepository.plan(it) },
+                )
+            }
+        }
+    }
+
+    fun usePlanEvent(ref: PlanEventRef) = container.startPresetRepository.requestPlanUse(ref)
 
     /** Null until the first database load completes. */
     val presets: StateFlow<List<PresetItem>?> = combine(
