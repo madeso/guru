@@ -67,6 +67,7 @@ import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.ui.common.TitleTopBar
+import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.health.HealthConnectDeleteChoice
 import com.madeso.guru.ui.health.removesFromHealthConnect
 import java.time.LocalDate
@@ -78,6 +79,7 @@ fun SettingsScreen(
     onOpenPresets: () -> Unit,
     onOpenHealthConnect: () -> Unit,
     onOpenMapProviders: () -> Unit,
+    onOpenTroubleshooting: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -86,6 +88,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var confirmDeleteAll by remember { mutableStateOf(false) }
     val hasHealthConnectData by viewModel.hasHealthConnectData.collectAsStateWithLifecycle()
+    val errorCount by viewModel.errorCount.collectAsStateWithLifecycle()
     var showScan by remember { mutableStateOf(false) }
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
@@ -285,6 +288,18 @@ fun SettingsScreen(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text("Delete all data") }
             if (isTracking) Description("Finish the current activity before deleting data.")
+
+            HorizontalDivider()
+            SectionTitle("Troubleshooting")
+            OutlinedButton(onClick = onOpenTroubleshooting, modifier = Modifier.fillMaxWidth()) { Text("Error log") }
+            Description(
+                if (errorCount == 0) {
+                    "No errors recorded."
+                } else {
+                    plural(errorCount, "error", "errors") + " recorded, such as failed Health Connect syncs. " +
+                        "Export them as JSON to help debugging."
+                },
+            )
         }
     }
 

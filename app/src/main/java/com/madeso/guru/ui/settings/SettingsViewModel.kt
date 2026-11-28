@@ -96,6 +96,9 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
         .map { it > 0 }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val errorCount: StateFlow<Int> = container.errorLog.observeCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     /** Returns an error message if the Health Connect copy could not be removed; nothing is deleted then. */
     suspend fun deleteAll(alsoFromHealthConnect: Boolean): String? {
         if (alsoFromHealthConnect) {

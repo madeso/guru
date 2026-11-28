@@ -3,6 +3,7 @@ package com.madeso.guru.ui.activities
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityType
@@ -24,6 +25,7 @@ class ActivitiesViewModel(
     activities: Flow<List<ActivityEntity>>,
     settings: Flow<AppSettings>,
     private val importer: GpxImporter,
+    private val errorLog: ErrorLogRepository,
 ) : ViewModel() {
     /** Null until the first database load completes. */
     val activities: StateFlow<List<ActivityEntity>?> = activities
@@ -50,7 +52,10 @@ class ActivitiesViewModel(
                     _pendingImport.value = document
                 }
             }
-            .onFailure { _importEvent.value = ImportEvent(it.message ?: "Import failed") }
+            .onFailure {
+                errorLog.report("GPX import", it, details = uri.toString())
+                _importEvent.value = ImportEvent(it.message ?: "Import failed")
+            }
     }
 
     fun cancelImport() {
@@ -62,6 +67,7 @@ class ActivitiesViewModel(
         _pendingImport.value = null
         viewModelScope.launch {
             val result = runCatching { importer.importActivities(document, fallbackType) }.getOrElse {
+                errorLog.report("GPX import", it, details = "Activities from ${document.fileName}")
                 _importEvent.value = ImportEvent("Import failed")
                 return@launch
             }
@@ -79,6 +85,7 @@ class ActivitiesViewModel(
         _pendingImport.value = null
         viewModelScope.launch {
             val ids = runCatching { importer.importRoutes(document) }.getOrElse {
+                errorLog.report("GPX import", it, details = "Routes from ${document.fileName}")
                 _importEvent.value = ImportEvent("Import failed")
                 return@launch
             }
@@ -96,6 +103,7 @@ class ActivitiesViewModel(
                 app.container.activityRepository.observeFinished(),
                 app.container.settingsRepository.settings,
                 app.container.gpxImporter,
+                app.container.errorLog,
             )
         }
     }

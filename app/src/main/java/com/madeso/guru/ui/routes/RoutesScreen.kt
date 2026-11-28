@@ -33,6 +33,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.Formatters
@@ -59,6 +60,7 @@ class RoutesViewModel(
     routes: Flow<List<RouteEntity>>,
     settings: Flow<AppSettings>,
     private val importer: GpxImporter,
+    private val errorLog: ErrorLogRepository,
 ) : ViewModel() {
     /** Null until the first database load completes. */
     val routes: StateFlow<List<RouteEntity>?> = routes
@@ -81,7 +83,10 @@ class RoutesViewModel(
                 val ids = importer.importRoutes(document)
                 ImportEvent("Imported " + plural(ids.size, "route", "routes"), ids.singleOrNull())
             }
-        }.getOrElse { ImportEvent(it.message ?: "Import failed") }
+        }.getOrElse {
+            errorLog.report("GPX import", it, details = uri.toString())
+            ImportEvent(it.message ?: "Import failed")
+        }
     }
 
     fun importEventHandled() {
@@ -94,6 +99,7 @@ class RoutesViewModel(
                 app.container.routeRepository.observeAll(),
                 app.container.settingsRepository.settings,
                 app.container.gpxImporter,
+                app.container.errorLog,
             )
         }
     }

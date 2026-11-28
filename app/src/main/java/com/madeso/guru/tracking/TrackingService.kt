@@ -71,6 +71,7 @@ class TrackingService : LifecycleService() {
             )
         } catch (e: SecurityException) {
             Log.w(TAG, "Unable to start location foreground service", e)
+            container.errorLog.report("Tracking", e, details = "Starting the location foreground service")
             stopSelf()
             return
         }
@@ -115,7 +116,10 @@ class TrackingService : LifecycleService() {
             var last: Long? = null
             var lastStored = 0L
             container.stepCounter.counts()
-                .catch { Log.w(TAG, "Step counter failed", it) }
+                .catch {
+                    Log.w(TAG, "Step counter failed", it)
+                    container.errorLog.record("Step counter", it)
+                }
                 .collect { count ->
                     val s = holder.value as? TrackingState.Active ?: return@collect
                     val previous = last
@@ -143,6 +147,7 @@ class TrackingService : LifecycleService() {
         true
     } catch (e: SecurityException) {
         Log.w(TAG, "Unable to use the heart rate sensor in the foreground service", e)
+        container.errorLog.report("Heart rate sensor", e, details = "Adding the connected device service type")
         false
     }
 
@@ -152,7 +157,10 @@ class TrackingService : LifecycleService() {
             var lastStored = 0L
             var lastSample: Pair<Long, Int>? = null
             container.heartRateSensors.connect(sensor.address)
-                .catch { Log.w(TAG, "Heart rate sensor failed", it) }
+                .catch {
+                    Log.w(TAG, "Heart rate sensor failed", it)
+                    container.errorLog.record("Heart rate sensor", it)
+                }
                 .collect { event ->
                     val s = holder.value as? TrackingState.Active ?: return@collect
                     val status = s.heartRate ?: return@collect
@@ -244,7 +252,10 @@ class TrackingService : LifecycleService() {
             val settings = container.settingsRepository.current()
             val source = container.locationSourceFactory.create(settings.locationProvider)
             source.locations(LocationConfig(settings.gpsIntervalSeconds * 1000L, settings.gpsAccuracy))
-                .catch { Log.w(TAG, "Location updates failed", it) }
+                .catch {
+                    Log.w(TAG, "Location updates failed", it)
+                    container.errorLog.record("Location", it, details = settings.locationProvider.name)
+                }
                 .collect { onLocation(it) }
         }
     }

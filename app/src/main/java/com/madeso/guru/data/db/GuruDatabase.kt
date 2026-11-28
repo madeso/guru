@@ -31,8 +31,9 @@ class Converters {
         ActivityGearEntity::class,
         HealthSyncEntity::class,
         StartPresetEntity::class,
+        ErrorLogEntity::class,
     ],
-    version = 8,
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -41,6 +42,7 @@ class Converters {
         AutoMigration(from = 5, to = 6),
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 @TypeConverters(Converters::class)
@@ -50,6 +52,7 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun gearDao(): GearDao
     abstract fun healthSyncDao(): HealthSyncDao
     abstract fun startPresetDao(): StartPresetDao
+    abstract fun errorLogDao(): ErrorLogDao
 
     companion object {
         fun create(context: Context): GuruDatabase =

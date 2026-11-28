@@ -25,6 +25,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Length
 import androidx.room.withTransaction
+import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.db.HealthSyncEntity
@@ -52,6 +53,7 @@ class HealthConnectManager(
     private val context: Context,
     private val database: GuruDatabase,
     private val settings: SettingsRepository,
+    private val errorLog: ErrorLogRepository,
 ) {
     private val activityDao = database.activityDao()
     private val syncDao = database.healthSyncDao()
@@ -71,8 +73,15 @@ class HealthConnectManager(
 
     suspend fun getStatus(activityId: Long): HealthSyncEntity? = syncDao.get(activityId)
 
-    suspend fun grantedPermissions(): Set<String> =
-        if (isAvailable) runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet()) else emptySet()
+    suspend fun grantedPermissions(): Set<String> {
+        if (!isAvailable) return emptySet()
+        return try {
+            client.permissionController.getGrantedPermissions()
+        } catch (e: Exception) {
+            errorLog.record(SOURCE_PERMISSIONS, e)
+            emptySet()
+        }
+    }
 
     /** Exports [activityId] if the user turned on automatic sync. */
     suspend fun onActivityFinished(activityId: Long) {
@@ -93,16 +102,21 @@ class HealthConnectManager(
         failed
     }
 
+    /** Every failure is recorded in the error log, so failed syncs show up on the troubleshooting screen. */
     private suspend fun exportLocked(activityId: Long): String? {
-        val activity = activityDao.get(activityId) ?: return "Activity not found"
-        val endTime = activity.endTime ?: return "Activity is still being tracked"
+        suspend fun fail(message: String): String {
+            errorLog.record(SOURCE_EXPORT, message, details = "Activity $activityId")
+            return message
+        }
+        val activity = activityDao.get(activityId) ?: return fail("Activity not found")
+        val endTime = activity.endTime ?: return fail("Activity is still being tracked")
         val previous = syncDao.get(activityId)
-        if (previous?.direction == HealthSyncEntity.IMPORTED) return "Imported activities are not exported"
+        if (previous?.direction == HealthSyncEntity.IMPORTED) return fail("Imported activities are not exported")
         val hc = settings.current().healthConnect
-        if (!hc.enabled || !isAvailable) return "Health Connect is turned off"
+        if (!hc.enabled || !isAvailable) return fail("Health Connect is turned off")
         val types = HealthSync.typesToWrite(hc.writeTypes, grantedTypes(grantedPermissions()))
-        if (HealthDataType.SESSION !in types) return "Sharing of exercise sessions is off or not permitted"
-        if (endTime <= activity.startTime) return "Activity is too short"
+        if (HealthDataType.SESSION !in types) return fail("Sharing of exercise sessions is off or not permitted")
+        if (endTime <= activity.startTime) return fail("Activity is too short")
 
         return try {
             val points = if (HealthDataType.ROUTE in types) activityDao.getPoints(activityId) else emptyList()
@@ -131,6 +145,7 @@ class HealthConnectManager(
             null
         } catch (e: Exception) {
             val message = e.message ?: e.javaClass.simpleName
+            errorLog.record(SOURCE_EXPORT, e, details = "Activity $activityId, types ${types.joinToString(",") { it.name }}")
             syncDao.upsert(
                 (previous ?: HealthSyncEntity(activityId, HealthSyncEntity.EXPORTED, HealthSyncEntity.FAILED, syncedAt = 0))
                     .copy(status = HealthSyncEntity.FAILED, error = message, syncedAt = System.currentTimeMillis()),
@@ -150,6 +165,7 @@ class HealthConnectManager(
             syncDao.delete(activityId)
             null
         } catch (e: Exception) {
+            errorLog.record(SOURCE_REMOVE, e, details = "Activity $activityId")
             e.message ?: e.javaClass.simpleName
         }
     }
@@ -166,6 +182,7 @@ class HealthConnectManager(
             syncDao.deleteExported()
             null
         } catch (e: Exception) {
+            errorLog.record(SOURCE_REMOVE, e, details = "Removing all Guru data")
             e.message ?: e.javaClass.simpleName
         }
     }
@@ -175,6 +192,15 @@ class HealthConnectManager(
      * those Guru exported) and sessions imported before are skipped.
      */
     suspend fun import(allHistory: Boolean): ImportResult = mutex.withLock {
+        try {
+            importLocked(allHistory)
+        } catch (e: Exception) {
+            errorLog.record(SOURCE_IMPORT, e, details = if (allHistory) "All history" else "Recent sessions")
+            throw e
+        }
+    }
+
+    private suspend fun importLocked(allHistory: Boolean): ImportResult {
         val granted = grantedPermissions()
         check(HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
             "Permission to read exercise sessions was not granted"
@@ -201,7 +227,7 @@ class HealthConnectManager(
             existing += start to end
             imported++
         }
-        ImportResult(imported, duplicates)
+        return ImportResult(imported, duplicates)
     }
 
     /** Copies the latest Health Connect weight into the profile when the user enabled it. */
@@ -209,7 +235,7 @@ class HealthConnectManager(
         val hc = settings.current().healthConnect
         if (!hc.enabled || !hc.readWeight || !isAvailable) return null
         if (!grantedPermissions().containsAll(WEIGHT_PERMISSIONS)) return null
-        val latest = runCatching {
+        val latest = try {
             client.readRecords(
                 ReadRecordsRequest(
                     WeightRecord::class,
@@ -218,7 +244,10 @@ class HealthConnectManager(
                     pageSize = 1,
                 ),
             ).records.firstOrNull()
-        }.getOrNull() ?: return null
+        } catch (e: Exception) {
+            errorLog.record(SOURCE_WEIGHT, e)
+            null
+        } ?: return null
         val kg = latest.weight.inKilograms
         if (kg !in 20.0..400.0) return null
         settings.setWeightKg(kg)
@@ -334,7 +363,12 @@ class HealthConnectManager(
         val origins = setOf(DataOrigin(packageName))
         suspend fun <T : Any> total(recordClass: KClass<out Record>, metric: AggregateMetric<T>): T? =
             if (HealthPermission.getReadPermission(recordClass) in granted) {
-                runCatching { client.aggregate(AggregateRequest(setOf(metric), range, origins))[metric] }.getOrNull()
+                try {
+                    client.aggregate(AggregateRequest(setOf(metric), range, origins))[metric]
+                } catch (e: Exception) {
+                    errorLog.record(SOURCE_IMPORT, e, details = "Reading ${recordClass.simpleName} of session ${session.metadata.id}")
+                    null
+                }
             } else {
                 null
             }
@@ -344,7 +378,12 @@ class HealthConnectManager(
         val calories = total(ActiveCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
             ?.inKilocalories?.takeIf { it > 0 }
         val heartRate = if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) {
-            runCatching { readAll(HeartRateRecord::class, range, origins) }.getOrDefault(emptyList())
+            try {
+                readAll(HeartRateRecord::class, range, origins)
+            } catch (e: Exception) {
+                errorLog.record(SOURCE_IMPORT, e, details = "Reading heart rate of session ${session.metadata.id}")
+                emptyList()
+            }
                 .flatMap { it.samples }
                 .filter { !it.time.isBefore(session.startTime) && !it.time.isAfter(session.endTime) }
                 .sortedBy { it.time }
@@ -454,6 +493,11 @@ class HealthConnectManager(
     private fun offset(instant: Instant): ZoneOffset = ZoneId.systemDefault().rules.getOffset(instant)
 
     companion object {
+        private const val SOURCE_EXPORT = "Health Connect export"
+        private const val SOURCE_REMOVE = "Health Connect removal"
+        private const val SOURCE_IMPORT = "Health Connect import"
+        private const val SOURCE_WEIGHT = "Health Connect weight"
+        private const val SOURCE_PERMISSIONS = "Health Connect permissions"
         const val ACTION_MANAGE_HEALTH_PERMISSIONS = "android.health.connect.action.MANAGE_HEALTH_PERMISSIONS"
         private const val PERMISSION_READ_EXERCISE_ROUTES = "android.permission.health.READ_EXERCISE_ROUTES"
         const val HISTORY_PERMISSION = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY

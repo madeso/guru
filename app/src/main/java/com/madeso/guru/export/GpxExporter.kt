@@ -3,6 +3,7 @@ package com.madeso.guru.export
 import android.content.ContentResolver
 import android.net.Uri
 import com.madeso.guru.data.ActivityRepository
+import com.madeso.guru.data.ErrorLogRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -10,6 +11,7 @@ import kotlinx.coroutines.withContext
 class GpxExporter(
     private val contentResolver: ContentResolver,
     private val repository: ActivityRepository,
+    private val errorLog: ErrorLogRepository,
 ) {
     suspend fun exportActivity(id: Long, uri: Uri): Boolean {
         val activity = repository.get(id) ?: return false
@@ -25,10 +27,17 @@ class GpxExporter(
     }
 
     private suspend fun write(uri: Uri, activities: List<ActivityWithPoints>): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val stream = contentResolver.openOutputStream(uri, "wt") ?: return@runCatching false
+        try {
+            val stream = contentResolver.openOutputStream(uri, "wt")
+            if (stream == null) {
+                errorLog.record("GPX export", "Could not open the file for writing")
+                return@withContext false
+            }
             stream.bufferedWriter().use { GpxWriter.write(activities, it) }
             true
-        }.getOrDefault(false)
+        } catch (e: Exception) {
+            errorLog.record("GPX export", e, details = "${activities.size} activities")
+            false
+        }
     }
 }

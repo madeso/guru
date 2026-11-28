@@ -3,6 +3,7 @@ package com.madeso.guru
 import android.app.Application
 import android.content.Context
 import com.madeso.guru.data.ActivityRepository
+import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.StartPresetRepository
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.osmdroid.config.Configuration
 import java.io.File
 
@@ -36,6 +39,7 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val database = GuruDatabase.create(context)
     val settingsRepository = SettingsRepository(context)
+    val errorLog = ErrorLogRepository(context, database.errorLogDao(), appScope)
 
     /** Loaded eagerly so maps can start with the configured tile provider; null until read. */
     val tileProvider: StateFlow<TileProvider?> = settingsRepository.settings
@@ -55,9 +59,9 @@ class AppContainer(context: Context) {
     val heartRateSensors = HeartRateSensors(context)
     val stepCounter = StepCounter(context)
     val trackingState = TrackingStateHolder()
-    val gpxExporter = GpxExporter(context.contentResolver, activityRepository)
+    val gpxExporter = GpxExporter(context.contentResolver, activityRepository, errorLog)
     val gpxImporter = GpxImporter(context.contentResolver, activityRepository, routeRepository, settingsRepository)
-    val healthConnect = HealthConnectManager(context, database, settingsRepository)
+    val healthConnect = HealthConnectManager(context, database, settingsRepository, errorLog)
 }
 
 class GuruApplication : Application() {
@@ -67,11 +71,29 @@ class GuruApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        recordCrashes()
         TrackingService.createNotificationChannel(this)
         configureOsmdroid()
         // A new process cannot have a running tracker, so anything unfinished was interrupted.
         container.appScope.launch { container.activityRepository.finalizeOrphans() }
         container.appScope.launch { runCatching { container.healthConnect.refreshWeight() } }
+    }
+
+    /** Records uncaught exceptions in the error log before the default handler ends the process. */
+    private fun recordCrashes() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                runBlocking {
+                    withTimeoutOrNull(CRASH_RECORD_TIMEOUT_MS) {
+                        container.errorLog.record("Crash", throwable, details = "Thread: ${thread.name}")
+                    }
+                }
+            } catch (_: Throwable) {
+                // Never let recording hide the original crash.
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
     }
 
     private fun configureOsmdroid() {
@@ -80,5 +102,9 @@ class GuruApplication : Application() {
             osmdroidBasePath = File(cacheDir, "osmdroid")
             osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
         }
+    }
+
+    private companion object {
+        const val CRASH_RECORD_TIMEOUT_MS = 2_000L
     }
 }

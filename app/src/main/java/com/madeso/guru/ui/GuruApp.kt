@@ -47,6 +47,7 @@ import com.madeso.guru.ui.stats.StatsScreen
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.ui.track.TrackScreen
+import com.madeso.guru.ui.troubleshooting.TroubleshootingScreen
 
 object Routes {
     const val TRACK = "track"
@@ -64,6 +65,7 @@ object Routes {
     const val MAP_PROVIDERS = "map-providers"
     const val HEALTH_CONNECT = "health-connect"
     const val HEALTH_PRIVACY = "health-connect/privacy"
+    const val TROUBLESHOOTING = "troubleshooting"
     const val DETAIL = "activity/{${DetailViewModel.ARG_ID}}"
     const val ACTIVITY_MAP = "activity/{${DetailViewModel.ARG_ID}}/map"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
@@ -219,6 +221,7 @@ fun GuruApp(
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
+                    onOpenTroubleshooting = { navController.navigate(Routes.TROUBLESHOOTING) },
                 )
             }
             composable(Routes.HEALTH_CONNECT) {
@@ -230,6 +233,7 @@ fun GuruApp(
             composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.GEAR) { GearScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.MAP_PROVIDERS) { MapProvidersScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.TROUBLESHOOTING) { TroubleshootingScreen(onBack = { navController.popBackStack() }) }
             composable(
                 Routes.DETAIL,
                 arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),

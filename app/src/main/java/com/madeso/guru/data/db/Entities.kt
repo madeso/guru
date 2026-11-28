@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.ErrorReport
 
 @Entity(tableName = "activities")
 data class ActivityEntity(
@@ -235,4 +236,18 @@ data class HealthSyncEntity(
         const val SYNCED = "SYNCED"
         const val FAILED = "FAILED"
     }
+}
+
+/** An error or exception recorded for the troubleshooting screen. Not linked to other tables. */
+@Entity(tableName = "error_log", indices = [Index("time")])
+data class ErrorLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val time: Long,
+    val source: String,
+    val message: String,
+    val exception: String? = null,
+    val stackTrace: String? = null,
+    val details: String? = null,
+) {
+    fun toReport() = ErrorReport(id, time, source, message, exception, stackTrace, details)
 }
