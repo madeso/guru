@@ -125,6 +125,24 @@ class PlansTest {
     }
 
     @Test
+    fun linkCandidates_sameTypeFirstThenClosestToPlannedDay() {
+        val zone = java.time.ZoneOffset.UTC
+        fun at(date: LocalDate) = date.atTime(12, 0).toInstant(zone).toEpochMilli()
+        // (id, type, day)
+        val items = listOf(
+            Triple(1, ActivityType.WALK, start.plusDays(2)),
+            Triple(2, ActivityType.RUN, start.plusDays(4)),
+            Triple(3, ActivityType.RUN, start.plusDays(3)),
+            Triple(4, ActivityType.RUN, start.minusDays(3)),
+        )
+        val occurrence = Plans.occurrences(listOf(wednesday), emptyList(), start, start).single()
+        val week = Plans.linkCandidates(items, occurrence, zone, onlyItsWeek = true, type = { it.second }, startTime = { at(it.third) })
+        assertEquals(listOf(3, 2, 1), week.map { it.first })
+        val all = Plans.linkCandidates(items, occurrence, zone, onlyItsWeek = false, type = { it.second }, startTime = { at(it.third) })
+        assertEquals(listOf(3, 2, 4, 1), all.map { it.first })
+    }
+
+    @Test
     fun beginner5k_isNineWeeksOfThreeSessions() {
         val template = PlanTemplates.BEGINNER_5K
         assertEquals(9, template.weeks.size)

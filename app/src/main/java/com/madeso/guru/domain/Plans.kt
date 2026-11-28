@@ -1,7 +1,9 @@
 package com.madeso.guru.domain
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -179,6 +181,33 @@ object Plans {
         val today = occurrences.filter { it.state == OccurrenceState.TODAY }
         val due = occurrences.filter { it.state == OccurrenceState.DUE }.groupBy { it.event.id }.values.map { list -> list.minBy { it.index } }
         return today + due
+    }
+
+    /**
+     * Activities to offer when linking one to [occurrence]: only those in its plan week when [onlyItsWeek] (and the
+     * plan is followed), the occurrence's activity type first, then closest to its planned day, then newest.
+     */
+    fun <T> linkCandidates(
+        items: List<T>,
+        occurrence: Occurrence,
+        zone: ZoneId,
+        onlyItsWeek: Boolean,
+        type: (T) -> ActivityType,
+        startTime: (T) -> Long,
+    ): List<T> {
+        fun date(item: T): LocalDate = Instant.ofEpochMilli(startTime(item)).atZone(zone).toLocalDate()
+        val weekStart = occurrence.weekStart
+        val inWeek = if (onlyItsWeek && weekStart != null) {
+            items.filter { !date(it).isBefore(weekStart) && !date(it).isAfter(weekStart.plusDays(6)) }
+        } else {
+            items
+        }
+        val planned = occurrence.date
+        return inWeek.sortedWith(
+            compareByDescending<T> { type(it) == occurrence.event.type }
+                .thenBy { item -> planned?.let { Math.abs(ChronoUnit.DAYS.between(it, date(item))) } ?: 0L }
+                .thenByDescending(startTime),
+        )
     }
 
     /** Done and total occurrences of [week]. */

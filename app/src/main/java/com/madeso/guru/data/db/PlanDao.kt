@@ -58,6 +58,10 @@ interface PlanDao {
     @Query("DELETE FROM plan_event_logs WHERE eventId IN (:eventIds)")
     suspend fun deleteLogs(eventIds: List<Long>)
 
+    /** Unlinks [activityId] from whatever occurrence it was linked to. */
+    @Query("DELETE FROM plan_event_logs WHERE activityId = :activityId")
+    suspend fun unlinkActivity(activityId: Long)
+
     @Query("DELETE FROM plan_event_logs WHERE planId = :planId")
     suspend fun deleteAllLogs(planId: Long)
 

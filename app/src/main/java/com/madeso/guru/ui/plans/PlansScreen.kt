@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -35,6 +37,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -65,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Occurrence
 import com.madeso.guru.domain.OccurrenceState
 import com.madeso.guru.domain.PlanEventStatus
@@ -74,6 +78,8 @@ import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.MenuAction
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.intervals.IntervalBar
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -204,6 +210,7 @@ fun PlanScreen(
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]
     var selected by remember { mutableStateOf<Occurrence?>(null) }
+    var linking by remember { mutableStateOf<Occurrence?>(null) }
     var editingDetails by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var everLoaded by remember { mutableStateOf(false) }
@@ -287,6 +294,11 @@ fun PlanScreen(
                 }
                 occurrence.activityId?.let { id -> SheetAction(Icons.AutoMirrored.Filled.OpenInNew, "Open activity") { act { onOpenActivity(id) } } }
                 if (following) {
+                    if (occurrence.activityId == null) {
+                        SheetAction(Icons.Filled.Link, "Link activity…", supporting = "Mark it done with an activity you already recorded") {
+                            act { linking = occurrence }
+                        }
+                    }
                     if (occurrence.state != OccurrenceState.DONE) {
                         SheetAction(Icons.Filled.CheckCircle, "Mark done") { act { viewModel.setStatus(occurrence, PlanEventStatus.DONE) } }
                     }
@@ -305,6 +317,19 @@ fun PlanScreen(
                 SheetAction(Icons.Filled.Delete, "Delete event", destructive = true) { act { confirm = Confirm.DeleteEvent(occurrence.event.id) } }
             }
         }
+    }
+
+    linking?.let { occurrence ->
+        LinkActivityDialog(
+            occurrence = occurrence,
+            viewModel = viewModel,
+            locale = locale,
+            onDismiss = { linking = null },
+            onLink = { id ->
+                linking = null
+                viewModel.link(occurrence, id)
+            },
+        )
     }
 
     if (editingDetails) {
@@ -358,6 +383,60 @@ fun PlanScreen(
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** Picks an already recorded activity to link to [occurrence]; activities from its plan week are shown first. */
+@Composable
+private fun LinkActivityDialog(occurrence: Occurrence, viewModel: PlanViewModel, locale: Locale, onDismiss: () -> Unit, onLink: (Long) -> Unit) {
+    val activities by viewModel.activities.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val linked = viewModel.state.collectAsStateWithLifecycle().value?.details?.logs.orEmpty()
+        .mapNotNull { it.activityId }.toSet()
+    var onlyItsWeek by rememberSaveable { mutableStateOf(occurrence.weekStart != null) }
+    val zone = ZoneId.systemDefault()
+    val candidates = remember(activities, onlyItsWeek) {
+        Plans.linkCandidates(activities, occurrence, zone, onlyItsWeek, type = { it.type }, startTime = { it.startTime })
+    }
+    val timeFormat = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Link activity to ${Plans.occurrenceTitle(occurrence, locale)}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (occurrence.weekStart != null) {
+                    FilterChip(selected = onlyItsWeek, onClick = { onlyItsWeek = !onlyItsWeek }, label = { Text("Only week ${occurrence.event.week}") })
+                }
+                if (candidates.isEmpty()) {
+                    Text(
+                        if (onlyItsWeek) "No activities in that week." else "No activities yet.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(candidates, key = { it.id }) { activity ->
+                        ListItem(
+                            leadingContent = { Icon(activity.type.icon, contentDescription = null) },
+                            headlineContent = { Text(activity.type.label) },
+                            supportingContent = {
+                                Text(
+                                    listOfNotNull(
+                                        timeFormat.format(Instant.ofEpochMilli(activity.startTime).atZone(zone)),
+                                        Formatters.distance(activity.distanceMeters, settings.units),
+                                        Formatters.duration(activity.durationMs),
+                                        if (activity.id in linked) "linked elsewhere, moves here" else null,
+                                    ).joinToString(" · "),
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            modifier = Modifier.clickable { onLink(activity.id) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 private sealed interface Confirm {

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.PlanRepository
+import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.PlanEntity
 import com.madeso.guru.data.db.PlanEventEntity
 import com.madeso.guru.data.db.PlanWithDetails
@@ -135,6 +136,14 @@ class PlanViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel(
 
     fun setStatus(occurrence: Occurrence, status: PlanEventStatus?) = launch {
         repository.setStatus(planId, occurrence.event.id, occurrence.index, status)
+    }
+
+    /** Finished activities, to link one to an occurrence. */
+    val activities: StateFlow<List<ActivityEntity>> = container.activityRepository.observeFinished()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun link(occurrence: Occurrence, activityId: Long) = launch {
+        repository.linkActivity(planId, occurrence.event.id, occurrence.index, activityId)
     }
 
     /** Hands the occurrence to the Track screen, like a start preset. */

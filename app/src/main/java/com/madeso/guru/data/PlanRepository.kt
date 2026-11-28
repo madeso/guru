@@ -79,6 +79,15 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
         }
     }
 
+    /**
+     * Links an already recorded activity to an occurrence and marks it done. An activity belongs to one occurrence,
+     * so a link it had elsewhere moves here (that occurrence opens again).
+     */
+    suspend fun linkActivity(planId: Long, eventId: Long, occurrence: Int, activityId: Long) {
+        dao.unlinkActivity(activityId)
+        setStatus(planId, eventId, occurrence, PlanEventStatus.DONE, activityId)
+    }
+
     /** Links a tracked activity to the occurrence it was started for. */
     suspend fun markDone(eventId: Long, occurrence: Int, activityId: Long) {
         val event = dao.getEvent(eventId) ?: return
