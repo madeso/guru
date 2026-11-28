@@ -314,7 +314,14 @@ class HealthConnectManager(
                 continue
             }
             val result = importSession(session, granted)
-            run.add(result.activity.id, result.activity, SyncAction.IMPORTED, result.types, result.note)
+            run.add(
+                result.activity.id,
+                result.activity,
+                SyncAction.IMPORTED,
+                result.types,
+                result.note,
+                warning = HealthSync.importWarning(session.exerciseType),
+            )
             if (result.routeNeedsConsent) routesNeedingConsent++
             knownIds += session.metadata.id
             existing += start to end
@@ -431,6 +438,7 @@ class HealthConnectManager(
             action: SyncAction,
             types: Collection<HealthDataType> = emptyList(),
             message: String? = null,
+            warning: String? = null,
         ) {
             items += SyncRunItemEntity(
                 activityId = activityId,
@@ -439,6 +447,7 @@ class HealthConnectManager(
                 action = action.name,
                 types = types.sortedBy { it.ordinal }.joinToString(",") { it.name },
                 message = message,
+                warning = warning,
             )
         }
     }
@@ -690,6 +699,8 @@ class HealthConnectManager(
                     hcSessionId = session.metadata.id,
                     sourceApp = appLabel(packageName),
                     syncedAt = System.currentTimeMillis(),
+                    sourceExerciseType = session.exerciseType,
+                    sourceTitle = session.title?.takeIf { it.isNotBlank() },
                 ),
             )
             id

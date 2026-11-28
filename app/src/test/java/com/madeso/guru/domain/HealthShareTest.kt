@@ -36,4 +36,25 @@ class HealthShareTest {
         assertEquals(ActivityType.ICE_SKATE, HealthSync.activityType(ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING))
         assertEquals(ActivityType.OTHER, HealthSync.activityType(ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL))
     }
+
+    @Test
+    fun importWarningOnlyForOther() {
+        assertEquals(null, HealthSync.importWarning(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
+        assertEquals(
+            "Guru has no type matching \"Swimming pool\", so it was imported as Other",
+            HealthSync.importWarning(ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL),
+        )
+        assertEquals(
+            "The source app didn't say what kind of workout this was, so it was imported as Other",
+            HealthSync.importWarning(ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT),
+        )
+    }
+
+    @Test
+    fun warningsShowInRunStatusAndSummary() {
+        assertEquals(SyncStatus.WARNINGS, SyncHistory.status(listOf(SyncAction.IMPORTED), null, warnings = 1))
+        assertEquals(SyncStatus.SUCCESS, SyncHistory.status(listOf(SyncAction.IMPORTED), null, warnings = 0))
+        assertEquals(SyncStatus.PARTIAL, SyncHistory.status(listOf(SyncAction.IMPORTED, SyncAction.FAILED), null, warnings = 1))
+        assertEquals("2 imported, 1 warning", SyncHistory.summary(listOf(SyncAction.IMPORTED, SyncAction.IMPORTED), warnings = 1))
+    }
 }

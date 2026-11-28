@@ -233,6 +233,7 @@ fun DetailScreen(
                 val sessionId = healthSync?.hcSessionId
                 val canGetRoute = healthSync?.direction == HealthSyncEntity.IMPORTED && sessionId != null && points.isEmpty()
                 HealthConnectCard(
+                    activityType = current.type,
                     onGetRoute = if (canGetRoute) ({ sessionId?.let(routeLauncher::launch) }) else null,
                     sync = healthSync,
                     canSync = hc.enabled && HealthDataType.SESSION in hc.writeTypes,

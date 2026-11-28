@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -17,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.madeso.guru.data.db.HealthSyncEntity
+import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HealthDeleteBehavior
+import com.madeso.guru.domain.HealthSync
 import com.madeso.guru.ui.common.formatDateTime
 
 /** Whether deleting should also remove the Health Connect copy, given the user's choice when asked. */
@@ -56,6 +62,8 @@ fun HealthConnectCard(
     onSync: () -> Unit,
     onRemove: () -> Unit,
     onGetRoute: (() -> Unit)? = null,
+    /** The activity's current type; the fallback-to-Other warning goes away once the user picks another. */
+    activityType: ActivityType? = null,
 ) {
     val imported = sync?.direction == HealthSyncEntity.IMPORTED
     val synced = sync?.direction == HealthSyncEntity.EXPORTED && sync.status == HealthSyncEntity.SYNCED
@@ -74,6 +82,33 @@ fun HealthConnectCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
+            if (imported) {
+                // What the source app recorded, so a mismatched type is easy to spot.
+                val sourceType = sync.sourceExerciseType
+                val details = listOfNotNull(
+                    sourceType?.let { "Recorded as ${HealthSync.exerciseTypeName(it)}" },
+                    sync.sourceTitle?.let { "\u201c$it\u201d" },
+                )
+                if (details.isNotEmpty()) {
+                    Text(details.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
+                }
+                sourceType?.takeIf { activityType == ActivityType.OTHER }?.let { HealthSync.importWarning(it) }?.let { warning ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(
+                            Icons.Filled.Warning,
+                            contentDescription = "Warning",
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(16.dp).padding(top = 2.dp),
+                        )
+                        Text(
+                            "$warning. Pick the right type with Edit activity.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                }
+            }
             if (sync != null && sync.types.isNotEmpty() && !failed) {
                 Text(
                     typeLabels(sync.types),

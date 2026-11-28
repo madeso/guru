@@ -31,6 +31,7 @@ enum class SyncAction(val label: String, val failed: Boolean = false) {
 
 enum class SyncStatus(val label: String) {
     SUCCESS("Succeeded"),
+    WARNINGS("Succeeded with warnings"),
     PARTIAL("Partly failed"),
     FAILED("Failed"),
     NOTHING("Nothing to do"),
@@ -47,24 +48,26 @@ object SyncHistory {
     fun trigger(name: String): SyncTrigger = SyncTrigger.entries.firstOrNull { it.name == name } ?: SyncTrigger.MANUAL
     fun action(name: String): SyncAction = SyncAction.entries.firstOrNull { it.name == name } ?: SyncAction.FAILED
 
-    fun status(actions: List<SyncAction>, error: String?): SyncStatus {
+    fun status(actions: List<SyncAction>, error: String?, warnings: Int = 0): SyncStatus {
         val failed = actions.count { it.failed }
         val done = actions.count { !it.failed && it != SyncAction.SKIPPED }
         return when {
             error != null || (failed > 0 && done == 0) -> if (done > 0) SyncStatus.PARTIAL else SyncStatus.FAILED
             failed > 0 -> SyncStatus.PARTIAL
             done == 0 -> SyncStatus.NOTHING
+            warnings > 0 -> SyncStatus.WARNINGS
             else -> SyncStatus.SUCCESS
         }
     }
 
     /** E.g. "2 exported, 1 updated, 1 failed, 3 already in Guru". */
-    fun summary(actions: List<SyncAction>, skippedDuplicates: Int = 0): String {
+    fun summary(actions: List<SyncAction>, skippedDuplicates: Int = 0, warnings: Int = 0): String {
         val parts = SyncAction.entries.mapNotNull { action ->
             val count = actions.count { it == action }
             if (count == 0) null else "$count ${action.label.lowercase()}"
         }.toMutableList()
         if (skippedDuplicates > 0) parts += "$skippedDuplicates already in Guru"
+        if (warnings > 0) parts += if (warnings == 1) "1 warning" else "$warnings warnings"
         return parts.joinToString(", ").ifEmpty { "No activities" }
     }
 

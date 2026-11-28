@@ -46,6 +46,7 @@ data class SyncItemUi(
     val action: SyncAction,
     val types: List<HealthDataType>,
     val message: String?,
+    val warning: String? = null,
 )
 
 private fun SyncRunItemEntity.toUi() = SyncItemUi(
@@ -55,6 +56,7 @@ private fun SyncRunItemEntity.toUi() = SyncItemUi(
     action = SyncHistory.action(action),
     types = types.split(',').mapNotNull { name -> HealthDataType.entries.firstOrNull { it.name == name } },
     message = message,
+    warning = warning,
 )
 
 fun SyncRunWithItems.toUi(): SyncRunUi {
@@ -68,8 +70,8 @@ fun SyncRunWithItems.toUi(): SyncRunUi {
         trigger = SyncHistory.trigger(r.trigger),
         startedAt = r.startedAt,
         finishedAt = r.finishedAt,
-        status = SyncHistory.status(actions, r.error),
-        summary = SyncHistory.summary(actions, r.skipped),
+        status = SyncHistory.status(actions, r.error, items.count { it.warning != null }),
+        summary = SyncHistory.summary(actions, r.skipped, items.count { it.warning != null }),
         error = r.error,
         revertOf = r.revertOf,
         revertedBy = r.revertedBy,

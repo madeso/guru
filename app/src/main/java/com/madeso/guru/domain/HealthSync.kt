@@ -200,6 +200,17 @@ object HealthSync {
     fun exerciseTypeName(exerciseType: Int): String =
         exerciseTypeNames[exerciseType] ?: "Health Connect exercise type $exerciseType"
 
+    /**
+     * Why an imported workout of [exerciseType] ended up as [ActivityType.OTHER], or null when it got a real type.
+     * Shown as a sync warning and on the activity, so the user can pick the right type.
+     */
+    fun importWarning(exerciseType: Int): String? = when {
+        activityType(exerciseType) != ActivityType.OTHER -> null
+        exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT ->
+            "The source app didn't say what kind of workout this was, so it was imported as Other"
+        else -> "Guru has no type matching \"${exerciseTypeName(exerciseType)}\", so it was imported as Other"
+    }
+
     fun activityType(exerciseType: Int): ActivityType =
         preferredActivity[exerciseType]
             ?: ActivityType.entries.firstOrNull { exerciseType(it) == exerciseType }

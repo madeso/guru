@@ -126,6 +126,7 @@ private fun SyncRunCard(run: SyncRunUi, onClick: () -> Unit) {
 private fun StatusIcon(status: SyncStatus) {
     val (icon, color) = when (status) {
         SyncStatus.SUCCESS -> Icons.Filled.CheckCircle to MaterialTheme.colorScheme.primary
+        SyncStatus.WARNINGS -> Icons.Filled.Warning to MaterialTheme.colorScheme.tertiary
         SyncStatus.PARTIAL -> Icons.Filled.Warning to MaterialTheme.colorScheme.tertiary
         SyncStatus.FAILED -> Icons.Filled.Error to MaterialTheme.colorScheme.error
         SyncStatus.NOTHING -> Icons.Filled.RemoveCircleOutline to MaterialTheme.colorScheme.onSurfaceVariant
@@ -293,6 +294,17 @@ private fun ItemRow(item: SyncItemUi) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        item.warning?.let {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, contentDescription = "Warning", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(14.dp))
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
         }
         item.message?.let {
             Text(

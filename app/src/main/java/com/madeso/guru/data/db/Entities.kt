@@ -234,6 +234,10 @@ data class HealthSyncEntity(
     val error: String? = null,
     /** When the user last asked Health Connect for an imported workout's route; null if never. */
     val routeRequestedAt: Long? = null,
+    /** Health Connect exercise type an imported workout had in the source app. */
+    val sourceExerciseType: Int? = null,
+    /** Title the source app gave an imported workout, if any. */
+    val sourceTitle: String? = null,
 ) {
     companion object {
         const val EXPORTED = "EXPORTED"
@@ -304,6 +308,8 @@ data class SyncRunItemEntity(
     val types: String = "",
     /** Error for a failed item, or the reason an item was skipped. */
     val message: String? = null,
+    /** Something that worked but needs the user's attention, e.g. an import that fell back to Other. */
+    val warning: String? = null,
 )
 
 data class SyncRunWithItems(
