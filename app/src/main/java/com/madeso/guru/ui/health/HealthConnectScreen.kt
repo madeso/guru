@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 fun HealthConnectScreen(
     onBack: () -> Unit,
     onOpenPrivacy: () -> Unit,
+    onOpenHistory: () -> Unit,
     viewModel: HealthConnectViewModel = viewModel(factory = HealthConnectViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -211,6 +212,7 @@ fun HealthConnectScreen(
                 "$exportedCount activities shared" +
                     (hc.lastSyncAt?.let { " • last synced ${formatDateTime(it)}" } ?: ""),
             )
+            OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) { Text("Sync history") }
             OutlinedButton(
                 onClick = {
                     try {

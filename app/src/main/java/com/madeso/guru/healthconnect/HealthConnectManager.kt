@@ -29,11 +29,19 @@ import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.db.HealthSyncEntity
+import com.madeso.guru.data.db.SyncRunEntity
+import com.madeso.guru.data.db.SyncRunItemEntity
+import com.madeso.guru.data.db.SyncRunWithItems
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
 import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HealthSync
+import com.madeso.guru.domain.SyncAction
+import com.madeso.guru.domain.SyncHistory
+import com.madeso.guru.domain.SyncItem
+import com.madeso.guru.domain.SyncOperation
+import com.madeso.guru.domain.SyncTrigger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,6 +65,7 @@ class HealthConnectManager(
 ) {
     private val activityDao = database.activityDao()
     private val syncDao = database.healthSyncDao()
+    private val runDao = database.syncRunDao()
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
 
     /** Serializes exports, removals and imports so they never race on the same activity. */
@@ -83,32 +92,48 @@ class HealthConnectManager(
         }
     }
 
+    fun observeHistory(): Flow<List<SyncRunWithItems>> = runDao.observeAll()
+
+    fun observeRun(id: Long): Flow<SyncRunWithItems?> = runDao.observe(id)
+
+    suspend fun clearHistory() = runDao.deleteAll()
+
     /** Exports [activityId] if the user turned on automatic sync. */
     suspend fun onActivityFinished(activityId: Long) {
         val hc = settings.current().healthConnect
-        if (hc.enabled && hc.autoSync && hc.writeTypes.isNotEmpty() && isAvailable) export(activityId)
+        if (hc.enabled && hc.autoSync && hc.writeTypes.isNotEmpty() && isAvailable) export(activityId, SyncTrigger.AUTO)
     }
 
     /** Writes the activity to Health Connect; returns an error message or null on success. */
-    suspend fun export(activityId: Long): String? = mutex.withLock { exportLocked(activityId) }
+    suspend fun export(activityId: Long, trigger: SyncTrigger = SyncTrigger.MANUAL): String? = mutex.withLock {
+        val run = RunRecorder(SyncOperation.EXPORT, trigger)
+        exportLocked(activityId, run).also { save(run) }
+    }
 
-    /** Exports [ids] one by one; returns the number that failed. */
+    /** Exports [ids] one by one as a single run; returns the number that failed. */
     suspend fun exportAll(ids: List<Long>, onProgress: (Int) -> Unit = {}): Int = mutex.withLock {
+        val run = RunRecorder(SyncOperation.EXPORT, SyncTrigger.MANUAL)
         var failed = 0
         ids.forEachIndexed { index, id ->
-            if (exportLocked(id) != null) failed++
+            if (exportLocked(id, run) != null) failed++
             onProgress(index + 1)
         }
+        save(run)
         failed
     }
 
-    /** Every failure is recorded in the error log, so failed syncs show up on the troubleshooting screen. */
-    private suspend fun exportLocked(activityId: Long): String? {
+    /**
+     * Every outcome is added to [run]; failures are also recorded in the error log, so failed syncs show up on
+     * the troubleshooting screen.
+     */
+    private suspend fun exportLocked(activityId: Long, run: RunRecorder): String? {
+        val activity = activityDao.get(activityId)
         suspend fun fail(message: String): String {
             errorLog.record(SOURCE_EXPORT, message, details = "Activity $activityId")
+            run.add(activityId, activity, SyncAction.FAILED, message = message)
             return message
         }
-        val activity = activityDao.get(activityId) ?: return fail("Activity not found")
+        if (activity == null) return fail("Activity not found")
         val endTime = activity.endTime ?: return fail("Activity is still being tracked")
         val previous = syncDao.get(activityId)
         if (previous?.direction == HealthSyncEntity.IMPORTED) return fail("Imported activities are not exported")
@@ -142,10 +167,14 @@ class HealthConnectManager(
                 ),
             )
             settings.setHealthConnectLastSync(now)
+            // A failed export keeps the record ids of an earlier one, so those are updates too.
+            val action = if (previous?.recordIds.isNullOrEmpty()) SyncAction.EXPORTED else SyncAction.UPDATED
+            run.add(activityId, activity, action, writtenTypes)
             null
         } catch (e: Exception) {
             val message = e.message ?: e.javaClass.simpleName
             errorLog.record(SOURCE_EXPORT, e, details = "Activity $activityId, types ${types.joinToString(",") { it.name }}")
+            run.add(activityId, activity, SyncAction.FAILED, types, message)
             syncDao.upsert(
                 (previous ?: HealthSyncEntity(activityId, HealthSyncEntity.EXPORTED, HealthSyncEntity.FAILED, syncedAt = 0))
                     .copy(status = HealthSyncEntity.FAILED, error = message, syncedAt = System.currentTimeMillis()),
@@ -155,36 +184,62 @@ class HealthConnectManager(
     }
 
     /** Removes what Guru wrote for [activityId] from Health Connect; returns an error message or null. */
-    suspend fun remove(activityId: Long): String? = mutex.withLock {
-        val sync = syncDao.get(activityId) ?: return@withLock null
-        if (sync.direction != HealthSyncEntity.EXPORTED) {
-            return@withLock "Imported activities belong to ${sync.sourceApp ?: "another app"}"
+    suspend fun remove(activityId: Long, trigger: SyncTrigger = SyncTrigger.MANUAL): String? = mutex.withLock {
+        // Nothing was shared, so there is nothing to remove or record.
+        if (syncDao.get(activityId) == null) return@withLock null
+        val run = RunRecorder(SyncOperation.REMOVE, trigger)
+        removeLocked(activityId, run).also { save(run) }
+    }
+
+    private suspend fun removeLocked(activityId: Long, run: RunRecorder): String? {
+        val activity = activityDao.get(activityId)
+        val sync = syncDao.get(activityId)
+        if (sync == null) {
+            run.add(activityId, activity, SyncAction.SKIPPED, message = "Not in Health Connect")
+            return null
         }
-        try {
+        val types = parseTypes(sync.types)
+        if (sync.direction != HealthSyncEntity.EXPORTED) {
+            val message = "Imported activities belong to ${sync.sourceApp ?: "another app"}"
+            errorLog.record(SOURCE_REMOVE, message, details = "Activity $activityId")
+            run.add(activityId, activity, SyncAction.FAILED, types, message)
+            return message
+        }
+        return try {
             deleteRecordIds(parseRecordIds(sync.recordIds))
             syncDao.delete(activityId)
+            run.add(activityId, activity, SyncAction.REMOVED, types)
             null
         } catch (e: Exception) {
             errorLog.record(SOURCE_REMOVE, e, details = "Activity $activityId")
-            e.message ?: e.javaClass.simpleName
+            val message = e.message ?: e.javaClass.simpleName
+            run.add(activityId, activity, SyncAction.FAILED, types, message)
+            message
         }
     }
 
     /** Deletes every record Guru has written to Health Connect (Health Connect limits this to our own data). */
-    suspend fun removeAll(): String? = mutex.withLock {
+    suspend fun removeAll(trigger: SyncTrigger = SyncTrigger.MANUAL): String? = mutex.withLock {
+        val run = RunRecorder(SyncOperation.REMOVE, trigger)
         val granted = grantedPermissions()
-        try {
+        val exported = syncDao.getExported()
+        val result = try {
             for (recordClass in RECORD_CLASSES.values) {
                 if (HealthPermission.getWritePermission(recordClass) in granted) {
                     client.deleteRecords(recordClass, TimeRangeFilter.after(Instant.EPOCH))
                 }
             }
             syncDao.deleteExported()
+            for (sync in exported) {
+                run.add(sync.activityId, activityDao.get(sync.activityId), SyncAction.REMOVED, parseTypes(sync.types))
+            }
             null
         } catch (e: Exception) {
             errorLog.record(SOURCE_REMOVE, e, details = "Removing all Guru data")
-            e.message ?: e.javaClass.simpleName
+            (e.message ?: e.javaClass.simpleName).also { run.error = it }
         }
+        save(run)
+        result
     }
 
     /**
@@ -192,15 +247,19 @@ class HealthConnectManager(
      * those Guru exported) and sessions imported before are skipped.
      */
     suspend fun import(allHistory: Boolean): ImportResult = mutex.withLock {
+        val run = RunRecorder(SyncOperation.IMPORT, SyncTrigger.MANUAL)
         try {
-            importLocked(allHistory)
+            importLocked(allHistory, run)
         } catch (e: Exception) {
             errorLog.record(SOURCE_IMPORT, e, details = if (allHistory) "All history" else "Recent sessions")
+            run.error = e.message ?: e.javaClass.simpleName
             throw e
+        } finally {
+            save(run)
         }
     }
 
-    private suspend fun importLocked(allHistory: Boolean): ImportResult {
+    private suspend fun importLocked(allHistory: Boolean, run: RunRecorder): ImportResult {
         val granted = grantedPermissions()
         check(HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
             "Permission to read exercise sessions was not granted"
@@ -220,15 +279,127 @@ class HealthConnectManager(
             val end = session.endTime.toEpochMilli()
             if (session.metadata.id in knownIds || end <= start || HealthSync.isDuplicate(start, end, existing)) {
                 duplicates++
+                run.skipped = duplicates
                 continue
             }
-            importSession(session, granted)
+            val (activity, types) = importSession(session, granted)
+            run.add(activity.id, activity, SyncAction.IMPORTED, types)
             knownIds += session.metadata.id
             existing += start to end
             imported++
         }
         return ImportResult(imported, duplicates)
     }
+
+    /**
+     * Undoes sync run [runId] (see [SyncHistory.revertDescription]) as a new run; returns an error message or
+     * null. The run is only marked as reverted when nothing failed, so a partly failed revert can be retried.
+     */
+    suspend fun revert(runId: Long): String? = mutex.withLock {
+        val original = runDao.get(runId) ?: return@withLock "Sync not found"
+        val operation = SyncHistory.operation(original.run.operation)
+        val items = original.items.map { SyncItem(it.activityId, SyncHistory.action(it.action)) }
+        val inverse = SyncHistory.revertOperation(operation)
+        if (inverse == null || !SyncHistory.canRevert(operation, items, original.run.revertedBy)) {
+            return@withLock "This sync can't be reverted"
+        }
+        val run = RunRecorder(inverse, SyncTrigger.REVERT, revertOf = runId)
+        for (activityId in SyncHistory.revertableItems(operation, items)) {
+            when (operation) {
+                SyncOperation.EXPORT -> removeLocked(activityId, run)
+                SyncOperation.REMOVE -> if (activityDao.get(activityId) == null) {
+                    run.add(activityId, null, SyncAction.SKIPPED, message = "No longer in Guru")
+                } else {
+                    exportLocked(activityId, run)
+                }
+                SyncOperation.IMPORT -> undoImportLocked(activityId, original.items, run)
+                SyncOperation.UNDO_IMPORT -> Unit
+            }
+        }
+        val newId = save(run)
+        val failed = run.items.count { SyncHistory.action(it.action).failed }
+        when {
+            failed > 0 -> "$failed of ${run.items.size} could not be reverted"
+            newId == null -> "Could not save the sync history"
+            else -> {
+                runDao.markReverted(runId, newId)
+                if (run.items.all { SyncHistory.action(it.action) == SyncAction.SKIPPED }) {
+                    "Nothing left to revert"
+                } else {
+                    null
+                }
+            }
+        }
+    }
+
+    private suspend fun undoImportLocked(activityId: Long, originalItems: List<SyncRunItemEntity>, run: RunRecorder) {
+        val activity = activityDao.get(activityId)
+        val sync = syncDao.get(activityId)
+        val recorded = originalItems.firstOrNull { it.activityId == activityId }
+        // Ids are reused after deletion, so make sure this is still the activity that was imported.
+        if (activity == null || sync?.direction != HealthSyncEntity.IMPORTED || activity.startTime != recorded?.activityStart) {
+            run.add(activityId, activity, SyncAction.SKIPPED, message = "No longer in Guru")
+            return
+        }
+        try {
+            activityDao.delete(activityId)
+            run.add(activityId, activity, SyncAction.DELETED, parseTypes(sync.types))
+        } catch (e: Exception) {
+            errorLog.record(SOURCE_REVERT, e, details = "Deleting imported activity $activityId")
+            run.add(activityId, activity, SyncAction.FAILED, message = e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Collects what a sync run does; [save] stores it in the sync history. */
+    private class RunRecorder(val operation: SyncOperation, val trigger: SyncTrigger, val revertOf: Long? = null) {
+        val startedAt = System.currentTimeMillis()
+        val items = mutableListOf<SyncRunItemEntity>()
+        var error: String? = null
+        var skipped = 0
+
+        fun add(
+            activityId: Long?,
+            activity: ActivityEntity?,
+            action: SyncAction,
+            types: Collection<HealthDataType> = emptyList(),
+            message: String? = null,
+        ) {
+            items += SyncRunItemEntity(
+                activityId = activityId,
+                activityType = activity?.type?.name,
+                activityStart = activity?.startTime,
+                action = action.name,
+                types = types.sortedBy { it.ordinal }.joinToString(",") { it.name },
+                message = message,
+            )
+        }
+    }
+
+    /** Stores [run]; returns its id, or null if it couldn't be stored (which is only logged). */
+    private suspend fun save(run: RunRecorder): Long? = try {
+        database.withTransaction {
+            val id = runDao.insertRun(
+                SyncRunEntity(
+                    operation = run.operation.name,
+                    trigger = run.trigger.name,
+                    startedAt = run.startedAt,
+                    finishedAt = System.currentTimeMillis(),
+                    error = run.error,
+                    skipped = run.skipped,
+                    revertOf = run.revertOf,
+                ),
+            )
+            runDao.insertItems(run.items.map { it.copy(runId = id) })
+            runDao.prune(SyncHistory.MAX_RUNS)
+            id
+        }
+    } catch (e: Exception) {
+        errorLog.record("Sync history", e)
+        null
+    }
+
+    private fun parseTypes(value: String): List<HealthDataType> =
+        value.split(',').mapNotNull { name -> HealthDataType.entries.firstOrNull { it.name == name } }
 
     /** Copies the latest Health Connect weight into the profile when the user enabled it. */
     suspend fun refreshWeight(): Double? {
@@ -357,7 +528,10 @@ class HealthConnectManager(
             }
     }
 
-    private suspend fun importSession(session: ExerciseSessionRecord, granted: Set<String>) {
+    private suspend fun importSession(
+        session: ExerciseSessionRecord,
+        granted: Set<String>,
+    ): Pair<ActivityEntity, List<HealthDataType>> {
         val packageName = session.metadata.dataOrigin.packageName
         val range = TimeRangeFilter.between(session.startTime, session.endTime)
         val origins = setOf(DataOrigin(packageName))
@@ -403,20 +577,19 @@ class HealthConnectManager(
             if (calories != null) add(HealthDataType.CALORIES)
         }
 
-        database.withTransaction {
-            val id = activityDao.insert(
-                ActivityEntity(
-                    type = HealthSync.activityType(session.exerciseType),
-                    startTime = start,
-                    endTime = end,
-                    durationMs = end - start,
-                    distanceMeters = distance ?: 0.0,
-                    avgHeartRate = heartRate.takeIf { it.isNotEmpty() }?.map { it.beatsPerMinute }?.average()?.toInt(),
-                    maxHeartRate = heartRate.maxOfOrNull { it.beatsPerMinute }?.toInt(),
-                    steps = steps,
-                    calories = calories,
-                ),
-            )
+        val entity = ActivityEntity(
+            type = HealthSync.activityType(session.exerciseType),
+            startTime = start,
+            endTime = end,
+            durationMs = end - start,
+            distanceMeters = distance ?: 0.0,
+            avgHeartRate = heartRate.takeIf { it.isNotEmpty() }?.map { it.beatsPerMinute }?.average()?.toInt(),
+            maxHeartRate = heartRate.maxOfOrNull { it.beatsPerMinute }?.toInt(),
+            steps = steps,
+            calories = calories,
+        )
+        val id = database.withTransaction {
+            val id = activityDao.insert(entity)
             activityDao.insertPoints(
                 route.map {
                     TrackPointEntity(
@@ -447,7 +620,9 @@ class HealthConnectManager(
                     syncedAt = System.currentTimeMillis(),
                 ),
             )
+            id
         }
+        return entity.copy(id = id) to importedTypes
     }
 
     private suspend fun <T : Record> readAll(
@@ -498,6 +673,7 @@ class HealthConnectManager(
         private const val SOURCE_IMPORT = "Health Connect import"
         private const val SOURCE_WEIGHT = "Health Connect weight"
         private const val SOURCE_PERMISSIONS = "Health Connect permissions"
+        private const val SOURCE_REVERT = "Health Connect revert"
         const val ACTION_MANAGE_HEALTH_PERMISSIONS = "android.health.connect.action.MANAGE_HEALTH_PERMISSIONS"
         private const val PERMISSION_READ_EXERCISE_ROUTES = "android.permission.health.READ_EXERCISE_ROUTES"
         const val HISTORY_PERMISSION = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY

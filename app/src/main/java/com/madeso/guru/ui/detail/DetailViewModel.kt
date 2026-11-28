@@ -14,6 +14,7 @@ import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.toRoutePoint
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.domain.SyncTrigger
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,7 +85,7 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
     /** Deletes the activity, first removing it from Health Connect if asked; returns an error message on failure. */
     suspend fun delete(alsoFromHealthConnect: Boolean): String? {
         if (alsoFromHealthConnect) {
-            container.healthConnect.remove(activityId)?.let { return "Could not remove from Health Connect: $it" }
+            container.healthConnect.remove(activityId, SyncTrigger.ACTIVITY_DELETED)?.let { return "Could not remove from Health Connect: $it" }
         }
         container.activityRepository.delete(activityId)
         return null

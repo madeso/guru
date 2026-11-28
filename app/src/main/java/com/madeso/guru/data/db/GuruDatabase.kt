@@ -32,8 +32,10 @@ class Converters {
         HealthSyncEntity::class,
         StartPresetEntity::class,
         ErrorLogEntity::class,
+        SyncRunEntity::class,
+        SyncRunItemEntity::class,
     ],
-    version = 9,
+    version = 10,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -43,6 +45,7 @@ class Converters {
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
 )
 @TypeConverters(Converters::class)
@@ -53,6 +56,7 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun healthSyncDao(): HealthSyncDao
     abstract fun startPresetDao(): StartPresetDao
     abstract fun errorLogDao(): ErrorLogDao
+    abstract fun syncRunDao(): SyncRunDao
 
     companion object {
         fun create(context: Context): GuruDatabase =

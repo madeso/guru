@@ -22,6 +22,9 @@ interface HealthSyncDao {
     @Query("DELETE FROM health_connect_sync WHERE direction = 'EXPORTED'")
     suspend fun deleteExported()
 
+    @Query("SELECT * FROM health_connect_sync WHERE direction = 'EXPORTED'")
+    suspend fun getExported(): List<HealthSyncEntity>
+
     @Query("SELECT hcSessionId FROM health_connect_sync WHERE hcSessionId IS NOT NULL")
     suspend fun knownSessionIds(): List<String>
 

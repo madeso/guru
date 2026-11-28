@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.ErrorReport
 
@@ -251,3 +252,58 @@ data class ErrorLogEntity(
 ) {
     fun toReport() = ErrorReport(id, time, source, message, exception, stackTrace, details)
 }
+
+/** One Health Connect sync run (an export, import or removal), kept for the sync history screen. */
+@Entity(tableName = "sync_runs", indices = [Index("startedAt")])
+data class SyncRunEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** [com.madeso.guru.domain.SyncOperation] name. */
+    val operation: String,
+    /** [com.madeso.guru.domain.SyncTrigger] name. */
+    val trigger: String,
+    val startedAt: Long,
+    val finishedAt: Long,
+    /** Error that stopped the whole run, e.g. a missing permission. */
+    val error: String? = null,
+    /** Sessions an import skipped because they were already in Guru. */
+    val skipped: Int = 0,
+    /** Run this one reverted. */
+    val revertOf: Long? = null,
+    /** Run that reverted this one. */
+    val revertedBy: Long? = null,
+)
+
+/** What a sync run did to one activity. The activity isn't a foreign key, so history outlives deletions. */
+@Entity(
+    tableName = "sync_run_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = SyncRunEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["runId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("runId")],
+)
+data class SyncRunItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val runId: Long = 0,
+    val activityId: Long?,
+    /** Type and start of the activity when the run happened, so deleted activities can still be described. */
+    /** [ActivityType] name. */
+    val activityType: String?,
+    val activityStart: Long?,
+    /** [com.madeso.guru.domain.SyncAction] name. */
+    val action: String,
+    /** Comma separated [com.madeso.guru.domain.HealthDataType] names. */
+    val types: String = "",
+    /** Error for a failed item, or the reason an item was skipped. */
+    val message: String? = null,
+)
+
+data class SyncRunWithItems(
+    @Embedded val run: SyncRunEntity,
+    @Relation(parentColumn = "id", entityColumn = "runId")
+    val items: List<SyncRunItemEntity>,
+)
