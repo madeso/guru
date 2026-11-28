@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +66,7 @@ fun HealthConnectScreen(
     val pending by viewModel.pendingExport.collectAsStateWithLifecycle()
     val exportedCount by viewModel.exportedCount.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val sourceApps by viewModel.sourceApps.collectAsStateWithLifecycle()
     val hc = settings.healthConnect
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -143,6 +147,11 @@ fun HealthConnectScreen(
 
                 HorizontalDivider()
                 SectionTitle("Read from Health Connect")
+                PreferredSourceSetting(
+                    selected = hc.preferredSourceApp,
+                    apps = sourceApps,
+                    onSelect = viewModel::setPreferredSourceApp,
+                )
                 SwitchRow(
                     "Use latest weight",
                     "Replaces the weight in your profile with the newest weight in Health Connect for calorie estimates.",
@@ -353,3 +362,40 @@ fun HealthPrivacyScreen(onBack: () -> Unit) {
         }
     }
 }
+
+/**
+ * Which app's version of a workout is imported when several apps recorded it. Without a choice the version
+ * with a route wins. Apps are those imported workouts came from so far.
+ */
+@Composable
+private fun PreferredSourceSetting(selected: String?, apps: List<String>, onSelect: (String?) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("When several apps recorded the same workout", style = MaterialTheme.typography.bodyLarge)
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selected?.let { "Prefer $it" } ?: "Prefer the version with a route")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text("Prefer the version with a route") }, onClick = {
+                    onSelect(null)
+                    expanded = false
+                })
+                for (app in (apps + listOfNotNull(selected)).distinct()) {
+                    DropdownMenuItem(text = { Text("Prefer $app") }, onClick = {
+                        onSelect(app)
+                        expanded = false
+                    })
+                }
+            }
+        }
+        Text(
+            "Used by Import. Without the preferred app, the version with a route wins, then the longest. You can " +
+                "also switch a single activity with Choose source." +
+                if (apps.isEmpty()) " Apps appear here once workouts have been imported from them." else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+

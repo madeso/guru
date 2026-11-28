@@ -54,6 +54,7 @@ import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.ui.common.WeatherCard
+import com.madeso.guru.ui.health.ChooseSourceDialog
 import com.madeso.guru.ui.health.HealthConnectCard
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
@@ -97,6 +98,7 @@ fun DetailScreen(
         }
     }
     var confirmDelete by remember { mutableStateOf(false) }
+    var chooseSource by remember { mutableStateOf(false) }
     var confirmSaveRoute by remember { mutableStateOf(false) }
     var routeName by remember { mutableStateOf("") }
     val healthSync by viewModel.healthSync.collectAsStateWithLifecycle()
@@ -230,11 +232,13 @@ fun DetailScreen(
             GearCard(gear, settings.units)
             val hc = settings.healthConnect
             if (viewModel.healthConnectAvailable && (hc.enabled || healthSync != null)) {
-                val sessionId = healthSync?.hcSessionId
+                // A combined workout may have its route from another copy than the workout itself.
+                val sessionId = healthSync?.routeSessionId ?: healthSync?.hcSessionId
                 val canGetRoute = healthSync?.direction == HealthSyncEntity.IMPORTED && sessionId != null && points.isEmpty()
                 HealthConnectCard(
                     activityType = current.type,
                     onGetRoute = if (canGetRoute) ({ sessionId?.let(routeLauncher::launch) }) else null,
+                    onChooseSource = if (healthSync?.direction == HealthSyncEntity.IMPORTED) ({ chooseSource = true }) else null,
                     sync = healthSync,
                     canSync = hc.enabled && HealthDataType.SESSION in hc.writeTypes,
                     onSync = {
@@ -329,6 +333,20 @@ fun DetailScreen(
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { confirmSaveRoute = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (chooseSource) {
+        ChooseSourceDialog(
+            load = viewModel::sourceAlternatives,
+            onChoose = { choice, description ->
+                chooseSource = false
+                scope.launch {
+                    val error = viewModel.replaceSource(choice)
+                    Toast.makeText(context, error ?: description, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { chooseSource = false },
         )
     }
 

@@ -30,7 +30,110 @@ enum class ShareState(val label: String, val shared: Boolean = false) {
     NEEDS_SESSIONS("Not shared: needs exercise sessions"),
 }
 
+/** Whether a Health Connect workout comes with a GPS route Guru can read. */
+enum class RouteAvailability(val label: String) {
+    POINTS("Route"),
+    NEEDS_CONSENT("Route (needs your consent)"),
+    NONE("No route"),
+}
+
+/** One app's version of a workout in Health Connect, to choose between versions of the same workout. */
+data class SessionCandidate(
+    val id: String,
+    val start: Long,
+    val end: Long,
+    /** Name of the app that wrote it. */
+    val app: String,
+    val route: RouteAvailability,
+)
+
+/** One app's copy of a workout, with the kinds of data it has ([RouteAvailability] decides [HealthDataType.ROUTE]). */
+data class MergeCandidate(val id: String, val app: String, val types: Set<HealthDataType>, val route: RouteAvailability)
+
+/**
+ * Which copy of a workout supplies what: [base] gives the activity type and times, and each [sources] entry the
+ * session id a kind of data comes from (null: none).
+ */
+data class MergeChoice(val base: String, val sources: Map<HealthDataType, String?>) {
+    companion object {
+        /** Data that can come from a different app than the workout itself. */
+        val MERGEABLE = listOf(
+            HealthDataType.ROUTE,
+            HealthDataType.HEART_RATE,
+            HealthDataType.DISTANCE,
+            HealthDataType.STEPS,
+            HealthDataType.CALORIES,
+        )
+
+        /** Everything from one copy. */
+        fun single(id: String) = MergeChoice(id, MERGEABLE.associateWith { id })
+    }
+}
+
 object HealthSync {
+    /**
+     * A starting point for combining [candidates] (best first): each kind of data from [base] when it has it,
+     * otherwise from the first copy that does. A readable route beats one that needs consent.
+     */
+    fun defaultMerge(candidates: List<MergeCandidate>, base: String): MergeChoice {
+        val baseCandidate = candidates.firstOrNull { it.id == base }
+        val sources = MergeChoice.MERGEABLE.associateWith { type ->
+            if (type == HealthDataType.ROUTE) {
+                candidates.filter { it.route != RouteAvailability.NONE }
+                    .minByOrNull { if (it.id == base) -1 else it.route.ordinal }?.id
+            } else if (baseCandidate != null && type in baseCandidate.types) {
+                base
+            } else {
+                candidates.firstOrNull { type in it.types }?.id
+            }
+        }
+        return MergeChoice(base, sources)
+    }
+
+    /** Stores which app supplied which data of a combined workout, e.g. "ROUTE=Strava;HEART_RATE=Fitbit". */
+    fun encodeParts(parts: Map<HealthDataType, String>): String =
+        parts.entries.sortedBy { it.key.ordinal }.joinToString(";") { "${it.key.name}=${it.value.replace(";", ",")}" }
+
+    fun decodeParts(value: String?): Map<HealthDataType, String> =
+        value.orEmpty().split(';').mapNotNull { part ->
+            val type = HealthDataType.entries.firstOrNull { it.name == part.substringBefore('=', "") }
+            val app = part.substringAfter('=', "")
+            if (type == null || app.isBlank()) null else type to app
+        }.toMap()
+
+    /** E.g. "GPS routes from Strava, heart rate from Fitbit". */
+    fun describeParts(parts: Map<HealthDataType, String>): String =
+        parts.entries.sortedBy { it.key.ordinal }.joinToString(", ") { (type, app) ->
+            val name = type.label.replaceFirstChar { it.lowercase() }
+            "$name from $app"
+        }.replaceFirstChar { it.uppercase() }
+
+    /**
+     * Best version first: from [preferredApp], then with a route Guru can read, then one needing consent, then
+     * the longest.
+     */
+    fun candidateOrder(preferredApp: String?): Comparator<SessionCandidate> =
+        compareBy<SessionCandidate> { preferredApp == null || it.app != preferredApp }
+            .thenBy { it.route.ordinal }
+            .thenByDescending { it.end - it.start }
+
+    /**
+     * Groups [candidates] that are the same workout (see [isDuplicate]) and keeps the best of each group
+     * ([candidateOrder]); returns the ids to import. Several apps often record one workout, e.g. a watch app
+     * without GPS and a phone app with the route.
+     */
+    fun pickPreferred(candidates: List<SessionCandidate>, preferredApp: String?): Set<String> {
+        val groups = mutableListOf<MutableList<SessionCandidate>>()
+        for (candidate in candidates.sortedBy { it.start }) {
+            val group = groups.firstOrNull { group ->
+                group.any { overlapFraction(candidate.start, candidate.end, it.start, it.end) > DUPLICATE_OVERLAP }
+            }
+            if (group != null) group += candidate else groups += mutableListOf(candidate)
+        }
+        val order = candidateOrder(preferredApp)
+        return groups.map { group -> group.minWith(order).id }.toSet()
+    }
+
     /** Whether [type] is written, given the types the user [enabled] and those Health Connect [granted]. */
     fun shareState(type: HealthDataType, enabled: Set<HealthDataType>, granted: Set<HealthDataType>): ShareState = when {
         type !in enabled -> ShareState.OFF

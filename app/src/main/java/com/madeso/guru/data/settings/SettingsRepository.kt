@@ -55,6 +55,8 @@ data class HealthConnectSettings(
     val readWeight: Boolean = false,
     val deleteBehavior: HealthDeleteBehavior = HealthDeleteBehavior.ASK,
     val lastSyncAt: Long? = null,
+    /** App whose version wins when several apps recorded the same workout; null prefers versions with a route. */
+    val preferredSourceApp: String? = null,
 )
 
 data class AppSettings(
@@ -144,6 +146,7 @@ class SettingsRepository(context: Context) {
         val HC_READ_WEIGHT = booleanPreferencesKey("health_connect_read_weight")
         val HC_DELETE = stringPreferencesKey("health_connect_delete_behavior")
         val HC_LAST_SYNC = longPreferencesKey("health_connect_last_sync")
+        val HC_PREFERRED_APP = stringPreferencesKey("health_connect_preferred_source_app")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -187,6 +190,7 @@ class SettingsRepository(context: Context) {
                 readWeight = prefs[Keys.HC_READ_WEIGHT] ?: false,
                 deleteBehavior = prefs[Keys.HC_DELETE].toEnum(HealthDeleteBehavior.ASK),
                 lastSyncAt = prefs[Keys.HC_LAST_SYNC],
+                preferredSourceApp = prefs[Keys.HC_PREFERRED_APP],
             ),
         )
     }
@@ -234,6 +238,8 @@ class SettingsRepository(context: Context) {
     suspend fun setHealthConnectDeleteBehavior(value: HealthDeleteBehavior) =
         dataStore.edit { it[Keys.HC_DELETE] = value.name }
     suspend fun setHealthConnectLastSync(value: Long) = dataStore.edit { it[Keys.HC_LAST_SYNC] = value }
+    suspend fun setHealthConnectPreferredApp(value: String?) =
+        dataStore.edit { if (value == null) it.remove(Keys.HC_PREFERRED_APP) else it[Keys.HC_PREFERRED_APP] = value }
 
     /** The user's saved providers (custom ones and edited built-ins) and the selected id. */
     private fun Preferences.tileProviders(): Pair<List<TileProvider>, String> {

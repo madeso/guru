@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.domain.ActivityCategory
 import com.madeso.guru.domain.ActivityFilter
+import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.FilterPeriod
 import com.madeso.guru.domain.HealthStatus
@@ -78,6 +79,7 @@ fun ActivityFilterSheet(
     types: Set<ActivityType>,
     gear: List<GearUsage>,
     healthStatuses: Set<HealthStatus>,
+    sources: Set<String>,
     onChange: (ActivityFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -149,6 +151,29 @@ fun ActivityFilterSheet(
                 }
                 Text(
                     "Shows activities that used any of the chosen gear.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // Guru first, then the apps workouts came from; a chosen source stays visible so it can be removed.
+            val sourceOptions = (sources + filter.sources).sortedWith(
+                compareBy<String> { it != ActivityFilters.GURU_SOURCE }.thenBy { it.lowercase() },
+            )
+            if (sourceOptions.size > 1 || filter.sources.isNotEmpty()) {
+                SectionTitle("Source")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (source in sourceOptions) {
+                        val selected = source in filter.sources
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onChange(filter.copy(sources = if (selected) filter.sources - source else filter.sources + source)) },
+                            label = { Text(ActivityFilters.sourceLabel(source)) },
+                        )
+                    }
+                }
+                Text(
+                    "Imported workouts are listed by the app that recorded them, as Health Connect reports it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -254,6 +279,9 @@ fun ActiveFilterChips(
         }
         for (item in gear.filter { it.gear.id in filter.gearIds }) {
             RemovableChip(item.gear.name, onOpen) { onChange(filter.copy(gearIds = filter.gearIds - item.gear.id)) }
+        }
+        for (source in filter.sources.sorted()) {
+            RemovableChip(ActivityFilters.sourceLabel(source), onOpen) { onChange(filter.copy(sources = filter.sources - source)) }
         }
         for (status in HealthStatus.entries.filter { it in filter.healthStatuses }) {
             RemovableChip(status.label, onOpen) { onChange(filter.copy(healthStatuses = filter.healthStatuses - status)) }

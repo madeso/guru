@@ -238,6 +238,10 @@ data class HealthSyncEntity(
     val sourceExerciseType: Int? = null,
     /** Title the source app gave an imported workout, if any. */
     val sourceTitle: String? = null,
+    /** Session the route of a combined workout came from, when it isn't [hcSessionId]; Get route asks for this one. */
+    val routeSessionId: String? = null,
+    /** Data a combined workout took from other apps than [sourceApp] ([com.madeso.guru.domain.HealthSync.encodeParts]). */
+    val sourceParts: String? = null,
 ) {
     companion object {
         const val EXPORTED = "EXPORTED"

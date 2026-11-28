@@ -91,4 +91,24 @@ class ActivityFilterTest {
         assertEquals(listOf(2L), ids(setOf(HealthStatus.ROUTE_NOT_REQUESTED)))
         assertEquals(listOf(1L, 3L, 4L), ids(setOf(HealthStatus.SHARED, HealthStatus.NOT_SHARED)))
     }
+
+    @Test
+    fun sourceFilter() {
+        val sources = mapOf(2L to "Samsung Health", 4L to "Fitbit")
+        fun ids(chosen: Set<String>) = ActivityFilters.apply(
+            items,
+            ActivityFilter(sources = chosen),
+            ZoneOffset.UTC,
+            today,
+            type = { it.type },
+            startTime = { it.day.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() },
+            gearIds = { it.gear },
+            source = { sources[it.id] ?: ActivityFilters.GURU_SOURCE },
+        ).map { it.id }
+        assertEquals(listOf(2L), ids(setOf("Samsung Health")))
+        assertEquals(listOf(1L, 3L), ids(setOf(ActivityFilters.GURU_SOURCE)))
+        assertEquals(listOf(2L, 4L), ids(setOf("Samsung Health", "Fitbit")))
+        assertEquals(1, ActivityFilter(sources = setOf("Fitbit")).activeCount)
+        assertEquals("From Fitbit", ActivityFilters.sourceLabel("Fitbit"))
+    }
 }

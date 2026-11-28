@@ -3,6 +3,7 @@ package com.madeso.guru.ui.health
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HealthDeleteBehavior
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -46,6 +48,15 @@ class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
     fun setEnabled(value: Boolean) = update { repo.setHealthConnectEnabled(value) }
 
     /** Every type is part of a session, so enabling a type enables sessions and disabling sessions disables all. */
+    /** Apps that imported workouts came from, to prefer one when several recorded the same workout. */
+    val sourceApps: StateFlow<List<String>> = manager.observeAllStatus()
+        .map { rows ->
+            rows.values.filter { it.direction == HealthSyncEntity.IMPORTED }.mapNotNull { it.sourceApp }.distinct().sortedBy { it.lowercase() }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setPreferredSourceApp(app: String?) = update { repo.setHealthConnectPreferredApp(app) }
+
     suspend fun storedWriteTypes(): Set<HealthDataType> = repo.current().healthConnect.writeTypes
 
     suspend fun setWriteTypes(types: Set<HealthDataType>) = repo.setHealthConnectWriteTypes(types)

@@ -79,6 +79,12 @@ interface ActivityDao {
     @Query("SELECT COUNT(*) FROM activities WHERE startTime BETWEEN :from AND :to")
     suspend fun countStartingBetween(from: Long, to: Long): Int
 
+    @Query("DELETE FROM track_points WHERE activityId = :activityId")
+    suspend fun deletePoints(activityId: Long)
+
+    @Query("DELETE FROM heart_rate_samples WHERE activityId = :activityId")
+    suspend fun deleteHeartRates(activityId: Long)
+
     @Query("DELETE FROM track_points WHERE activityId = :activityId AND (time < :from OR time > :to)")
     suspend fun deletePointsOutside(activityId: Long, from: Long, to: Long)
 

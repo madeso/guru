@@ -44,7 +44,8 @@ enum class HealthStatus(val label: String) {
 
 /**
  * What the activity list shows. Empty [types] or [gearIds] means any; [from] and [to] are the inclusive
- * dates of a [FilterPeriod.CUSTOM] period, either of which may be open. Empty [healthStatuses] means any.
+ * dates of a [FilterPeriod.CUSTOM] period, either of which may be open. Empty [healthStatuses] and
+ * [sources] mean any; a source is the app a workout was imported from, or [ActivityFilters.GURU_SOURCE].
  */
 data class ActivityFilter(
     val types: Set<ActivityType> = emptySet(),
@@ -53,16 +54,27 @@ data class ActivityFilter(
     val to: LocalDate? = null,
     val gearIds: Set<Long> = emptySet(),
     val healthStatuses: Set<HealthStatus> = emptySet(),
+    val sources: Set<String> = emptySet(),
 ) {
     /** Number of filter groups in use, for the menu label. */
     val activeCount: Int
-        get() = listOf(types.isNotEmpty(), period != FilterPeriod.ANY, gearIds.isNotEmpty(), healthStatuses.isNotEmpty())
-            .count { it }
+        get() = listOf(
+            types.isNotEmpty(),
+            period != FilterPeriod.ANY,
+            gearIds.isNotEmpty(),
+            healthStatuses.isNotEmpty(),
+            sources.isNotEmpty(),
+        ).count { it }
 
     val isActive: Boolean get() = activeCount > 0
 }
 
 object ActivityFilters {
+    /** The source of activities recorded in Guru (tracked or imported from GPX) rather than imported from another app. */
+    const val GURU_SOURCE = "Guru"
+
+    fun sourceLabel(source: String): String = if (source == GURU_SOURCE) "Recorded in Guru" else "From $source"
+
     /** Inclusive first and last day of [filter]'s period; null ends are open. */
     fun dateRange(filter: ActivityFilter, today: LocalDate): Pair<LocalDate?, LocalDate?> = when (filter.period) {
         FilterPeriod.ANY -> null to null
@@ -83,6 +95,7 @@ object ActivityFilters {
         startTime: (T) -> Long,
         gearIds: (T) -> Set<Long>,
         healthStatus: (T) -> HealthStatus = { HealthStatus.NOT_SHARED },
+        source: (T) -> String = { GURU_SOURCE },
     ): List<T> {
         if (!filter.isActive) return items
         val (first, last) = dateRange(filter, today)
@@ -92,7 +105,8 @@ object ActivityFilters {
                 (first == null || !day.isBefore(first)) &&
                 (last == null || !day.isAfter(last)) &&
                 (filter.gearIds.isEmpty() || gearIds(item).any { it in filter.gearIds }) &&
-                (filter.healthStatuses.isEmpty() || healthStatus(item) in filter.healthStatuses)
+                (filter.healthStatuses.isEmpty() || healthStatus(item) in filter.healthStatuses) &&
+                (filter.sources.isEmpty() || source(item) in filter.sources)
         }
     }
 }

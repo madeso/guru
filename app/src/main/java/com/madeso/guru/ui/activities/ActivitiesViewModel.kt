@@ -71,13 +71,29 @@ class ActivitiesViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /**
+     * Where each activity came from: the app it was imported from through Health Connect, or
+     * [ActivityFilters.GURU_SOURCE] for activities recorded in Guru.
+     */
+    val sources: StateFlow<Map<Long, String>> = combine(this.activities, syncStatus) { all, sync ->
+        all.orEmpty().associate { activity ->
+            val row = sync[activity.id]
+            activity.id to if (row?.direction == HealthSyncEntity.IMPORTED) {
+                row.sourceApp ?: "another app"
+            } else {
+                ActivityFilters.GURU_SOURCE
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** The activities matching [filter]; null until loaded. */
     val filtered: StateFlow<List<ActivityEntity>?> = combine(
         this.activities,
         gearRepository.observeGearByActivity(),
         _filter,
         healthStatuses,
-    ) { all, gearByActivity, filter, statuses ->
+        sources,
+    ) { all, gearByActivity, filter, statuses, sources ->
         all?.let {
             ActivityFilters.apply(
                 it,
@@ -88,6 +104,7 @@ class ActivitiesViewModel(
                 startTime = { a -> a.startTime },
                 gearIds = { a -> gearByActivity[a.id].orEmpty() },
                 healthStatus = { a -> statuses[a.id] ?: HealthStatus.NOT_SHARED },
+                source = { a -> sources[a.id] ?: ActivityFilters.GURU_SOURCE },
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -100,6 +117,7 @@ class ActivitiesViewModel(
         handle[KEY_TO] = filter.to?.toEpochDay() ?: NO_DATE
         handle[KEY_GEAR] = filter.gearIds.toLongArray()
         handle[KEY_HEALTH] = filter.healthStatuses.map { it.name }.toTypedArray()
+        handle[KEY_SOURCES] = filter.sources.toTypedArray()
     }
 
     private fun readFilter() = ActivityFilter(
@@ -110,6 +128,7 @@ class ActivitiesViewModel(
         gearIds = handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty(),
         healthStatuses = handle.get<Array<String>>(KEY_HEALTH).orEmpty()
             .mapNotNull { name -> HealthStatus.entries.firstOrNull { it.name == name } }.toSet(),
+        sources = handle.get<Array<String>>(KEY_SOURCES).orEmpty().toSet(),
     )
 
     val settings: StateFlow<AppSettings> =
@@ -184,6 +203,7 @@ class ActivitiesViewModel(
         private const val KEY_TO = "filter_to"
         private const val KEY_GEAR = "filter_gear"
         private const val KEY_HEALTH = "filter_health"
+        private const val KEY_SOURCES = "filter_sources"
         private const val NO_DATE = Long.MIN_VALUE
 
         val Factory = guruViewModelFactory { app, handle ->

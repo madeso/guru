@@ -16,9 +16,11 @@ import com.madeso.guru.data.toRoutePoint
 import com.madeso.guru.domain.ActivityDeletion
 import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.DeleteChoice
+import com.madeso.guru.domain.MergeChoice
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SyncTrigger
+import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -82,6 +84,13 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
 
     /** Stores a route the user agreed to share from Health Connect; returns the number of points. */
     suspend fun saveImportedRoute(route: ExerciseRoute): Int = container.healthConnect.saveImportedRoute(activityId, route)
+
+    /** Every app's version of this imported workout in Health Connect. */
+    suspend fun sourceAlternatives(): Result<List<HealthConnectManager.SessionAlternative>> =
+        runCatching { container.healthConnect.alternatives(activityId) }
+
+    /** Switches to other copies of the workout, from one app or combined; returns an error message or null. */
+    suspend fun replaceSource(choice: MergeChoice): String? = container.healthConnect.replaceSource(activityId, choice)
 
     /** Records that the route was asked for, so the activity list can tell "not shared" from "not requested". */
     suspend fun markRouteRequested() = container.healthConnect.markRouteRequested(activityId)

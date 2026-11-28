@@ -62,6 +62,8 @@ fun HealthConnectCard(
     onSync: () -> Unit,
     onRemove: () -> Unit,
     onGetRoute: (() -> Unit)? = null,
+    /** For imported workouts: pick another app's version of the same workout. */
+    onChooseSource: (() -> Unit)? = null,
     /** The activity's current type; the fallback-to-Other warning goes away once the user picks another. */
     activityType: ActivityType? = null,
 ) {
@@ -91,6 +93,9 @@ fun HealthConnectCard(
                 )
                 if (details.isNotEmpty()) {
                     Text(details.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
+                }
+                HealthSync.decodeParts(sync.sourceParts).takeIf { it.isNotEmpty() }?.let { parts ->
+                    Text("Combined: ${HealthSync.describeParts(parts)}", style = MaterialTheme.typography.bodySmall)
                 }
                 sourceType?.takeIf { activityType == ActivityType.OTHER }?.let { HealthSync.importWarning(it) }?.let { warning ->
                     Row(verticalAlignment = Alignment.Top) {
@@ -139,6 +144,7 @@ fun HealthConnectCard(
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+            if (onChooseSource != null) TextButton(onClick = onChooseSource) { Text("Choose source") }
             if (onGetRoute != null) TextButton(onClick = onGetRoute) { Text("Get route") }
             if (synced) TextButton(onClick = onRemove) { Text("Remove") }
             if (!imported) {
