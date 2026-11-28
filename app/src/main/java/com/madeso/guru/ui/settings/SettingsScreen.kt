@@ -88,6 +88,7 @@ fun SettingsScreen(
     onOpenPresets: () -> Unit,
     onOpenHealthConnect: () -> Unit,
     onOpenMapProviders: () -> Unit,
+    onOpenOfflineMaps: () -> Unit,
     onOpenTroubleshooting: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
@@ -198,6 +199,8 @@ fun SettingsScreen(
                     " Shown on the map: " + settings.tileProvider.attribution.ifBlank { "no attribution" } + ".",
             )
             OutlinedButton(onClick = onOpenMapProviders, modifier = Modifier.fillMaxWidth()) { Text("Map providers") }
+            OutlinedButton(onClick = onOpenOfflineMaps, modifier = Modifier.fillMaxWidth()) { Text("Offline maps") }
+            Description("Load map tiles: ${settings.mapDataMode.label.lowercase()}. Download areas, import map files and manage map data.")
             Description(
                 "Pick a tile server, edit one or add your own. Used for OpenStreetMap maps and the route planner. " +
                     "Built-in providers don't need an API key.",

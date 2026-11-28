@@ -18,6 +18,7 @@ import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.HealthDeleteBehavior
+import com.madeso.guru.domain.MapDataMode
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.TileProvider
@@ -84,6 +85,8 @@ data class AppSettings(
     val weatherEnabled: Boolean = false,
     /** Turn the live tracking map so the direction of travel points up. */
     val rotateMap: Boolean = false,
+    /** When maps may download tiles (offline maps). */
+    val mapDataMode: MapDataMode = MapDataMode.ALWAYS,
     /** How the Activities and Routes tabs open; the menu switches between list and map. */
     val activitiesView: CollectionView = CollectionView.LIST,
     val routesView: CollectionView = CollectionView.LIST,
@@ -145,6 +148,7 @@ class SettingsRepository(context: Context) {
         val START_COUNTDOWN = intPreferencesKey("start_countdown_seconds")
         val WEATHER_ENABLED = booleanPreferencesKey("weather_enabled")
         val ROTATE_MAP = booleanPreferencesKey("rotate_map")
+        val MAP_DATA_MODE = stringPreferencesKey("map_data_mode")
         val ACTIVITIES_VIEW = stringPreferencesKey("activities_view")
         val ROUTES_VIEW = stringPreferencesKey("routes_view")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
@@ -197,6 +201,7 @@ class SettingsRepository(context: Context) {
             startCountdownSeconds = prefs[Keys.START_COUNTDOWN] ?: defaults.startCountdownSeconds,
             weatherEnabled = prefs[Keys.WEATHER_ENABLED] ?: defaults.weatherEnabled,
             rotateMap = prefs[Keys.ROTATE_MAP] ?: defaults.rotateMap,
+            mapDataMode = prefs[Keys.MAP_DATA_MODE].toEnum(defaults.mapDataMode),
             activitiesView = prefs[Keys.ACTIVITIES_VIEW].toEnum(defaults.activitiesView),
             routesView = prefs[Keys.ROUTES_VIEW].toEnum(defaults.routesView),
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
@@ -247,6 +252,7 @@ class SettingsRepository(context: Context) {
     suspend fun setStartCountdownSeconds(value: Int) = dataStore.edit { it[Keys.START_COUNTDOWN] = value }
     suspend fun setWeatherEnabled(value: Boolean) = dataStore.edit { it[Keys.WEATHER_ENABLED] = value }
     suspend fun setRotateMap(value: Boolean) = dataStore.edit { it[Keys.ROTATE_MAP] = value }
+    suspend fun setMapDataMode(value: MapDataMode) = dataStore.edit { it[Keys.MAP_DATA_MODE] = value.name }
     suspend fun setActivitiesView(value: CollectionView) = dataStore.edit { it[Keys.ACTIVITIES_VIEW] = value.name }
     suspend fun setRoutesView(value: CollectionView) = dataStore.edit { it[Keys.ROUTES_VIEW] = value.name }
     suspend fun setHomeAgainEnabled(value: Boolean) = dataStore.edit { it[Keys.HOME_AGAIN] = value }

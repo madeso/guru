@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -220,6 +225,7 @@ private fun ProviderEditDialog(
     var url by rememberSaveable { mutableStateOf(provider.url) }
     var attribution by rememberSaveable { mutableStateOf(provider.attribution) }
     var description by rememberSaveable { mutableStateOf(provider.description) }
+    var allowsDownload by rememberSaveable { mutableStateOf(provider.allowsDownload) }
     val normalizedUrl = ServerUrls.normalizeTileUrl(url)
     val valid = name.isNotBlank() && normalizedUrl != null
 
@@ -227,7 +233,7 @@ private fun ProviderEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "Add map provider" else "Edit ${provider.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = TileProviders.clean(it) },
@@ -258,6 +264,24 @@ private fun ProviderEditDialog(
                     label = { Text("Notes (optional)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // Built-in providers are community servers that forbid bulk downloads, so only own ones offer this.
+                if (!provider.isBuiltIn) {
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(allowsDownload, role = Role.Checkbox) { allowsDownload = it },
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Checkbox(checked = allowsDownload, onCheckedChange = null)
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text("Allows downloading areas", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Only turn this on if the server's terms permit downloading map areas for offline use, " +
+                                    "for example your own or a paid tile server.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 when {
                     !isNew && !provider.isBuiltIn -> TextButton(onClick = onRemove) {
                         Text("Delete provider", color = MaterialTheme.colorScheme.error)
@@ -276,6 +300,7 @@ private fun ProviderEditDialog(
                             url = normalizedUrl ?: return@TextButton,
                             attribution = attribution.trim(),
                             description = description.trim(),
+                            allowsDownload = allowsDownload && !provider.isBuiltIn,
                         ),
                     )
                 },

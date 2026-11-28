@@ -363,3 +363,34 @@ data class ActivityWeatherEntity(
             ?: com.madeso.guru.domain.WeatherSource.MANUAL,
     )
 }
+
+/** A map area downloaded for offline use; its tiles are in the osmdroid archive [fileName] in the map folder. */
+@Entity(tableName = "offline_areas")
+data class OfflineAreaEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val providerId: String,
+    val providerName: String,
+    val tileUrl: String,
+    val north: Double,
+    val south: Double,
+    val east: Double,
+    val west: Double,
+    val minZoom: Int,
+    val maxZoom: Int,
+    val tileCount: Long,
+    val downloadedTiles: Long = 0,
+    val failedTiles: Long = 0,
+    val sizeBytes: Long = 0,
+    /** [OfflineAreaEntity.DOWNLOADING], [COMPLETE], [FAILED] or [CANCELLED]. */
+    val status: String,
+    val updatedAt: Long,
+    val fileName: String,
+) {
+    companion object {
+        const val DOWNLOADING = "DOWNLOADING"
+        const val COMPLETE = "COMPLETE"
+        const val FAILED = "FAILED"
+        const val CANCELLED = "CANCELLED"
+    }
+}

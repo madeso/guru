@@ -3,6 +3,7 @@ package com.madeso.guru.domain
 /**
  * A map tile server. [attribution] is drawn on the map whenever the provider is used; most tile
  * servers require it. Built-in providers can be edited (and reset), user-created ones deleted.
+ * [allowsDownload] is set by the user for their own providers whose terms permit downloading areas.
  */
 data class TileProvider(
     val id: String,
@@ -10,8 +11,15 @@ data class TileProvider(
     val url: String,
     val attribution: String,
     val description: String = "",
+    val allowsDownload: Boolean = false,
 ) {
     val isBuiltIn: Boolean get() = TileProviders.isBuiltIn(id)
+
+    /**
+     * Built-in providers are community servers whose usage policies forbid bulk downloading, so only the
+     * user's own providers can download areas, and only when they say the server allows it.
+     */
+    val canDownloadAreas: Boolean get() = !isBuiltIn && allowsDownload
 }
 
 object TileProviders {
@@ -112,14 +120,16 @@ object TileProviders {
     private const val FIELD = '\u001F'
 
     fun encode(providers: List<TileProvider>): String = providers.joinToString(RECORD.toString()) { p ->
-        listOf(p.id, p.name, p.url, p.attribution, p.description).joinToString(FIELD.toString()) { clean(it) }
+        listOf(p.id, p.name, p.url, p.attribution, p.description, if (p.allowsDownload) "1" else "0")
+            .joinToString(FIELD.toString()) { clean(it) }
     }
 
     fun decode(text: String?): List<TileProvider> {
         if (text.isNullOrEmpty()) return emptyList()
         return text.split(RECORD).mapNotNull { record ->
             val f = record.split(FIELD)
-            if (f.size < 5 || f[0].isBlank()) null else TileProvider(f[0], f[1], f[2], f[3], f[4])
+            // Providers saved before the download flag have five fields.
+            if (f.size < 5 || f[0].isBlank()) null else TileProvider(f[0], f[1], f[2], f[3], f[4], allowsDownload = f.getOrNull(5) == "1")
         }
     }
 

@@ -36,6 +36,8 @@ import com.madeso.guru.ui.detail.DetailScreen
 import com.madeso.guru.ui.detail.DetailViewModel
 import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.health.HealthConnectScreen
+import com.madeso.guru.ui.offline.DownloadAreaScreen
+import com.madeso.guru.ui.offline.OfflineMapsScreen
 import com.madeso.guru.ui.settings.MapProvidersScreen
 import com.madeso.guru.ui.health.HealthPrivacyScreen
 import com.madeso.guru.ui.health.HealthSharingScreen
@@ -74,6 +76,8 @@ object Routes {
     const val ROUTES = "routes"
     const val GEAR = "gear"
     const val MAP_PROVIDERS = "map-providers"
+    const val OFFLINE_MAPS = "offline-maps"
+    const val DOWNLOAD_AREA = "offline-maps/download"
     const val HEALTH_CONNECT = "health-connect"
     const val HEALTH_PRIVACY = "health-connect/privacy"
     const val HEALTH_SHARING = "health-connect/sharing"
@@ -270,6 +274,7 @@ fun GuruApp(
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
+                    onOpenOfflineMaps = { navController.navigate(Routes.OFFLINE_MAPS) },
                     onOpenTroubleshooting = { navController.navigate(Routes.TROUBLESHOOTING) },
                 )
             }
@@ -285,6 +290,13 @@ fun GuruApp(
             composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.GEAR) { GearScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.MAP_PROVIDERS) { MapProvidersScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.OFFLINE_MAPS) {
+                OfflineMapsScreen(
+                    onBack = { navController.popBackStack() },
+                    onDownloadArea = { navController.navigate(Routes.DOWNLOAD_AREA) },
+                )
+            }
+            composable(Routes.DOWNLOAD_AREA) { DownloadAreaScreen(onDone = { navController.popBackStack() }) }
             composable(Routes.SYNC_HISTORY) {
                 SyncHistoryScreen(
                     onBack = { navController.popBackStack() },

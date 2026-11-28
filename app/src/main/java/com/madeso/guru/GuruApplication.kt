@@ -5,6 +5,7 @@ import android.content.Context
 import com.madeso.guru.data.ActivityRepository
 import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
+import com.madeso.guru.data.OfflineMapRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.StartPresetRepository
 import com.madeso.guru.data.WeatherRepository
@@ -17,6 +18,7 @@ import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
+import com.madeso.guru.location.onWifi
 import com.madeso.guru.routing.OsrmRouter
 import com.madeso.guru.steps.EnvironmentSensors
 import com.madeso.guru.steps.StepCounter
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -69,6 +72,22 @@ class AppContainer(context: Context) {
     val stepCounter = StepCounter(context)
     val environmentSensors = EnvironmentSensors(context)
     val trackingState = TrackingStateHolder()
+    /** Whether maps may download tiles right now: the offline maps setting and whether the phone is on Wi-Fi. */
+    val mapDownloadsAllowed: StateFlow<Boolean> = combine(
+        settingsRepository.settings.map { it.mapDataMode },
+        context.onWifi(),
+    ) { mode, wifi -> mode.allowsDownload(wifi) }
+        .stateIn(appScope, SharingStarted.Eagerly, true)
+
+    /** Downloaded areas and imported map files; osmdroid reads archives from this folder (see [configureOsmdroid]). */
+    val offlineMaps = OfflineMapRepository(
+        database.offlineAreaDao(),
+        mapFolder = mapFolder(context),
+        tileCacheFolder = tileCacheFolder(context),
+        errorLog = errorLog,
+        scope = appScope,
+        userAgent = context.packageName,
+    )
     val gpxExporter = GpxExporter(context.contentResolver, activityRepository, errorLog)
     val gpxImporter = GpxImporter(context.contentResolver, activityRepository, routeRepository, settingsRepository)
     val healthConnect = HealthConnectManager(context, database, settingsRepository, errorLog)
@@ -109,8 +128,10 @@ class GuruApplication : Application() {
     private fun configureOsmdroid() {
         Configuration.getInstance().apply {
             userAgentValue = packageName
-            osmdroidBasePath = File(cacheDir, "osmdroid")
-            osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
+            // Map files (downloaded areas, imports) are read from the base path, so it is in app storage,
+            // which the system doesn't clear; the browsing cache stays in the cache folder.
+            osmdroidBasePath = mapFolder(this@GuruApplication)
+            osmdroidTileCache = tileCacheFolder(this@GuruApplication)
         }
     }
 
@@ -118,3 +139,9 @@ class GuruApplication : Application() {
         const val CRASH_RECORD_TIMEOUT_MS = 2_000L
     }
 }
+
+/** Where downloaded map areas and imported map files are kept. */
+fun mapFolder(context: Context): File = File(context.filesDir, "osmdroid")
+
+/** Tiles cached while browsing maps; the system may clear it when space runs low. */
+fun tileCacheFolder(context: Context): File = File(context.cacheDir, "osmdroid/tiles")

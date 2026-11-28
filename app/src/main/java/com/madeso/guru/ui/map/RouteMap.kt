@@ -293,11 +293,17 @@ internal fun rememberMapView(): MapView {
             controller.setZoom(DEFAULT_ZOOM)
         }
     }
-    LaunchedEffect(mapView, tileUrl) {
+    // Offline maps: without permission to download, the map only uses downloaded areas, map files and the cache.
+    val downloadsAllowedFlow = remember(context) {
+        (context.applicationContext as? GuruApplication)?.container?.mapDownloadsAllowed ?: MutableStateFlow(true)
+    }
+    val downloadsAllowed by downloadsAllowedFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(mapView, tileUrl, downloadsAllowed) {
         val url = tileUrl ?: return@LaunchedEffect
         val source = tileSourceFor(url)
         if (mapView.tileProvider.tileSource.name() != source.name()) mapView.setTileSource(source)
-        mapView.setUseDataConnection(true)
+        mapView.setUseDataConnection(downloadsAllowed)
+        mapView.invalidate()
     }
     LaunchedEffect(mapView, mapColors) {
         mapView.overlayManager.tilesOverlay.setColorFilter(tileColorFilter(mapColors))
