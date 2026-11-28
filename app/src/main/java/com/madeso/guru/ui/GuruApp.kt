@@ -331,6 +331,7 @@ fun GuruApp(
                 RoutePreviewScreen(
                     onBack = { navController.popBackStack() },
                     onEdit = { navController.navigate(Routes.planner(routeId)) },
+                    onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
                 )
             }
             composable(

@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.data.settings.CollectionView
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityGroups
 import com.madeso.guru.domain.ActivityListRow
@@ -61,6 +64,7 @@ import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.common.icon
+import com.madeso.guru.ui.map.CollectionMap
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -81,6 +85,8 @@ fun ActivitiesScreen(
     val weather by viewModel.weather.collectAsStateWithLifecycle()
     val healthStatuses by viewModel.healthStatuses.collectAsStateWithLifecycle()
     val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val view by viewModel.view.collectAsStateWithLifecycle()
+    val mapLines by viewModel.mapLines.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var showFilter by rememberSaveable { mutableStateOf(false) }
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
@@ -102,7 +108,16 @@ fun ActivitiesScreen(
     Scaffold(topBar = {
         TitleTopBar(
             "Activities",
-            menu = listOf(filterAction, MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats), importGpx),
+            menu = listOf(
+                filterAction,
+                if (view == CollectionView.MAP) {
+                    MenuAction("Show as list", Icons.AutoMirrored.Filled.List, onClick = viewModel::toggleView)
+                } else {
+                    MenuAction("Show as map", Icons.Filled.Map, onClick = viewModel::toggleView)
+                },
+                MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats),
+                importGpx,
+            ),
         )
     }) { padding ->
         val all = activities
@@ -140,6 +155,29 @@ fun ActivitiesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         TextButton(onClick = { viewModel.setFilter(ActivityFilter()) }) { Text("Clear filters") }
+                    }
+                } else if (view == CollectionView.MAP) {
+                    val lines = mapLines
+                    if (lines == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else {
+                        val withoutGps = lines.count { it.points.size < 2 }
+                        if (withoutGps > 0) {
+                            Text(
+                                plural(withoutGps, "activity has", "activities have") + " no GPS track and isn't shown.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                        CollectionMap(
+                            lines = lines,
+                            style = settings.mapStyle,
+                            color = MaterialTheme.colorScheme.primary,
+                            onOpen = onOpenActivity,
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            emptyText = "None of these activities has a GPS track.",
+                        )
                     }
                 } else {
                     GroupedActivityList(

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -77,7 +78,8 @@ internal val PlannedRouteColor = Color(0xB3EF6C00)
  * corners and keep their content clear of the system bars. Changing [fitRequest] zooms the map back
  * to the whole route. [position] draws the current position with its accuracy circle; a following map
  * centers on it. [emptyText] is shown by the simple map when there is nothing to draw, and
- * [overlayPadding] keeps the tile attribution clear of controls floating over the map.
+ * [overlayPadding] keeps the tile attribution clear of controls floating over the map. A non-null [bearing]
+ * (degrees clockwise from north) turns the map so that direction points up.
  */
 @Composable
 fun RouteMap(
@@ -92,9 +94,10 @@ fun RouteMap(
     position: AccuracyCircle? = null,
     emptyText: String = "No GPS points yet",
     overlayPadding: PaddingValues = PaddingValues(),
+    bearing: Float? = null,
 ) {
     when (style) {
-        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position, emptyText)
+        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position, emptyText, bearing)
         MapStyle.OSM -> OsmRouteMap(
             points,
             followLatest,
@@ -105,6 +108,7 @@ fun RouteMap(
             fitRequest,
             position,
             overlayPadding,
+            bearing,
         )
     }
 }
@@ -122,6 +126,7 @@ fun CanvasRouteMap(
     edgeToEdge: Boolean = false,
     position: AccuracyCircle? = null,
     emptyText: String = "No GPS points yet",
+    bearing: Float? = null,
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
     val positionColor = MaterialTheme.colorScheme.primary
@@ -138,7 +143,8 @@ fun CanvasRouteMap(
             )
             return@Box
         }
-        Canvas(Modifier.fillMaxSize().then(insets).padding(24.dp)) {
+        // Turning the whole drawing keeps the direction of travel up.
+        Canvas(Modifier.fillMaxSize().then(insets).graphicsLayer { rotationZ = -(bearing ?: 0f) }.padding(24.dp)) {
             // Equirectangular projection is accurate enough for the small area of a single activity.
             // The accuracy circle is not fitted, so a poor fix does not shrink the route.
             val all = points.map { LatLon(it.latitude, it.longitude) } + plannedRoute + listOfNotNull(position?.center)
@@ -325,6 +331,7 @@ fun OsmRouteMap(
     fitRequest: Int = 0,
     position: AccuracyCircle? = null,
     overlayPadding: PaddingValues = PaddingValues(),
+    bearing: Float? = null,
 ) {
     val mapView = rememberMapView()
     val positionColor = MaterialTheme.colorScheme.primary.toArgb()
@@ -337,6 +344,7 @@ fun OsmRouteMap(
     }
 
     AttributedMap(mapView, modifier, edgeToEdge, overlayPadding) { view ->
+        view.mapOrientation = -(bearing ?: 0f)
         view.overlays.clear()
         if (plannedRoute.isNotEmpty()) {
             view.overlays.add(

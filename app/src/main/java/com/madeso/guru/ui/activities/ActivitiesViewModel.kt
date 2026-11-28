@@ -11,20 +11,25 @@ import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.CollectionView
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.FilterPeriod
+import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.HealthStatus
+import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.TriFilter
 import com.madeso.guru.export.GpxDocument
 import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.ui.common.ImportEvent
 import com.madeso.guru.ui.common.guruViewModelFactory
 import com.madeso.guru.ui.common.plural
+import com.madeso.guru.ui.map.MapLine
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -44,6 +50,7 @@ class ActivitiesViewModel(
     weatherRepository: WeatherRepository,
     idsWithPoints: Flow<Set<Long>>,
     syncStatus: Flow<Map<Long, HealthSyncEntity>>,
+    private val loadPoints: suspend (Long) -> List<LatLon>,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
     /** Weather by activity id, for the list rows. */
@@ -145,6 +152,30 @@ class ActivitiesViewModel(
     val settings: StateFlow<AppSettings> =
         settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
+    private val viewOverride = handle.getStateFlow<String?>(KEY_VIEW, null)
+
+    /** List or map: the setting's default until switched from the menu. */
+    val view: StateFlow<CollectionView> = combine(viewOverride, this.settings) { override, appSettings ->
+        CollectionView.entries.firstOrNull { it.name == override } ?: appSettings.activitiesView
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CollectionView.LIST)
+
+    fun toggleView() {
+        handle[KEY_VIEW] = (if (view.value == CollectionView.MAP) CollectionView.LIST else CollectionView.MAP).name
+    }
+
+    /** Simplified lines, loaded once per activity. */
+    private val lineCache = mutableMapOf<Long, MapLine>()
+
+    /** The matching activities' tracks for the map view; null in the list view or while loading. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val mapLines: StateFlow<List<MapLine>?> = combine(filtered, view) { list, view ->
+        list.takeIf { view == CollectionView.MAP }
+    }.mapLatest { list ->
+        list?.map { activity ->
+            lineCache.getOrPut(activity.id) { MapLine(activity.id, Geo.simplify(loadPoints(activity.id), LINE_TOLERANCE_METERS)) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val _pendingImport = MutableStateFlow<GpxDocument?>(null)
 
     /** A picked GPX file waiting for the user to confirm the import. */
@@ -216,6 +247,10 @@ class ActivitiesViewModel(
         private const val KEY_HEALTH = "filter_health"
         private const val KEY_SOURCES = "filter_sources"
         private const val EXCLUDE_SUFFIX = "_exclude"
+        private const val KEY_VIEW = "view"
+
+        /** Plenty for a map of many activities, and much lighter than every GPS point. */
+        private const val LINE_TOLERANCE_METERS = 10.0
         private const val NO_DATE = Long.MIN_VALUE
 
         val Factory = guruViewModelFactory { app, handle ->
@@ -228,6 +263,7 @@ class ActivitiesViewModel(
                 app.container.weatherRepository,
                 app.container.activityRepository.observeIdsWithPoints(),
                 app.container.healthConnect.observeAllStatus(),
+                { id -> app.container.activityRepository.getPoints(id).map { LatLon(it.latitude, it.longitude) } },
                 handle,
             )
         }

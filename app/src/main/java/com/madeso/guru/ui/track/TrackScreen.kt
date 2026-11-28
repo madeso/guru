@@ -1,13 +1,17 @@
 package com.madeso.guru.ui.track
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.SatelliteAlt
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Surface
@@ -56,6 +60,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -125,7 +131,12 @@ fun TrackScreen(
     val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.applyPendingPresets() }
-    PickedActivityTypeEffect(typePick, viewModel::selectType)
+    // While tracking, a picked type changes the running activity; before starting, the one to start.
+    PickedActivityTypeEffect(typePick) { type ->
+        if (state is TrackingState.Active) viewModel.changeActiveType(type) else viewModel.selectType(type)
+    }
+    val activeType = (state as? TrackingState.Active)?.type
+    val changeType: () -> Unit = { activeType?.let(typePick.open) }
     val context = LocalContext.current
     LaunchedEffect(message) {
         message?.let {
@@ -142,6 +153,7 @@ fun TrackScreen(
         )
     } else {
         listOf(
+            MenuAction("Change activity type", Icons.Filled.SwapHoriz, onClick = changeType),
             MenuAction(
                 if (settings.showGpsDetails) "Hide GPS details" else "Show GPS details",
                 Icons.Filled.SatelliteAlt,
@@ -171,6 +183,7 @@ fun TrackScreen(
             menu = menu,
             onPause = viewModel::pause,
             onResume = viewModel::resume,
+            onChangeType = changeType,
             onComplete = {
                 viewModel.stop()
                 onFinished(s.activityId)
@@ -386,6 +399,7 @@ private fun ActiveContent(
     menu: List<MenuAction>,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onChangeType: () -> Unit,
     onComplete: () -> Unit,
 ) {
     val now by produceState(SystemClock.elapsedRealtime()) {
@@ -412,13 +426,23 @@ private fun ActiveContent(
 
     // Stopping only pauses; the activity is completed from the pause screen.
     if (state.paused) {
-        PausedContent(state, settings, menu, elapsed, calories, onResume, onComplete)
+        PausedContent(state, settings, menu, elapsed, calories, onResume, onChangeType, onComplete)
         return
     }
+
+    // The GPS heading is only meaningful while moving; standing still keeps the last one.
+    var bearing by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(state.fix) {
+        val fix = state.fix ?: return@LaunchedEffect
+        val heading = fix.bearingDegrees
+        if (heading != null && (fix.speedMetersPerSecond ?: 0f) >= MIN_HEADING_SPEED) bearing = heading
+    }
+    val mapBearing = bearing.takeIf { settings.rotateMap }
 
     Box(Modifier.fillMaxSize()) {
         val fix = state.fix
         RouteMap(
+            bearing = mapBearing,
             points = state.points,
             style = settings.mapStyle,
             followLatest = true,
@@ -438,7 +462,7 @@ private fun ActiveContent(
                     Modifier.weight(1f),
                     colors = CardDefaults.elevatedCardColors(containerColor = floatingColor()),
                 ) {
-                    LiveStats(state, settings, elapsed, calories)
+                    LiveStats(state, settings, elapsed, calories, onChangeType)
                 }
                 if (menu.isNotEmpty()) {
                     Spacer(Modifier.size(8.dp))
@@ -457,6 +481,22 @@ private fun ActiveContent(
             }
             if (settings.showGpsDetails && !state.paused) {
                 GpsDetailsOverlay(rows = GpsInfo.rows(fix, state.satellites, settings.units, now))
+            }
+        }
+        if (mapBearing != null) {
+            // Where north is, since the map no longer has it up.
+            Surface(
+                shape = CircleShape,
+                color = floatingColor(),
+                shadowElevation = 2.dp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = controlsHeight + 8.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Navigation,
+                    contentDescription = "North",
+                    modifier = Modifier.padding(8.dp).size(24.dp).rotate(-mapBearing),
+                    tint = MaterialTheme.colorScheme.error,
+                )
             }
         }
         Button(
@@ -488,6 +528,7 @@ private fun PausedContent(
     elapsed: Long,
     calories: Double,
     onResume: () -> Unit,
+    onChangeType: () -> Unit,
     onComplete: () -> Unit,
 ) {
     var controlsHeight by remember { mutableStateOf(0.dp) }
@@ -525,7 +566,7 @@ private fun PausedContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
-                    LiveStats(state, settings, elapsed, calories)
+                    LiveStats(state, settings, elapsed, calories, onChangeType)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -554,12 +595,25 @@ private fun PausedContent(
 
 /** Time, distance and the other live numbers, in the card floating at the top of the map. */
 @Composable
-private fun LiveStats(state: TrackingState.Active, settings: AppSettings, elapsed: Long, calories: Double) {
+private fun LiveStats(
+    state: TrackingState.Active,
+    settings: AppSettings,
+    elapsed: Long,
+    calories: Double,
+    onChangeType: () -> Unit,
+) {
     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(state.type.icon, contentDescription = null, Modifier.size(20.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(state.type.label, style = MaterialTheme.typography.titleSmall)
+            // Tapping the type picks another, for an activity started with the wrong one.
+            Row(
+                Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Change activity type", onClick = onChangeType),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(state.type.icon, contentDescription = null, Modifier.size(20.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(state.type.label, style = MaterialTheme.typography.titleSmall)
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, Modifier.size(20.dp))
+            }
             Spacer(Modifier.weight(1f))
             val accuracy = state.lastAccuracy
             Text(
@@ -671,6 +725,9 @@ private fun RouteProgressLine(route: PlannedRoute, position: RoutePoint?, units:
         )
     }
 }
+
+/** Below this speed (m/s) the GPS heading is noise, so the map keeps its last direction. */
+private const val MIN_HEADING_SPEED = 1f
 
 /** Further than this from the planned route counts as off route; allows for GPS error and wide roads. */
 private const val OFF_ROUTE_METERS = 50.0

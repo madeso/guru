@@ -142,6 +142,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     }
 
     fun pause() = TrackingService.pause(app)
+    fun changeActiveType(type: ActivityType) = TrackingService.changeType(app, type)
     fun resume() = TrackingService.resume(app)
     fun stop() = TrackingService.stop(app)
 

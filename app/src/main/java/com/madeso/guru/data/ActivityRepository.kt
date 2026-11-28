@@ -30,6 +30,8 @@ class ActivityRepository(
 
     fun observe(id: Long): Flow<ActivityEntity?> = dao.observe(id)
 
+    fun observeForRoute(routeId: Long): Flow<List<ActivityEntity>> = dao.observeForRoute(routeId)
+
     fun observeIdsWithPoints(): Flow<Set<Long>> = dao.observeIdsWithPoints().map { it.toSet() }
 
     fun observePoints(id: Long): Flow<List<TrackPointEntity>> = dao.observePoints(id)
@@ -93,6 +95,9 @@ class ActivityRepository(
         dao.updateProgress(id, durationMs, distanceMeters)
 
     suspend fun updateSteps(id: Long, steps: Int) = dao.updateSteps(id, steps)
+
+    /** Changes the type of an activity being tracked; calories are estimated for it when it finishes. */
+    suspend fun setTrackedType(id: Long, type: ActivityType) = dao.updateTypeOnly(id, type)
 
     /** Stores ascent and cadence so far; written during tracking so they survive the app being killed. */
     suspend fun updateSensorTotals(id: Long, totals: SensorTotals) =

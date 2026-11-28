@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.CollectionView
 import com.madeso.guru.data.settings.GpsAccuracy
 import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.data.settings.LocationProviderType
@@ -55,6 +56,9 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setStartScreen(value: StartScreen) = update { repo.setStartScreen(value) }
     fun setTrackWhileRecording(value: Boolean) = update { repo.setTrackWhileRecording(value) }
     fun setWeatherEnabled(value: Boolean) = update { repo.setWeatherEnabled(value) }
+    fun setRotateMap(value: Boolean) = update { repo.setRotateMap(value) }
+    fun setActivitiesView(value: CollectionView) = update { repo.setActivitiesView(value) }
+    fun setRoutesView(value: CollectionView) = update { repo.setRoutesView(value) }
     fun setHomeAgainEnabled(value: Boolean) = update { repo.setHomeAgainEnabled(value) }
     fun setHomeWifi(value: String?) = update { repo.setHomeWifi(value) }
     fun setHomeAgainMinutes(value: Int) = update { repo.setHomeAgainMinutes(value) }

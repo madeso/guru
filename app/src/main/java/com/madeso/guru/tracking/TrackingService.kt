@@ -87,6 +87,7 @@ class TrackingService : LifecycleService() {
             }
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
+            ACTION_CHANGE_TYPE -> intent.getStringExtra(EXTRA_TYPE)?.let(ActivityType::fromName)?.let(::changeType)
             ACTION_STOP -> stop()
             // Since Android 14 users can swipe away a foreground service notification; it comes back while tracking.
             ACTION_SHOW_NOTIFICATION -> (holder.value as? TrackingState.Active)?.let { showNotification(it, force = true) }
@@ -273,6 +274,16 @@ class TrackingService : LifecycleService() {
             container.activityRepository.updateProgress(s.activityId, paused.accumulatedMs, paused.distanceMeters)
             paused.steps?.let { container.activityRepository.updateSteps(s.activityId, it) }
         }
+    }
+
+    /** Switches the activity being tracked to [type], e.g. when it was started with the wrong one. */
+    private fun changeType(type: ActivityType) {
+        val s = holder.value as? TrackingState.Active ?: return stopIfIdle()
+        if (s.type == type) return
+        val changed = s.copy(type = type)
+        holder.value = changed
+        updateNotification(changed)
+        container.appScope.launch { container.activityRepository.setTrackedType(s.activityId, type) }
     }
 
     private fun resume() {
@@ -629,6 +640,7 @@ class TrackingService : LifecycleService() {
         private const val EXTRA_TYPE = "type"
         private const val EXTRA_ROUTE = "route"
         private const val EXTRA_GEAR = "gear"
+        private const val ACTION_CHANGE_TYPE = "com.madeso.guru.tracking.CHANGE_TYPE"
         private const val NOTIFICATION_ID = 1
         const val CHANNEL_ID = "tracking"
 
@@ -664,6 +676,12 @@ class TrackingService : LifecycleService() {
 
         fun pause(context: Context) = send(context, ACTION_PAUSE)
         fun resume(context: Context) = send(context, ACTION_RESUME)
+
+        fun changeType(context: Context, type: ActivityType) {
+            context.startService(
+                Intent(context, TrackingService::class.java).setAction(ACTION_CHANGE_TYPE).putExtra(EXTRA_TYPE, type.name),
+            )
+        }
         fun stop(context: Context) = send(context, ACTION_STOP)
 
         private fun send(context: Context, action: String) {

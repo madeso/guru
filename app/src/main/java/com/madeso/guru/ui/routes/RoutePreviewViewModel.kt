@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.PlannedRoute
@@ -34,6 +35,10 @@ class RoutePreviewViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State.Loading)
+
+    /** Activities that followed this route, newest first. */
+    val followed: StateFlow<List<ActivityEntity>> = app.container.activityRepository.observeForRoute(routeId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())

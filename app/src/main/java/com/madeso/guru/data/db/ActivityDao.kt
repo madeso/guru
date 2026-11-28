@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.madeso.guru.domain.ActivityType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -21,6 +22,10 @@ interface ActivityDao {
     @Query("SELECT * FROM activities WHERE id = :id")
     fun observe(id: Long): Flow<ActivityEntity?>
 
+    /** Finished activities that followed planned route [routeId], newest first. */
+    @Query("SELECT * FROM activities WHERE routeId = :routeId AND endTime IS NOT NULL ORDER BY startTime DESC")
+    fun observeForRoute(routeId: Long): Flow<List<ActivityEntity>>
+
     /** Activities that have at least one GPS point. */
     @Query("SELECT DISTINCT activityId FROM track_points")
     fun observeIdsWithPoints(): Flow<List<Long>>
@@ -36,6 +41,9 @@ interface ActivityDao {
 
     @Query("UPDATE activities SET durationMs = :durationMs, distanceMeters = :distanceMeters WHERE id = :id")
     suspend fun updateProgress(id: Long, durationMs: Long, distanceMeters: Double)
+
+    @Query("UPDATE activities SET type = :type WHERE id = :id")
+    suspend fun updateTypeOnly(id: Long, type: ActivityType)
 
     @Query("UPDATE activities SET steps = :steps WHERE id = :id")
     suspend fun updateSteps(id: Long, steps: Int)

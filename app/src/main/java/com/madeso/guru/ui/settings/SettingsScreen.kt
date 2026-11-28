@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.CollectionView
 import com.madeso.guru.data.settings.GpsAccuracy
 import com.madeso.guru.data.settings.HealthConnectSettings
 import com.madeso.guru.data.settings.LocationProviderType
@@ -166,6 +167,17 @@ fun SettingsScreen(
                 },
             )
             SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
+            SwitchSetting("Rotate map to direction of travel", settings.rotateMap, viewModel::setRotateMap)
+            Description(
+                if (settings.rotateMap) {
+                    "While tracking, the map turns so the way you're moving points up. An arrow shows where north is."
+                } else {
+                    "The tracking map keeps north up."
+                },
+            )
+            ChoiceSetting("Activities open as", CollectionView.entries, settings.activitiesView, viewModel::setActivitiesView) { it.label }
+            ChoiceSetting("Routes open as", CollectionView.entries, settings.routesView, viewModel::setRoutesView) { it.label }
+            Description("Switch between list and map any time from the menu on those tabs.")
             DropdownSetting("Start screen", StartScreen.entries, settings.startScreen, viewModel::setStartScreen) { it.label }
             SwitchSetting("Open Track while recording", settings.trackWhileRecording, viewModel::setTrackWhileRecording)
             Description(

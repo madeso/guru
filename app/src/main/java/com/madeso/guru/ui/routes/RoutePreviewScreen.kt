@@ -1,14 +1,18 @@
 package com.madeso.guru.ui.routes
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -25,15 +29,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.LatLon
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.MenuAction
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.formatDateTime
+import com.madeso.guru.ui.common.openDirections
+import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.launch
 
@@ -42,10 +50,18 @@ import kotlinx.coroutines.launch
 fun RoutePreviewScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onOpenActivity: (Long) -> Unit,
     viewModel: RoutePreviewViewModel = viewModel(factory = RoutePreviewViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val followed by viewModel.followed.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    fun navigate(to: LatLon?) {
+        if (to == null || !context.openDirections(to)) {
+            Toast.makeText(context, "No app could open the directions", Toast.LENGTH_SHORT).show()
+        }
+    }
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
     val preview = (state as? RoutePreviewViewModel.State.Loaded)?.preview
@@ -64,6 +80,9 @@ fun RoutePreviewScreen(
                     emptyList()
                 } else {
                     listOf(
+                        // These hand the position to Google Maps, only when tapped.
+                        MenuAction("Navigate to start", Icons.Filled.Directions) { navigate(preview.route.points.firstOrNull()) },
+                        MenuAction("Navigate to end", Icons.Filled.Flag) { navigate(preview.route.points.lastOrNull()) },
                         MenuAction("Edit route", Icons.Filled.Edit, onClick = onEdit),
                         MenuAction("Delete route", Icons.Filled.Delete, destructive = true) { confirmDelete = true },
                     )
@@ -90,6 +109,19 @@ fun RoutePreviewScreen(
                         ),
                     )
                 }
+            }
+            val last = followed.firstOrNull()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (last == null) {
+                        "Not followed yet"
+                    } else {
+                        "Followed ${plural(followed.size, "time", "times")} • last ${formatDateTime(last.startTime)}"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (last != null) TextButton(onClick = { onOpenActivity(last.id) }) { Text("Open last") }
             }
             Text(
                 "Last changed ${formatDateTime(preview.entity.updatedAt)}",

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -36,17 +39,26 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.CollectionView
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.ImportEvent
 import com.madeso.guru.ui.common.ImportEventEffect
+import com.madeso.guru.ui.common.MenuAction
 import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.export.GpxImporter
 import android.net.Uri
+import com.madeso.guru.ui.map.CollectionMap
+import com.madeso.guru.ui.map.MapLine
+import com.madeso.guru.ui.map.PlannedRouteColor
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.common.guruViewModelFactory
@@ -61,6 +73,8 @@ class RoutesViewModel(
     settings: Flow<AppSettings>,
     private val importer: GpxImporter,
     private val errorLog: ErrorLogRepository,
+    private val loadRoute: suspend (Long) -> List<LatLon>,
+    private val handle: SavedStateHandle,
 ) : ViewModel() {
     /** Null until the first database load completes. */
     val routes: StateFlow<List<RouteEntity>?> = routes
@@ -69,6 +83,31 @@ class RoutesViewModel(
 
     val settings: StateFlow<AppSettings> =
         settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    private val viewOverride = handle.getStateFlow<String?>(KEY_VIEW, null)
+
+    /** List or map: the setting's default until switched from the menu. */
+    val view: StateFlow<CollectionView> = combine(viewOverride, this.settings) { override, appSettings ->
+        CollectionView.entries.firstOrNull { it.name == override } ?: appSettings.routesView
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CollectionView.LIST)
+
+    fun toggleView() {
+        handle[KEY_VIEW] = (if (view.value == CollectionView.MAP) CollectionView.LIST else CollectionView.MAP).name
+    }
+
+    /** Simplified lines, loaded once per route. */
+    private val lineCache = mutableMapOf<Long, MapLine>()
+
+    /** Every planned route's line for the map view; null in the list view or while loading. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val mapLines: StateFlow<List<MapLine>?> = combine(this.routes, view) { list, view ->
+        list.takeIf { view == CollectionView.MAP }
+    }.mapLatest { list ->
+        list?.map { route ->
+            // An edited route is saved with a new time, so the cache key includes it.
+            lineCache.getOrPut(route.id * 31 + route.updatedAt) { MapLine(route.id, loadRoute(route.id)) }.copy(id = route.id)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _importEvent = MutableStateFlow<ImportEvent?>(null)
     val importEvent: StateFlow<ImportEvent?> = _importEvent.asStateFlow()
@@ -94,12 +133,16 @@ class RoutesViewModel(
     }
 
     companion object {
-        val Factory = guruViewModelFactory { app, _ ->
+        private const val KEY_VIEW = "view"
+
+        val Factory = guruViewModelFactory { app, handle ->
             RoutesViewModel(
                 app.container.routeRepository.observeAll(),
                 app.container.settingsRepository.settings,
                 app.container.gpxImporter,
                 app.container.errorLog,
+                { id -> app.container.routeRepository.get(id)?.points.orEmpty() },
+                handle,
             )
         }
     }
@@ -116,8 +159,15 @@ fun RoutesScreen(
     val importEvent by viewModel.importEvent.collectAsStateWithLifecycle()
     ImportEventEffect(importEvent, onOpen = onOpenRoute, onHandled = viewModel::importEventHandled)
     val importGpx = rememberImportGpxAction(viewModel::importGpx)
+    val view by viewModel.view.collectAsStateWithLifecycle()
+    val mapLines by viewModel.mapLines.collectAsStateWithLifecycle()
+    val viewToggle = if (view == CollectionView.MAP) {
+        MenuAction("Show as list", Icons.AutoMirrored.Filled.List, onClick = viewModel::toggleView)
+    } else {
+        MenuAction("Show as map", Icons.Filled.Map, onClick = viewModel::toggleView)
+    }
     Scaffold(
-        topBar = { TitleTopBar("Routes", menu = listOf(importGpx)) },
+        topBar = { TitleTopBar("Routes", menu = listOf(viewToggle, importGpx)) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNewRoute,
@@ -137,6 +187,20 @@ fun RoutesScreen(
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            view == CollectionView.MAP -> {
+                val lines = mapLines
+                if (lines == null) {
+                    Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else {
+                    CollectionMap(
+                        lines = lines,
+                        style = settings.mapStyle,
+                        color = PlannedRouteColor,
+                        onOpen = onOpenRoute,
+                        modifier = Modifier.padding(padding).fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
+                    )
+                }
             }
             else -> LazyColumn(
                 modifier = Modifier.padding(padding).fillMaxSize(),
