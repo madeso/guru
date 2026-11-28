@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.ui.text.style.TextAlign
@@ -37,7 +36,8 @@ import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.ImportActivitiesDialog
 import com.madeso.guru.ui.common.ImportEventEffect
-import com.madeso.guru.ui.common.ImportGpxButton
+import com.madeso.guru.ui.common.MenuAction
+import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
@@ -63,10 +63,10 @@ fun ActivitiesScreen(
             onImportAsRoutes = viewModel::importAsRoutes,
         )
     }
-    Scaffold(topBar = { TitleTopBar("Activities") {
-        IconButton(onClick = onOpenStats) { Icon(Icons.Filled.BarChart, contentDescription = "Stats") }
-        ImportGpxButton(viewModel::readGpx)
-    } }) { padding ->
+    val importGpx = rememberImportGpxAction(viewModel::readGpx)
+    Scaffold(topBar = {
+        TitleTopBar("Activities", menu = listOf(MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats), importGpx))
+    }) { padding ->
         val list = activities
         when {
             list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {

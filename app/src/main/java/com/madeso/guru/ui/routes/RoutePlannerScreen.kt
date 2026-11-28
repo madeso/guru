@@ -64,6 +64,7 @@ import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.ui.map.RoutePlannerMap
 import kotlinx.coroutines.launch
+import com.madeso.guru.ui.common.MenuAction
 
 @Composable
 fun RoutePlannerScreen(
@@ -85,13 +86,15 @@ fun RoutePlannerScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            BackTopBar(if (viewModel.isNew) "Plan route" else "Edit route", back) {
-                if (!viewModel.isNew) {
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete route")
-                    }
-                }
-            }
+            BackTopBar(
+                if (viewModel.isNew) "Plan route" else "Edit route",
+                back,
+                menu = if (viewModel.isNew) {
+                    emptyList()
+                } else {
+                    listOf(MenuAction("Delete route", Icons.Filled.Delete, destructive = true) { confirmDelete = true })
+                },
+            )
         },
     ) { padding ->
         if (state.loading) {

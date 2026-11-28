@@ -59,15 +59,28 @@ inline fun <reified VM : ViewModel> guruViewModelFactory(
     initializer { create(this[APPLICATION_KEY] as GuruApplication, createSavedStateHandle()) }
 }
 
+/**
+ * Screen actions go in [menu], shown behind a hamburger button with icon and label. [actions] is only for
+ * a screen's primary text action, such as Save in an editor.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TitleTopBar(title: String, actions: @Composable () -> Unit = {}) {
-    TopAppBar(title = { Text(title) }, actions = { actions() })
+fun TitleTopBar(title: String, menu: List<MenuAction> = emptyList(), actions: @Composable () -> Unit = {}) {
+    TopAppBar(title = { Text(title) }, actions = {
+        actions()
+        TopBarMenu(menu)
+    })
 }
 
+/** See [TitleTopBar] for [menu] and [actions]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+fun BackTopBar(
+    title: String,
+    onBack: () -> Unit,
+    menu: List<MenuAction> = emptyList(),
+    actions: @Composable () -> Unit = {},
+) {
     TopAppBar(
         title = { Text(title) },
         navigationIcon = {
@@ -75,7 +88,10 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
         },
-        actions = { actions() },
+        actions = {
+            actions()
+            TopBarMenu(menu)
+        },
     )
 }
 

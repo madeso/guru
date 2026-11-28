@@ -40,7 +40,7 @@ import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.ImportEvent
 import com.madeso.guru.ui.common.ImportEventEffect
-import com.madeso.guru.ui.common.ImportGpxButton
+import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.export.GpxImporter
@@ -115,8 +115,9 @@ fun RoutesScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val importEvent by viewModel.importEvent.collectAsStateWithLifecycle()
     ImportEventEffect(importEvent, onOpen = onOpenRoute, onHandled = viewModel::importEventHandled)
+    val importGpx = rememberImportGpxAction(viewModel::importGpx)
     Scaffold(
-        topBar = { TitleTopBar("Routes") { ImportGpxButton(viewModel::importGpx) } },
+        topBar = { TitleTopBar("Routes", menu = listOf(importGpx)) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNewRoute,

@@ -36,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -78,6 +77,7 @@ import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.delay
+import com.madeso.guru.ui.common.MenuAction
 
 private val TrackingPermissions = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -110,16 +110,19 @@ fun TrackScreen(
     }
     Scaffold(
         topBar = {
-            TitleTopBar("Track") {
-                if (state == TrackingState.Idle) {
-                    IconButton(onClick = { onSavePreset(selectedType, selectedRouteId, selectedGear) }) {
-                        Icon(Icons.Filled.BookmarkAdd, contentDescription = "Save as preset")
-                    }
-                    IconButton(onClick = onOpenPresets) {
-                        Icon(Icons.Filled.Bookmarks, contentDescription = "Start presets")
-                    }
-                }
-            }
+            TitleTopBar(
+                "Track",
+                menu = if (state == TrackingState.Idle) {
+                    listOf(
+                        MenuAction("Save as preset", Icons.Filled.BookmarkAdd) {
+                            onSavePreset(selectedType, selectedRouteId, selectedGear)
+                        },
+                        MenuAction("Start presets", Icons.Filled.Bookmarks, onClick = onOpenPresets),
+                    )
+                } else {
+                    emptyList()
+                },
+            )
         },
     ) { padding ->
         val contentModifier = Modifier.padding(padding).fillMaxSize().padding(16.dp)

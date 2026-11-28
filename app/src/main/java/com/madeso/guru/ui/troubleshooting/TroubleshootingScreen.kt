@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -57,6 +55,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
+import com.madeso.guru.ui.common.MenuAction
 
 /** Lists recorded errors and exceptions; each one, or all of them, can be exported as JSON. */
 @Composable
@@ -91,15 +90,19 @@ fun TroubleshootingScreen(
 
     Scaffold(
         topBar = {
-            BackTopBar("Troubleshooting", onBack) {
-                val list = errors.orEmpty()
-                IconButton(onClick = { export(list, null) }, enabled = list.isNotEmpty()) {
-                    Icon(Icons.Filled.FileDownload, contentDescription = "Export all errors")
-                }
-                IconButton(onClick = { confirmClear = true }, enabled = list.isNotEmpty()) {
-                    Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear all errors")
-                }
-            }
+            val list = errors.orEmpty()
+            BackTopBar(
+                "Troubleshooting",
+                onBack,
+                menu = listOf(
+                    MenuAction("Export all errors", Icons.Filled.FileDownload, enabled = list.isNotEmpty()) {
+                        export(list, null)
+                    },
+                    MenuAction("Clear all errors", Icons.Filled.DeleteSweep, enabled = list.isNotEmpty(), destructive = true) {
+                        confirmClear = true
+                    },
+                ),
+            )
         },
     ) { padding ->
         val list = errors

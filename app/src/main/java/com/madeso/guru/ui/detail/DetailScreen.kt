@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import com.madeso.guru.ui.common.MenuAction
 
 @Composable
 fun DetailScreen(
@@ -106,24 +107,29 @@ fun DetailScreen(
 
     Scaffold(
         topBar = {
-            BackTopBar(activity?.type?.label ?: "Activity", onBack) {
-                val current = activity
-                if (current != null) {
-                    IconButton(onClick = {
-                        val date = Instant.ofEpochMilli(current.startTime).atZone(ZoneId.systemDefault()).toLocalDate()
-                        exportLauncher.launch("guru-${current.type.name.lowercase(Locale.ROOT)}-$date.gpx")
-                    }) { Icon(Icons.Filled.FileDownload, contentDescription = "Export GPX") }
+            val current = activity
+            val menu = if (current == null) {
+                emptyList()
+            } else {
+                buildList {
+                    add(
+                        MenuAction("Export GPX", Icons.Filled.FileDownload) {
+                            val date = Instant.ofEpochMilli(current.startTime).atZone(ZoneId.systemDefault()).toLocalDate()
+                            exportLauncher.launch("guru-${current.type.name.lowercase(Locale.ROOT)}-$date.gpx")
+                        },
+                    )
                     if (points.size >= 2) {
-                        IconButton(onClick = {
-                            routeName = "${current.type.label} ${formatDateTime(current.startTime)}"
-                            confirmSaveRoute = true
-                        }) { Icon(Icons.Filled.AddRoad, contentDescription = "Save as route") }
+                        add(
+                            MenuAction("Save as route", Icons.Filled.AddRoad) {
+                                routeName = "${current.type.label} ${formatDateTime(current.startTime)}"
+                                confirmSaveRoute = true
+                            },
+                        )
                     }
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete")
-                    }
+                    add(MenuAction("Delete", Icons.Filled.Delete, destructive = true) { confirmDelete = true })
                 }
             }
+            BackTopBar(current?.type?.label ?: "Activity", onBack, menu = menu)
         },
     ) { padding ->
         val current = activity

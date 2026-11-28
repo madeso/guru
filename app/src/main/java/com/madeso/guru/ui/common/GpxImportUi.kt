@@ -16,7 +16,6 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,16 +35,14 @@ import com.madeso.guru.export.GpxDocument
 /** Result of reading or importing a GPX file, shown once as a toast; [openId] is opened afterwards. */
 data class ImportEvent(val message: String, val openId: Long? = null)
 
-/** Top bar button that lets the user pick a GPX file. */
+/** Top bar menu entry that lets the user pick a GPX file. */
 @Composable
-fun ImportGpxButton(onPicked: (Uri) -> Unit) {
+fun rememberImportGpxAction(onPicked: (Uri) -> Unit): MenuAction {
     // GPX has no MIME type every file manager agrees on (often application/octet-stream).
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onPicked(uri)
     }
-    IconButton(onClick = { launcher.launch(arrayOf("*/*")) }) {
-        Icon(Icons.Filled.FileOpen, contentDescription = "Import GPX")
-    }
+    return MenuAction("Import GPX", Icons.Filled.FileOpen) { launcher.launch(arrayOf("*/*")) }
 }
 
 /** Shows [event] as a toast, opens its item if any and marks it handled. */
