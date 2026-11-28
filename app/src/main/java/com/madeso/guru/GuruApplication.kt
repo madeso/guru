@@ -18,6 +18,7 @@ import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
 import com.madeso.guru.routing.OsrmRouter
+import com.madeso.guru.steps.EnvironmentSensors
 import com.madeso.guru.steps.StepCounter
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingStateHolder
@@ -66,6 +67,7 @@ class AppContainer(context: Context) {
     val locationSourceFactory = LocationSourceFactory(context)
     val heartRateSensors = HeartRateSensors(context)
     val stepCounter = StepCounter(context)
+    val environmentSensors = EnvironmentSensors(context)
     val trackingState = TrackingStateHolder()
     val gpxExporter = GpxExporter(context.contentResolver, activityRepository, errorLog)
     val gpxImporter = GpxImporter(context.contentResolver, activityRepository, routeRepository, settingsRepository)

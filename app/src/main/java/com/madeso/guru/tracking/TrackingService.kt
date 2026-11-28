@@ -21,6 +21,9 @@ import com.madeso.guru.data.db.TrackPointEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.AscentCounter
+import com.madeso.guru.domain.Barometer
+import com.madeso.guru.domain.CadenceMeter
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
@@ -28,6 +31,7 @@ import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.domain.SensorReadings
 import com.madeso.guru.domain.TrackingNotificationText
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.heartrate.SensorEvent
@@ -55,6 +59,7 @@ class TrackingService : LifecycleService() {
     private var stepJob: Job? = null
     private var notificationJob: Job? = null
     private var homeAgainJob: Job? = null
+    private var environmentJob: Job? = null
 
     /** Units for the notification text, read from settings when tracking starts. */
     private var units = UnitSystem.METRIC
@@ -133,6 +138,7 @@ class TrackingService : LifecycleService() {
             if (countSteps) startSteps()
             startNotificationUpdates()
             startHomeAgain(settings)
+            startEnvironment()
         }
     }
 
@@ -141,6 +147,16 @@ class TrackingService : LifecycleService() {
         stepJob = lifecycleScope.launch {
             var last: Long? = null
             var lastStored = 0L
+            val cadence = CadenceMeter()
+            // The counter only reports while walking, so the cadence is also checked when no steps come in.
+            launch {
+                while (true) {
+                    delay(CADENCE_CHECK_MS)
+                    val s = holder.value as? TrackingState.Active ?: continue
+                    val current = if (s.paused) null else cadence.current(SystemClock.elapsedRealtime())
+                    if (current != s.cadence) holder.value = s.copy(cadence = current)
+                }
+            }
             container.stepCounter.counts()
                 .catch {
                     Log.w(TAG, "Step counter failed", it)
@@ -151,9 +167,10 @@ class TrackingService : LifecycleService() {
                     val previous = last
                     last = count
                     // Steps taken while paused only move the baseline.
+                    if (s.paused) cadence.clear()
                     if (previous == null || s.paused || count <= previous) return@collect
                     val steps = (s.steps ?: 0) + (count - previous).toInt()
-                    holder.value = s.copy(steps = steps)
+                    holder.value = s.copy(steps = steps, cadence = cadence.add(SystemClock.elapsedRealtime(), count))
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastStored >= STEP_STORE_INTERVAL_MS) {
                         lastStored = now
@@ -182,6 +199,10 @@ class TrackingService : LifecycleService() {
         heartRateJob = lifecycleScope.launch {
             var lastStored = 0L
             var lastSample: Pair<Long, Int>? = null
+            // Running totals of the stored samples, matching the average saved when the activity finishes.
+            var sampleCount = 0
+            var sampleSum = 0L
+            var sampleMax: Int? = null
             container.heartRateSensors.connect(sensor.address, sensor.name)
                 .catch {
                     Log.w(TAG, "Heart rate sensor failed", it)
@@ -207,9 +228,17 @@ class TrackingService : LifecycleService() {
                                 }
                                 lastSample = now to event.bpm
                                 lastStored = now
+                                sampleCount++
+                                sampleSum += event.bpm
+                                sampleMax = maxOf(sampleMax ?: event.bpm, event.bpm)
                             }
                             holder.value = s.copy(
-                                heartRate = status.copy(connected = true, bpm = event.bpm),
+                                heartRate = status.copy(
+                                    connected = true,
+                                    bpm = event.bpm,
+                                    averageBpm = if (sampleCount > 0) Math.round(sampleSum.toDouble() / sampleCount).toInt() else null,
+                                    maxBpm = sampleMax,
+                                ),
                                 heartRateEnergy = energy,
                             )
                             if (store) {
@@ -261,6 +290,7 @@ class TrackingService : LifecycleService() {
         stepJob?.cancel()
         notificationJob?.cancel()
         homeAgainJob?.cancel()
+        environmentJob?.cancel()
         finishActiveActivity()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -359,6 +389,7 @@ class TrackingService : LifecycleService() {
         stepJob?.cancel()
         notificationJob?.cancel()
         homeAgainJob?.cancel()
+        environmentJob?.cancel()
         // Persist the activity if the service is torn down without an explicit stop.
         finishActiveActivity()
         super.onDestroy()
@@ -438,6 +469,48 @@ class TrackingService : LifecycleService() {
         }
         val notification = builder.build()
         getSystemService(NotificationManager::class.java).notify(HOME_AGAIN_NOTIFICATION_ID, notification)
+    }
+
+    /**
+     * Shows the phone's environment sensors while tracking: ascent from the barometer (not counted while
+     * paused), air temperature and humidity where the phone has those sensors.
+     */
+    private fun startEnvironment() {
+        environmentJob?.cancel()
+        val sensors = container.environmentSensors
+        if (!sensors.hasBarometer && !sensors.hasThermometer && !sensors.hasHygrometer) return
+        fun update(change: (SensorReadings) -> SensorReadings) {
+            (holder.value as? TrackingState.Active)?.let { holder.value = it.copy(sensors = change(it.sensors)) }
+        }
+        environmentJob = lifecycleScope.launch {
+            if (sensors.hasBarometer) {
+                update { it.copy(ascentMeters = 0.0) }
+                launch {
+                    val ascent = AscentCounter()
+                    sensors.pressure()
+                        .catch { container.errorLog.record("Barometer", it) }
+                        .collect { pressure ->
+                            val s = holder.value as? TrackingState.Active ?: return@collect
+                            if (s.paused) {
+                                ascent.restart()
+                                return@collect
+                            }
+                            ascent.add(Barometer.altitudeMeters(pressure))
+                            if (ascent.ascentMeters != s.sensors.ascentMeters) update { it.copy(ascentMeters = ascent.ascentMeters) }
+                        }
+                }
+            }
+            launch {
+                sensors.temperature()
+                    .catch { container.errorLog.record("Thermometer", it) }
+                    .collect { value -> update { it.copy(temperatureC = value) } }
+            }
+            launch {
+                sensors.humidity()
+                    .catch { container.errorLog.record("Hygrometer", it) }
+                    .collect { value -> update { it.copy(humidityPercent = value) } }
+            }
+        }
     }
 
     private fun updateNotification(state: TrackingState.Active) = showNotification(state, force = true)
@@ -524,6 +597,7 @@ class TrackingService : LifecycleService() {
         private const val ACTION_SHOW_NOTIFICATION = "com.madeso.guru.tracking.SHOW_NOTIFICATION"
         private const val NOTIFICATION_UPDATE_MS = 5_000L
         private const val HOME_AGAIN_CHECK_MS = 15_000L
+        private const val CADENCE_CHECK_MS = 5_000L
         private const val HOME_AGAIN_NOTIFICATION_ID = 2
         private const val HOME_AGAIN_CHANNEL_ID = "home_again"
         private const val EXTRA_TYPE = "type"

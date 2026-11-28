@@ -81,6 +81,7 @@ import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.domain.WeatherFormat
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.location.lastKnownLocation
@@ -92,6 +93,7 @@ import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.map.AccuracyCircle
 import com.madeso.guru.ui.map.RouteMap
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import com.madeso.guru.ui.common.MenuAction
 
@@ -600,6 +602,17 @@ private fun LiveStats(state: TrackingState.Active, settings: AppSettings, elapse
                 Stat("Water loss", Formatters.water(Energy.waterMl(calories), settings.units)),
             ),
         )
+        // Phone sensors, only those the phone has and that have reported something.
+        val sensorStats = listOfNotNull(
+            state.heartRate?.averageBpm?.let { Stat("Avg HR", "$it bpm") },
+            state.heartRate?.maxBpm?.let { Stat("Max HR", "$it bpm") },
+            state.cadence?.let { Stat("Cadence", "$it spm") },
+            state.sensors.ascentMeters?.let { Stat("Ascent", GpsInfo.length(it, settings.units)) },
+            state.sensors.temperatureC?.let { Stat("Air", WeatherFormat.temperature(it, settings.units)) },
+            state.sensors.humidityPercent?.let { Stat("Humidity", "${it.roundToInt()}%") },
+        )
+        // At most three per row so the numbers stay readable.
+        sensorStats.chunked(3).forEach { StatRow(it) }
         state.route?.let { route ->
             Box(Modifier.padding(horizontal = 12.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) }
         }

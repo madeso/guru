@@ -9,6 +9,7 @@ import com.madeso.guru.domain.HeartRateEnergy
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SatelliteCounts
+import com.madeso.guru.domain.SensorReadings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,10 @@ sealed interface TrackingState {
         val heartRate: HeartRateStatus? = null,
         /** Steps while not paused, null when the step counter is not used. */
         val steps: Int? = null,
+        /** Steps per minute over the last minute; null without the step counter or while not walking. */
+        val cadence: Int? = null,
+        /** Readings of the phone's environment sensors; only shown, not stored. */
+        val sensors: SensorReadings = SensorReadings(),
         /** Body data captured at start for calorie estimates. */
         val profile: BodyProfile = BodyProfile(),
         val heartRateEnergy: HeartRateEnergy = HeartRateEnergy.ZERO,
@@ -52,7 +57,14 @@ sealed interface TrackingState {
     }
 }
 
-data class HeartRateStatus(val sensorName: String, val connected: Boolean = false, val bpm: Int? = null)
+/** The Bluetooth heart rate sensor: its latest reading, and the average and max of the stored (not paused) samples. */
+data class HeartRateStatus(
+    val sensorName: String,
+    val connected: Boolean = false,
+    val bpm: Int? = null,
+    val averageBpm: Int? = null,
+    val maxBpm: Int? = null,
+)
 
 class TrackingStateHolder {
     private val mutableState = MutableStateFlow<TrackingState>(TrackingState.Idle)
