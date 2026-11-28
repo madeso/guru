@@ -2,7 +2,9 @@ package com.madeso.guru.ui
 
 import android.net.Uri
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.StartTarget
 import androidx.compose.runtime.getValue
@@ -47,6 +49,7 @@ import com.madeso.guru.ui.icons.rememberDisplayIconPick
 import com.madeso.guru.ui.icons.returnPickedDisplayIcon
 import com.madeso.guru.ui.intervals.IntervalEditorScreen
 import com.madeso.guru.ui.intervals.IntervalEditorViewModel
+import com.madeso.guru.ui.intervals.IntervalSectionScreen
 import com.madeso.guru.ui.intervals.IntervalTypesScreen
 import com.madeso.guru.ui.intervals.IntervalsScreen
 import com.madeso.guru.ui.offline.DownloadAreaScreen
@@ -101,6 +104,9 @@ object Routes {
         "${IntervalEditorViewModel.ARG_HIDDEN}={${IntervalEditorViewModel.ARG_HIDDEN}}&" +
         "${IntervalEditorViewModel.ARG_NAME}={${IntervalEditorViewModel.ARG_NAME}}"
     const val PLANS = "plans"
+
+    /** A section of the interval open in [INTERVAL_EDITOR], which it shares the editor's view model with. */
+    const val INTERVAL_SECTION = "intervals/section?key={key}"
     const val ACTIVITY_DISPLAY = "activities/display"
     const val PLAN = "plan/{${PlanViewModel.ARG_ID}}"
     const val PLAN_EVENT = "plan-event?${PlanEventEditorViewModel.ARG_PLAN}={${PlanEventEditorViewModel.ARG_PLAN}}&" +
@@ -253,6 +259,15 @@ fun GuruApp(
                     onOpenPlans = { navController.navigate(Routes.PLANS) },
                 )
             }
+            composable(Routes.INTERVAL_SECTION, arguments = listOf(navArgument("key") { type = NavType.LongType; defaultValue = 0L })) { entry ->
+                // The editor's entry holds the draft being edited.
+                val editor = remember(entry) { navController.getBackStackEntry(Routes.INTERVAL_EDITOR) }
+                IntervalSectionScreen(
+                    initialKey = entry.arguments?.getLong("key") ?: 0L,
+                    onBack = { navController.popBackStack() },
+                    viewModel = viewModel(editor, factory = IntervalEditorViewModel.Factory),
+                )
+            }
             composable(Routes.PLANS) {
                 PlansScreen(onBack = { navController.popBackStack() }, onOpen = { id -> navController.navigate(Routes.plan(id)) })
             }
@@ -301,6 +316,7 @@ fun GuruApp(
                 ),
             ) {
                 IntervalEditorScreen(
+                    onOpenSection = { key -> navController.navigate("intervals/section?key=$key") },
                     onDone = { navController.popBackStack() },
                     onSaved = { id ->
                         navController.previousBackStackEntry?.savedStateHandle?.set(Routes.PICKED_INTERVAL, id)

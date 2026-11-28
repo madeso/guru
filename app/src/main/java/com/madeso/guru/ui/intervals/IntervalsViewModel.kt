@@ -131,10 +131,17 @@ class IntervalEditorViewModel(app: GuruApplication, private val handle: SavedSta
     fun setName(value: String) = mutableState.update { it.copy(name = value) }
     fun setDescription(value: String) = mutableState.update { it.copy(description = value) }
 
-    fun addSection(typeId: Long?) = mutableState.update {
-        // A new section copies the goal kind of the last one, which is usually what comes next.
-        val last = it.sections.lastOrNull()
-        it.copy(sections = it.sections + SectionDraft(nextKey++, typeId, byDistance = last?.byDistance ?: false))
+    /**
+     * Adds a section at the end and returns its key. It copies the second to last section (or the only one), so
+     * alternating sections such as run, walk, run, walk take one tap each.
+     */
+    fun addSection(defaultTypeId: Long?): Long {
+        val key = nextKey++
+        mutableState.update {
+            val source = it.sections.getOrNull(it.sections.size - 2) ?: it.sections.lastOrNull()
+            it.copy(sections = it.sections + (source?.copy(key = key) ?: SectionDraft(key, defaultTypeId)))
+        }
+        return key
     }
 
     fun updateSection(key: Long, change: (SectionDraft) -> SectionDraft) =
