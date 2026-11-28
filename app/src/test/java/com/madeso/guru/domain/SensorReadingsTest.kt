@@ -40,4 +40,13 @@ class SensorReadingsTest {
         // A minute without steps: no longer walking.
         assertNull(meter.current(90_000))
     }
+
+    @Test
+    fun cadenceStatsSkipStandingStill() {
+        val stats = CadenceStats()
+        listOf(160, null, null, 170, 150, null).forEach(stats::add)
+        assertEquals(160, stats.average)
+        assertEquals(170, stats.max)
+        assertNull(CadenceStats().average)
+    }
 }

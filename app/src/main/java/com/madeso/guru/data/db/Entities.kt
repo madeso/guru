@@ -28,6 +28,11 @@ data class ActivityEntity(
     val calories: Double? = null,
     /** Planned route followed while tracking; may point to a route that has since been deleted. */
     val routeId: Long? = null,
+    /** Metres climbed, from the phone's barometer; null without one. */
+    val ascentMeters: Double? = null,
+    /** Steps per minute while moving (standing still doesn't lower it); null without the step counter. */
+    val avgCadence: Int? = null,
+    val maxCadence: Int? = null,
 )
 
 /** Shoes, bikes and other equipment whose usage is tracked across activities. */

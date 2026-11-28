@@ -11,6 +11,29 @@ data class SensorReadings(
     val humidityPercent: Double? = null,
 )
 
+/** Ascent and cadence as stored with an activity. */
+data class SensorTotals(val ascentMeters: Double? = null, val avgCadence: Int? = null, val maxCadence: Int? = null)
+
+/**
+ * Average and max of cadence readings taken at a steady interval while moving. Readings of null (not walking)
+ * are skipped, so standing at a crossing doesn't lower the average.
+ */
+class CadenceStats {
+    private var sum = 0L
+    private var count = 0
+    var max: Int? = null
+        private set
+
+    fun add(cadence: Int?) {
+        if (cadence == null || cadence <= 0) return
+        sum += cadence
+        count++
+        max = maxOf(max ?: cadence, cadence)
+    }
+
+    val average: Int? get() = if (count > 0) Math.round(sum.toDouble() / count).toInt() else null
+}
+
 object Barometer {
     private const val SEA_LEVEL_HPA = 1013.25
 

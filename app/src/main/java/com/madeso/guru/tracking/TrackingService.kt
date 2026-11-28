@@ -24,6 +24,7 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.AscentCounter
 import com.madeso.guru.domain.Barometer
 import com.madeso.guru.domain.CadenceMeter
+import com.madeso.guru.domain.CadenceStats
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
@@ -32,6 +33,7 @@ import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SensorReadings
+import com.madeso.guru.domain.SensorTotals
 import com.madeso.guru.domain.TrackingNotificationText
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.heartrate.SensorEvent
@@ -60,6 +62,9 @@ class TrackingService : LifecycleService() {
     private var notificationJob: Job? = null
     private var homeAgainJob: Job? = null
     private var environmentJob: Job? = null
+
+    /** Cadence while moving, for the stored average and max; new for every activity. */
+    private var cadenceStats = CadenceStats()
 
     /** Units for the notification text, read from settings when tracking starts. */
     private var units = UnitSystem.METRIC
@@ -133,6 +138,7 @@ class TrackingService : LifecycleService() {
                 route = route,
             )
             units = settings.units
+            cadenceStats = CadenceStats()
             startLocationUpdates()
             sensor?.let { startHeartRate(it) }
             if (countSteps) startSteps()
@@ -154,7 +160,10 @@ class TrackingService : LifecycleService() {
                     delay(CADENCE_CHECK_MS)
                     val s = holder.value as? TrackingState.Active ?: continue
                     val current = if (s.paused) null else cadence.current(SystemClock.elapsedRealtime())
+                    // Sampled at a steady pace, so the average weighs every moving moment equally.
+                    cadenceStats.add(current)
                     if (current != s.cadence) holder.value = s.copy(cadence = current)
+                    container.activityRepository.updateSensorTotals(s.activityId, sensorTotals(s))
                 }
             }
             container.stepCounter.counts()
@@ -302,7 +311,7 @@ class TrackingService : LifecycleService() {
         val duration = s.elapsedMs()
         val end = System.currentTimeMillis()
         container.appScope.launch {
-            container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters, s.steps, s.profile)
+            container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters, s.steps, s.profile, sensorTotals(s))
             // Separate, so a slow weather lookup doesn't hold up the Health Connect export.
             launch { container.weatherRepository.onActivityFinished(s.activityId) }
             container.healthConnect.onActivityFinished(s.activityId)
@@ -487,6 +496,7 @@ class TrackingService : LifecycleService() {
                 update { it.copy(ascentMeters = 0.0) }
                 launch {
                     val ascent = AscentCounter()
+                    var lastAscentStored = 0L
                     sensors.pressure()
                         .catch { container.errorLog.record("Barometer", it) }
                         .collect { pressure ->
@@ -496,7 +506,16 @@ class TrackingService : LifecycleService() {
                                 return@collect
                             }
                             ascent.add(Barometer.altitudeMeters(pressure))
-                            if (ascent.ascentMeters != s.sensors.ascentMeters) update { it.copy(ascentMeters = ascent.ascentMeters) }
+                            if (ascent.ascentMeters != s.sensors.ascentMeters) {
+                                update { it.copy(ascentMeters = ascent.ascentMeters) }
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastAscentStored >= SENSOR_STORE_INTERVAL_MS) {
+                                    lastAscentStored = now
+                                    (holder.value as? TrackingState.Active)?.let {
+                                        container.activityRepository.updateSensorTotals(it.activityId, sensorTotals(it))
+                                    }
+                                }
+                            }
                         }
                 }
             }
@@ -512,6 +531,12 @@ class TrackingService : LifecycleService() {
             }
         }
     }
+
+    private fun sensorTotals(state: TrackingState.Active) = SensorTotals(
+        ascentMeters = state.sensors.ascentMeters,
+        avgCadence = cadenceStats.average,
+        maxCadence = cadenceStats.max,
+    )
 
     private fun updateNotification(state: TrackingState.Active) = showNotification(state, force = true)
 
@@ -598,6 +623,7 @@ class TrackingService : LifecycleService() {
         private const val NOTIFICATION_UPDATE_MS = 5_000L
         private const val HOME_AGAIN_CHECK_MS = 15_000L
         private const val CADENCE_CHECK_MS = 5_000L
+        private const val SENSOR_STORE_INTERVAL_MS = 15_000L
         private const val HOME_AGAIN_NOTIFICATION_ID = 2
         private const val HOME_AGAIN_CHANNEL_ID = "home_again"
         private const val EXTRA_TYPE = "type"

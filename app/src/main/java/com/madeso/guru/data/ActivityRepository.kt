@@ -10,6 +10,7 @@ import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.domain.SensorTotals
 import com.madeso.guru.domain.TimedPoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -93,6 +94,10 @@ class ActivityRepository(
 
     suspend fun updateSteps(id: Long, steps: Int) = dao.updateSteps(id, steps)
 
+    /** Stores ascent and cadence so far; written during tracking so they survive the app being killed. */
+    suspend fun updateSensorTotals(id: Long, totals: SensorTotals) =
+        dao.updateSensorTotals(id, totals.ascentMeters, totals.avgCadence, totals.maxCadence)
+
     suspend fun finish(
         id: Long,
         endTime: Long,
@@ -100,6 +105,7 @@ class ActivityRepository(
         distanceMeters: Double,
         steps: Int?,
         profile: BodyProfile,
+        sensors: SensorTotals = SensorTotals(),
     ) {
         val activity = dao.get(id) ?: return
         val heartRate = dao.heartRateSummary(id)
@@ -110,6 +116,9 @@ class ActivityRepository(
             avgHeartRate = heartRate.avg,
             maxHeartRate = heartRate.max,
             steps = steps ?: activity.steps,
+            ascentMeters = sensors.ascentMeters ?: activity.ascentMeters,
+            avgCadence = sensors.avgCadence ?: activity.avgCadence,
+            maxCadence = sensors.maxCadence ?: activity.maxCadence,
         )
         dao.update(finished.copy(calories = estimateCalories(finished, profile)))
     }
@@ -147,6 +156,7 @@ class ActivityRepository(
                 durationMs = result.durationMs,
                 distanceMeters = result.distanceMeters,
                 steps = activity.steps?.let { Math.round(it * result.activeFraction).toInt() },
+                ascentMeters = activity.ascentMeters?.times(result.activeFraction),
                 calories = if (keepCalories) activity.calories?.times(result.activeFraction) else activity.calories,
             ),
             result.start,

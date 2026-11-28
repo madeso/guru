@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
+import com.madeso.guru.domain.GpsInfo
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.ui.common.WeatherCard
 import com.madeso.guru.ui.health.ChooseSourceDialog
@@ -195,6 +196,12 @@ fun DetailScreen(
                             ),
                         )
                     }
+                    val sensorStats = listOfNotNull(
+                        current.ascentMeters?.let { Stat("Ascent", GpsInfo.length(it, settings.units)) },
+                        current.avgCadence?.let { Stat("Avg cadence", "$it spm") },
+                        current.maxCadence?.let { Stat("Max cadence", "$it spm") },
+                    )
+                    if (sensorStats.isNotEmpty()) StatRow(sensorStats)
                     StatRow(
                         listOfNotNull(
                             current.steps?.let { Stat("Steps", Formatters.steps(it)) },
