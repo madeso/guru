@@ -2,6 +2,26 @@ package com.madeso.guru.ui.settings
 
 import android.Manifest
 import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.ListItem
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import com.madeso.guru.ui.common.BackTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -89,28 +109,449 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
+/** A settings sub-screen, opened from the category list on [SettingsScreen]. */
+enum class SettingsSection(val id: String, val title: String) {
+    GENERAL("general", "General"),
+    CALENDAR("calendar", "Activities and calendar"),
+    MAPS("maps", "Maps"),
+    PROFILE("profile", "Profile"),
+    TRACKING("tracking", "GPS and tracking"),
+    HEART_RATE("heart-rate", "Heart rate sensor"),
+    HOME_AGAIN("home-again", "Home again"),
+    WEATHER("weather", "Weather"),
+    DATA("data", "Export and delete"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): SettingsSection = entries.firstOrNull { it.id == id } ?: GENERAL
+    }
+}
+
+/** The Settings tab: a compact list of categories, each opening its own screen. */
 @Composable
 fun SettingsScreen(
+    onOpenSection: (SettingsSection) -> Unit,
     onOpenGear: () -> Unit,
     onOpenPresets: () -> Unit,
     onOpenIntervals: () -> Unit,
     onOpenPlans: () -> Unit,
     onOpenHealthConnect: () -> Unit,
-    onOpenMapProviders: () -> Unit,
-    onOpenOfflineMaps: () -> Unit,
     onOpenTroubleshooting: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val errorCount by viewModel.errorCount.collectAsStateWithLifecycle()
+
+    Scaffold(topBar = { TitleTopBar("Settings") }) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
+            SettingsGroup("App")
+            SettingsEntry(
+                Icons.Filled.Tune,
+                SettingsSection.GENERAL.title,
+                listOf(
+                    if (settings.units == UnitSystem.METRIC) "Metric" else "Imperial",
+                    "${settings.themeMode.label.lowercase()} theme",
+                    "opens on ${settings.startScreen.label}",
+                ).joinToString(", "),
+            ) { onOpenSection(SettingsSection.GENERAL) }
+            SettingsEntry(
+                Icons.Filled.CalendarMonth,
+                SettingsSection.CALENDAR.title,
+                "List, map or calendar, recent weeks, ghost activities",
+            ) { onOpenSection(SettingsSection.CALENDAR) }
+            SettingsEntry(
+                Icons.Filled.Map,
+                SettingsSection.MAPS.title,
+                if (settings.mapStyle == MapStyle.SIMPLE) {
+                    "Simple offline map"
+                } else {
+                    "${settings.tileProvider.name}, ${settings.mapColors.label.lowercase()} colors, offline maps"
+                },
+            ) { onOpenSection(SettingsSection.MAPS) }
+            SettingsEntry(Icons.Filled.Person, SettingsSection.PROFILE.title, profileSummary(settings)) {
+                onOpenSection(SettingsSection.PROFILE)
+            }
+
+            SettingsGroup("Tracking")
+            SettingsEntry(
+                Icons.Filled.GpsFixed,
+                SettingsSection.TRACKING.title,
+                "${settings.locationProvider.label}, ${settings.gpsAccuracy.label.lowercase()} accuracy, " +
+                    "every ${settings.gpsIntervalSeconds} s",
+            ) { onOpenSection(SettingsSection.TRACKING) }
+            SettingsEntry(
+                Icons.Filled.Favorite,
+                SettingsSection.HEART_RATE.title,
+                if (!viewModel.heartRateSupported) {
+                    "Not supported on this device"
+                } else {
+                    settings.heartRateSensor?.name ?: "No sensor paired"
+                },
+            ) { onOpenSection(SettingsSection.HEART_RATE) }
+            SettingsEntry(
+                Icons.Filled.Home,
+                SettingsSection.HOME_AGAIN.title,
+                when {
+                    !settings.homeAgainEnabled -> "Off"
+                    settings.homeWifi == null -> "On, but no home Wi-Fi chosen yet"
+                    else -> "On, home Wi-Fi: ${settings.homeWifi}"
+                },
+            ) { onOpenSection(SettingsSection.HOME_AGAIN) }
+            SettingsEntry(
+                Icons.Filled.WbSunny,
+                SettingsSection.WEATHER.title,
+                if (settings.weatherEnabled) "Looked up on Open-Meteo after each activity" else "Off, nothing is sent",
+            ) { onOpenSection(SettingsSection.WEATHER) }
+
+            SettingsGroup("Training")
+            SettingsEntry(Icons.AutoMirrored.Filled.DirectionsBike, "Gear", "Shoes, bikes and other equipment", onOpenGear)
+            SettingsEntry(Icons.Filled.Timer, "Intervals", "Programs such as run 4 minutes, walk 90 seconds", onOpenIntervals)
+            SettingsEntry(Icons.AutoMirrored.Filled.EventNote, "Training plans", "Weeks of workouts, such as a beginner 5K", onOpenPlans)
+            SettingsEntry(Icons.Filled.PlayCircle, "Start presets", "Activity type, route and gear to start with", onOpenPresets)
+
+            SettingsGroup("Sharing and data")
+            SettingsEntry(
+                Icons.Filled.HealthAndSafety,
+                "Health Connect",
+                healthConnectDescription(settings.healthConnect),
+                onOpenHealthConnect,
+            )
+            SettingsEntry(Icons.Filled.Storage, SettingsSection.DATA.title, "Export all activities as GPX, delete all data") {
+                onOpenSection(SettingsSection.DATA)
+            }
+            SettingsEntry(
+                Icons.Filled.BugReport,
+                "Error log",
+                if (errorCount == 0) "No errors recorded" else plural(errorCount, "error", "errors") + " recorded",
+                onOpenTroubleshooting,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun SettingsEntry(icon: ImageVector, title: String, summary: String, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        leadingContent = { Icon(icon, contentDescription = null) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+private fun profileSummary(settings: AppSettings): String {
+    val parts = listOfNotNull(
+        settings.weightKg?.let { Formatters.weight(it, settings.units) + " " + Formatters.weightUnitLabel(settings.units) },
+        settings.birthYear?.let { "born $it" },
+        settings.sex?.label,
+    )
+    return if (parts.isEmpty()) "Weight, birth year and sex, for calorie estimates" else parts.joinToString(", ")
+}
+
+/** One category of settings, opened from [SettingsScreen]. */
+@Composable
+fun SettingsSectionScreen(
+    section: SettingsSection,
+    onBack: () -> Unit,
+    onOpenMapProviders: () -> Unit,
+    onOpenOfflineMaps: () -> Unit,
+    viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isTracking by viewModel.isTracking.collectAsStateWithLifecycle()
+    Scaffold(topBar = { BackTopBar(section.title, onBack) }) { padding ->
+        Column(
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            when (section) {
+                SettingsSection.GENERAL -> GeneralSettings(settings, viewModel)
+                SettingsSection.CALENDAR -> CalendarSettings(settings, viewModel)
+                SettingsSection.MAPS -> MapSettings(settings, viewModel, onOpenMapProviders, onOpenOfflineMaps)
+                SettingsSection.PROFILE -> ProfileSettings(settings, viewModel)
+                SettingsSection.TRACKING -> TrackingSettings(settings, viewModel, isTracking)
+                SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
+                SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel)
+                SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
+                SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeneralSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+    ChoiceSetting("Units", UnitSystem.entries, settings.units, viewModel::setUnits) {
+        if (it == UnitSystem.METRIC) "Metric" else "Imperial"
+    }
+    ChoiceSetting("Theme", ThemeMode.entries, settings.themeMode, viewModel::setThemeMode) { it.label }
+    ChoiceSetting("Week starts on", WeekStart.entries, settings.effectiveWeekStart(), viewModel::setWeekStart) { it.label }
+    Description(
+        if (settings.weekStart == null) {
+            "Until you choose, it follows your phone's region."
+        } else {
+            "Weeks run ${settings.effectiveWeekStart().firstDay.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} to " +
+                "${settings.effectiveWeekStart().lastDay.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}."
+        },
+    )
+    SwitchSetting("Show week numbers in statistics", settings.statsWeekNumbers, viewModel::setStatsWeekNumbers)
+    Description(
+        "ISO weeks when weeks start on Monday, and US weeks (week 1 holds 1 January) when they start on Sunday.",
+    )
+
+    HorizontalDivider()
+    DropdownSetting("Start screen", StartScreen.entries, settings.startScreen, viewModel::setStartScreen) { it.label }
+    SwitchSetting("Open Track while recording", settings.trackWhileRecording, viewModel::setTrackWhileRecording)
+    Description(
+        if (settings.trackWhileRecording) {
+            "While an activity is being recorded, Guru opens on Track instead of the start screen."
+        } else {
+            "Guru always opens on the start screen, even while an activity is being recorded."
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CalendarSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+    ChoiceSetting("Activities open as", CollectionView.entries, settings.activitiesView, viewModel::setActivitiesView) { it.label }
+    ChoiceSetting(
+        "Routes open as",
+        listOf(CollectionView.LIST, CollectionView.MAP),
+        settings.routesView,
+        viewModel::setRoutesView,
+    ) { it.label }
+    Description("Switch views any time from the menu on those tabs.")
+
+    HorizontalDivider()
+    SectionTitle("Calendar")
+    DropdownSetting(
+        "Recent weeks: weeks before this one",
+        ActivityCalendar.PAST_WEEK_OPTIONS,
+        settings.calendarPastWeeks,
+        viewModel::setCalendarPastWeeks,
+    ) { plural(it, "week", "weeks") }
+    DropdownSetting(
+        "Recent weeks: weeks after this one",
+        ActivityCalendar.FUTURE_WEEK_OPTIONS,
+        settings.calendarFutureWeeks,
+        viewModel::setCalendarFutureWeeks,
+    ) { plural(it, "week", "weeks") }
+    SwitchSetting("Show week numbers", settings.calendarWeekNumbers, viewModel::setCalendarWeekNumbers)
+    Description("Numbered as in statistics: ISO weeks when weeks start on Monday, US numbering when they start on Sunday.")
+    ChoiceSetting("Ghost activities", GhostMode.entries, settings.ghostMode, viewModel::setGhostMode) { it.label }
+    Description(
+        "Ghosts are last week's activities shown faded on the same weekday of this and upcoming weeks, as a " +
+            "reminder of your routine. " + when (settings.ghostMode) {
+                GhostMode.ALL -> "All activities get ghosts."
+                GhostMode.SOME -> "Only the types chosen below get ghosts."
+                GhostMode.NONE -> "No ghosts are shown."
+            },
+    )
+    if (settings.ghostMode == GhostMode.SOME) {
+        val types by viewModel.activityTypes.collectAsStateWithLifecycle()
+        if (types.isEmpty()) Description("Types appear here once you have activities.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (type in types) {
+                val shown = type !in settings.ghostHiddenTypes
+                FilterChip(
+                    selected = shown,
+                    onClick = { viewModel.setGhostShown(type, !shown) },
+                    label = { Text(type.label) },
+                    leadingIcon = { Icon(type.icon, contentDescription = null, Modifier.size(18.dp)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapSettings(
+    settings: AppSettings,
+    viewModel: SettingsViewModel,
+    onOpenMapProviders: () -> Unit,
+    onOpenOfflineMaps: () -> Unit,
+) {
+    ChoiceSetting("Map", MapStyle.entries, settings.mapStyle, viewModel::setMapStyle) { it.label }
+    Description(
+        if (settings.mapStyle == MapStyle.SIMPLE) {
+            "Draws the route offline without map tiles."
+        } else {
+            "Shows the route on OpenStreetMap. Tiles are downloaded over the internet and cached."
+        },
+    )
+
+    HorizontalDivider()
+    SectionTitle("OpenStreetMap")
+    Text(settings.tileProvider.name, style = MaterialTheme.typography.bodyLarge)
+    Description(
+        settings.tileProvider.description.ifBlank { "Your own tile server. Check its usage policy before using it." } +
+            " Shown on the map: " + settings.tileProvider.attribution.ifBlank { "no attribution" } + ".",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(onClick = onOpenMapProviders, modifier = Modifier.weight(1f)) { Text("Map providers") }
+        OutlinedButton(onClick = onOpenOfflineMaps, modifier = Modifier.weight(1f)) { Text("Offline maps") }
+    }
+    Description(
+        "Pick a tile server, edit one or add your own; built-in providers don't need an API key. Load map tiles: " +
+            "${settings.mapDataMode.label.lowercase()}. Offline maps downloads areas, imports map files and manages map data.",
+    )
+    ChoiceSetting("Map colors", MapColors.entries, settings.mapColors, viewModel::setMapColors) { it.label }
+    Description(mapColorsDescription(settings.mapColors))
+    UrlField(
+        label = "Routing",
+        value = settings.routingServerUrl,
+        default = ServerUrls.DEFAULT_ROUTING_URL,
+        onCommit = viewModel::setRoutingServerUrl,
+    )
+    Description(
+        "OSRM server for Foot and Bike routing in the route planner. Requests go to " +
+            "<url>/routed-foot/ and <url>/routed-bike/, as on routing.openstreetmap.de.",
+    )
+}
+
+@Composable
+private fun ProfileSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        NumberField(
+            label = "Weight",
+            value = settings.weightKg?.let { Formatters.weight(it, settings.units) } ?: "",
+            suffix = Formatters.weightUnitLabel(settings.units),
+            decimal = true,
+            onCommit = { viewModel.setWeight(it, settings.units) },
+            modifier = Modifier.weight(1f),
+        )
+        NumberField(
+            label = "Birth year",
+            value = settings.birthYear?.toString() ?: "",
+            suffix = null,
+            decimal = false,
+            onCommit = viewModel::setBirthYear,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    ChoiceSetting("Sex", listOf(null) + Sex.entries, settings.sex, viewModel::setSex) {
+        it?.label ?: "Not set"
+    }
+    Description(
+        "Used to estimate calories and water loss. Without a weight, " +
+            "${BodyProfile.DEFAULT_WEIGHT_KG.toInt()} kg is assumed. With a heart rate sensor, birth year " +
+            "and sex enable heart rate based calories. Stored only on this device.",
+    )
+}
+
+@Composable
+private fun TrackingSettings(settings: AppSettings, viewModel: SettingsViewModel, isTracking: Boolean) {
+    ChoiceSetting(
+        "Location provider",
+        LocationProviderType.entries,
+        settings.locationProvider,
+        viewModel::setLocationProvider,
+    ) { it.label }
+    Description(providerDescription(settings, viewModel.playServicesAvailable))
+    ChoiceSetting("Accuracy", GpsAccuracy.entries, settings.gpsAccuracy, viewModel::setGpsAccuracy) { it.label }
+    Description(
+        if (settings.gpsAccuracy == GpsAccuracy.HIGH) {
+            "Uses GPS for the most precise route; uses more battery."
+        } else {
+            "Saves battery at the cost of a less precise route."
+        },
+    )
+    ChoiceSetting(
+        "Update interval",
+        AppSettings.GPS_INTERVAL_OPTIONS,
+        settings.gpsIntervalSeconds,
+        viewModel::setGpsIntervalSeconds,
+    ) { "$it s" }
+    if (isTracking) Description("GPS changes apply to the next activity.")
+
+    HorizontalDivider()
+    SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
+    SwitchSetting("Rotate map to direction of travel", settings.rotateMap, viewModel::setRotateMap)
+    Description(
+        if (settings.rotateMap) {
+            "While tracking, the map turns so the way you're moving points up. An arrow shows where north is."
+        } else {
+            "The tracking map keeps north up."
+        },
+    )
+}
+
+@Composable
+private fun HeartRateSettings(settings: AppSettings, viewModel: SettingsViewModel, isTracking: Boolean) {
+    if (!viewModel.heartRateSupported) {
+        Description("This device does not support Bluetooth LE heart rate sensors.")
+        return
+    }
+    val context = LocalContext.current
+    var showScan by remember { mutableStateOf(false) }
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        if (context.hasBluetoothPermissions()) {
+            showScan = true
+        } else {
+            Toast.makeText(context, "Bluetooth permission is required to find sensors", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val sensor = settings.heartRateSensor
+    Text(sensor?.name ?: "No sensor paired", style = MaterialTheme.typography.bodyLarge)
+    Description(
+        if (sensor == null) {
+            "Pair a Bluetooth heart rate sensor, such as a chest strap or a watch that broadcasts " +
+                "heart rate, to record heart rate with your activities."
+        } else {
+            "Heart rate is recorded during activities when the sensor is in range."
+        },
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(
+            onClick = {
+                if (context.hasBluetoothPermissions()) {
+                    showScan = true
+                } else {
+                    bluetoothPermissionLauncher.launch(BluetoothPermissions)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        ) { Text(if (sensor == null) "Find sensor" else "Change sensor") }
+        if (sensor != null) {
+            OutlinedButton(
+                onClick = { viewModel.setHeartRateSensor(null) },
+                modifier = Modifier.weight(1f),
+            ) { Text("Forget sensor") }
+        }
+    }
+    if (isTracking) Description("Sensor changes apply to the next activity.")
+
+    if (showScan) {
+        HeartRateScanDialog(
+            isBluetoothEnabled = viewModel::isBluetoothEnabled,
+            scan = viewModel::scanHeartRateSensors,
+            onSelect = {
+                viewModel.setHeartRateSensor(it)
+                showScan = false
+            },
+            onDismiss = { showScan = false },
+        )
+    }
+}
+
+@Composable
+private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var confirmDeleteAll by remember { mutableStateOf(false) }
-    val hasHealthConnectData by viewModel.hasHealthConnectData.collectAsStateWithLifecycle()
-    val errorCount by viewModel.errorCount.collectAsStateWithLifecycle()
-    var showScan by remember { mutableStateOf(false) }
-
     var editHomeWifi by remember { mutableStateOf(false) }
     fun useCurrentWifi() {
         scope.launch {
@@ -128,351 +569,44 @@ fun SettingsScreen(
         if (granted) useCurrentWifi() else Toast.makeText(context, "Location permission is needed to read the Wi-Fi name", Toast.LENGTH_LONG).show()
     }
 
-    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
-        if (context.hasBluetoothPermissions()) {
-            showScan = true
-        } else {
-            Toast.makeText(context, "Bluetooth permission is required to find sensors", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/gpx+xml"),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val count = viewModel.exportAll(uri)
-                val message = if (count == null) "Export failed" else "Exported $count activities"
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    Scaffold(topBar = { TitleTopBar("Settings") }) { padding ->
-        Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            SectionTitle("General")
-            ChoiceSetting("Units", UnitSystem.entries, settings.units, viewModel::setUnits) {
-                if (it == UnitSystem.METRIC) "Metric" else "Imperial"
-            }
-            ChoiceSetting("Theme", ThemeMode.entries, settings.themeMode, viewModel::setThemeMode) { it.label }
-            ChoiceSetting("Week starts on", WeekStart.entries, settings.effectiveWeekStart(), viewModel::setWeekStart) { it.label }
-            SwitchSetting("Show week numbers in statistics", settings.statsWeekNumbers, viewModel::setStatsWeekNumbers)
-            Description(
-                "Used for weekly statistics. Week numbers are ISO weeks when weeks start on Monday, and US weeks " +
-                    "(week 1 holds 1 January) when they start on Sunday. " + if (settings.weekStart == null) {
-                    "Until you choose, it follows your phone's region."
-                } else {
-                    "Weeks run ${settings.effectiveWeekStart().firstDay.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} to " +
-                        "${settings.effectiveWeekStart().lastDay.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}."
-                },
-            )
-            ChoiceSetting("Map", MapStyle.entries, settings.mapStyle, viewModel::setMapStyle) { it.label }
-            Description(
-                if (settings.mapStyle == MapStyle.SIMPLE) {
-                    "Draws the route offline without map tiles."
-                } else {
-                    "Shows the route on OpenStreetMap. Tiles are downloaded over the internet and cached."
-                },
-            )
-            SwitchSetting("Keep screen on while tracking", settings.keepScreenOn, viewModel::setKeepScreenOn)
-            SwitchSetting("Rotate map to direction of travel", settings.rotateMap, viewModel::setRotateMap)
-            Description(
-                if (settings.rotateMap) {
-                    "While tracking, the map turns so the way you're moving points up. An arrow shows where north is."
-                } else {
-                    "The tracking map keeps north up."
-                },
-            )
-            ChoiceSetting("Activities open as", CollectionView.entries, settings.activitiesView, viewModel::setActivitiesView) { it.label }
-            ChoiceSetting(
-                "Routes open as",
-                listOf(CollectionView.LIST, CollectionView.MAP),
-                settings.routesView,
-                viewModel::setRoutesView,
-            ) { it.label }
-            Description("Switch views any time from the menu on those tabs.")
-
-            HorizontalDivider()
-            SectionTitle("Activity calendar")
-            DropdownSetting(
-                "Recent weeks: weeks before this one",
-                ActivityCalendar.PAST_WEEK_OPTIONS,
-                settings.calendarPastWeeks,
-                viewModel::setCalendarPastWeeks,
-            ) { plural(it, "week", "weeks") }
-            DropdownSetting(
-                "Recent weeks: weeks after this one",
-                ActivityCalendar.FUTURE_WEEK_OPTIONS,
-                settings.calendarFutureWeeks,
-                viewModel::setCalendarFutureWeeks,
-            ) { plural(it, "week", "weeks") }
-            SwitchSetting("Show week numbers", settings.calendarWeekNumbers, viewModel::setCalendarWeekNumbers)
-            Description(
-                "A week number in front of each week, numbered as in statistics: ISO weeks when weeks start on " +
-                    "Monday, US numbering when they start on Sunday.",
-            )
-            ChoiceSetting("Ghost activities", GhostMode.entries, settings.ghostMode, viewModel::setGhostMode) { it.label }
-            Description(
-                "Ghosts are last week's activities shown faded on the same weekday of this and upcoming weeks, as a " +
-                    "reminder of your routine. " + when (settings.ghostMode) {
-                        GhostMode.ALL -> "All activities get ghosts."
-                        GhostMode.SOME -> "Only the types chosen below get ghosts."
-                        GhostMode.NONE -> "No ghosts are shown."
-                    },
-            )
-            if (settings.ghostMode == GhostMode.SOME) {
-                val types by viewModel.activityTypes.collectAsStateWithLifecycle()
-                if (types.isEmpty()) Description("Types appear here once you have activities.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (type in types) {
-                        val shown = type !in settings.ghostHiddenTypes
-                        FilterChip(
-                            selected = shown,
-                            onClick = { viewModel.setGhostShown(type, !shown) },
-                            label = { Text(type.label) },
-                            leadingIcon = { Icon(type.icon, contentDescription = null, Modifier.size(18.dp)) },
-                        )
-                    }
-                }
-            }
-            DropdownSetting("Start screen", StartScreen.entries, settings.startScreen, viewModel::setStartScreen) { it.label }
-            SwitchSetting("Open Track while recording", settings.trackWhileRecording, viewModel::setTrackWhileRecording)
-            Description(
-                if (settings.trackWhileRecording) {
-                    "While an activity is being recorded, Guru opens on Track instead of the start screen."
-                } else {
-                    "Guru always opens on the start screen, even while an activity is being recorded."
-                },
-            )
-
-            HorizontalDivider()
-            SectionTitle("OpenStreetMap")
-            Text(settings.tileProvider.name, style = MaterialTheme.typography.bodyLarge)
-            Description(
-                settings.tileProvider.description.ifBlank { "Your own tile server. Check its usage policy before using it." } +
-                    " Shown on the map: " + settings.tileProvider.attribution.ifBlank { "no attribution" } + ".",
-            )
-            OutlinedButton(onClick = onOpenMapProviders, modifier = Modifier.fillMaxWidth()) { Text("Map providers") }
-            OutlinedButton(onClick = onOpenOfflineMaps, modifier = Modifier.fillMaxWidth()) { Text("Offline maps") }
-            Description("Load map tiles: ${settings.mapDataMode.label.lowercase()}. Download areas, import map files and manage map data.")
-            Description(
-                "Pick a tile server, edit one or add your own. Used for OpenStreetMap maps and the route planner. " +
-                    "Built-in providers don't need an API key.",
-            )
-            ChoiceSetting("Map colors", MapColors.entries, settings.mapColors, viewModel::setMapColors) { it.label }
-            Description(mapColorsDescription(settings.mapColors))
-            UrlField(
-                label = "Routing",
-                value = settings.routingServerUrl,
-                default = ServerUrls.DEFAULT_ROUTING_URL,
-                onCommit = viewModel::setRoutingServerUrl,
-            )
-            Description(
-                "OSRM server for Foot and Bike routing in the route planner. Requests go to " +
-                    "<url>/routed-foot/ and <url>/routed-bike/, as on routing.openstreetmap.de.",
-            )
-
-            HorizontalDivider()
-            SectionTitle("Profile")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NumberField(
-                    label = "Weight",
-                    value = settings.weightKg?.let { Formatters.weight(it, settings.units) } ?: "",
-                    suffix = Formatters.weightUnitLabel(settings.units),
-                    decimal = true,
-                    onCommit = { viewModel.setWeight(it, settings.units) },
-                    modifier = Modifier.weight(1f),
-                )
-                NumberField(
-                    label = "Birth year",
-                    value = settings.birthYear?.toString() ?: "",
-                    suffix = null,
-                    decimal = false,
-                    onCommit = viewModel::setBirthYear,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            ChoiceSetting("Sex", listOf(null) + Sex.entries, settings.sex, viewModel::setSex) {
-                it?.label ?: "Not set"
-            }
-            Description(
-                "Used to estimate calories and water loss. Without a weight, " +
-                    "${BodyProfile.DEFAULT_WEIGHT_KG.toInt()} kg is assumed. With a heart rate sensor, birth year " +
-                    "and sex enable heart rate based calories. Stored only on this device.",
-            )
-
-            HorizontalDivider()
-            SectionTitle("Gear")
-            OutlinedButton(onClick = onOpenGear, modifier = Modifier.fillMaxWidth()) { Text("Manage gear") }
-            Description("Shoes, bikes and other equipment. Pick gear when starting an activity to track its distance.")
-            SectionTitle("Intervals")
-            OutlinedButton(onClick = onOpenIntervals, modifier = Modifier.fillMaxWidth()) { Text("Manage intervals") }
-            Description("Interval programs such as run 4 minutes, walk 90 seconds. Pick one when starting an activity.")
-            SectionTitle("Training plans")
-            OutlinedButton(onClick = onOpenPlans, modifier = Modifier.fillMaxWidth()) { Text("Manage training plans") }
-            Description("Weeks of workouts, such as a beginner 5K plan. Followed plans show on the calendar and offer the day's workout as a start preset.")
-            SectionTitle("Start presets")
-            OutlinedButton(onClick = onOpenPresets, modifier = Modifier.fillMaxWidth()) { Text("Manage start presets") }
-            Description("Saved combinations of activity type, route and gear to quickly fill in the Track screen.")
-
-            HorizontalDivider()
-            SectionTitle("Health Connect")
-            Description(healthConnectDescription(settings.healthConnect))
-            OutlinedButton(onClick = onOpenHealthConnect, modifier = Modifier.fillMaxWidth()) {
-                Text("Health Connect sharing")
-            }
-
-            HorizontalDivider()
-            SectionTitle("Home again")
-            SwitchSetting("React when I get home", settings.homeAgainEnabled, viewModel::setHomeAgainEnabled)
-            Description(
-                "When your phone joins your home Wi-Fi, once the activity has been tracked for the time below, Guru " +
-                    "${settings.homeAgainAction.description}. Starting at home doesn't trigger it right away. The " +
-                    "network name stays on this phone.",
-            )
-            if (settings.homeAgainEnabled) {
-                Text(
-                    settings.homeWifi?.let { "Home Wi-Fi: $it" } ?: "No home Wi-Fi chosen yet",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (settings.homeWifi == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            if (context.hasLocationPermission()) {
-                                useCurrentWifi()
-                            } else {
-                                wifiPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Use current Wi-Fi") }
-                    OutlinedButton(onClick = { editHomeWifi = true }, modifier = Modifier.weight(1f)) { Text("Enter name") }
-                }
-                DropdownSetting(
-                    "Stop after at least",
-                    HomeAgain.MINUTE_OPTIONS,
-                    settings.homeAgainMinutes,
-                    viewModel::setHomeAgainMinutes,
-                ) { "$it min of tracking" }
-                DropdownSetting(
-                    "When home",
-                    HomeAgainAction.entries,
-                    settings.homeAgainAction,
-                    viewModel::setHomeAgainAction,
-                ) { it.label }
-                Description("Paused time doesn't count. Location must be on for Android to tell Guru the Wi-Fi name.")
-            }
-
-            HorizontalDivider()
-            SectionTitle("Weather")
-            SwitchSetting("Look up weather for activities", settings.weatherEnabled, viewModel::setWeatherEnabled)
-            Description(
-                if (settings.weatherEnabled) {
-                    "After each activity, its start position (rounded to about 1 km) and time are sent to " +
-                        "Open-Meteo.com to look up the weather, temperature, what it felt like and wind. Free, " +
-                        "no account. Older activities can be looked up from their page."
-                } else {
-                    "Off: nothing is sent. You can still enter the weather by hand with Edit activity. When on, " +
-                        "the start position (rounded to about 1 km) and time of each activity are sent to Open-Meteo.com."
-                },
-            )
-
-            HorizontalDivider()
-            SectionTitle("GPS")
-            ChoiceSetting(
-                "Location provider",
-                LocationProviderType.entries,
-                settings.locationProvider,
-                viewModel::setLocationProvider,
-            ) { it.label }
-            Description(providerDescription(settings, viewModel.playServicesAvailable))
-            ChoiceSetting("Accuracy", GpsAccuracy.entries, settings.gpsAccuracy, viewModel::setGpsAccuracy) { it.label }
-            Description(
-                if (settings.gpsAccuracy == GpsAccuracy.HIGH) {
-                    "Uses GPS for the most precise route; uses more battery."
-                } else {
-                    "Saves battery at the cost of a less precise route."
-                },
-            )
-            ChoiceSetting(
-                "Update interval",
-                AppSettings.GPS_INTERVAL_OPTIONS,
-                settings.gpsIntervalSeconds,
-                viewModel::setGpsIntervalSeconds,
-            ) { "$it s" }
-            if (isTracking) Description("GPS changes apply to the next activity.")
-
-            HorizontalDivider()
-            SectionTitle("Heart rate")
-            if (!viewModel.heartRateSupported) {
-                Description("This device does not support Bluetooth LE heart rate sensors.")
-            } else {
-                val sensor = settings.heartRateSensor
-                Text(
-                    sensor?.name ?: "No sensor paired",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Description(
-                    if (sensor == null) {
-                        "Pair a Bluetooth heart rate sensor, such as a chest strap or a watch that broadcasts " +
-                            "heart rate, to record heart rate with your activities."
+    SwitchSetting("React when I get home", settings.homeAgainEnabled, viewModel::setHomeAgainEnabled)
+    Description(
+        "When your phone joins your home Wi-Fi, once the activity has been tracked for the time below, Guru " +
+            "${settings.homeAgainAction.description}. Starting at home doesn't trigger it right away. The " +
+            "network name stays on this phone.",
+    )
+    if (settings.homeAgainEnabled) {
+        Text(
+            settings.homeWifi?.let { "Home Wi-Fi: $it" } ?: "No home Wi-Fi chosen yet",
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (settings.homeWifi == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(
+                onClick = {
+                    if (context.hasLocationPermission()) {
+                        useCurrentWifi()
                     } else {
-                        "Heart rate is recorded during activities when the sensor is in range."
-                    },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            if (context.hasBluetoothPermissions()) {
-                                showScan = true
-                            } else {
-                                bluetoothPermissionLauncher.launch(BluetoothPermissions)
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text(if (sensor == null) "Find sensor" else "Change sensor") }
-                    if (sensor != null) {
-                        OutlinedButton(
-                            onClick = { viewModel.setHeartRateSensor(null) },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("Forget sensor") }
+                        wifiPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                     }
-                }
-                if (isTracking) Description("Sensor changes apply to the next activity.")
-            }
-
-            HorizontalDivider()
-            SectionTitle("Data")
-            OutlinedButton(
-                onClick = { exportLauncher.launch("guru-activities-${LocalDate.now()}.gpx") },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Export all activities (GPX)") }
-            OutlinedButton(
-                onClick = { confirmDeleteAll = true },
-                enabled = !isTracking,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text("Delete all data") }
-            if (isTracking) Description("Finish the current activity before deleting data.")
-
-            HorizontalDivider()
-            SectionTitle("Troubleshooting")
-            OutlinedButton(onClick = onOpenTroubleshooting, modifier = Modifier.fillMaxWidth()) { Text("Error log") }
-            Description(
-                if (errorCount == 0) {
-                    "No errors recorded."
-                } else {
-                    plural(errorCount, "error", "errors") + " recorded, such as failed Health Connect syncs. " +
-                        "Export them as JSON to help debugging."
                 },
-            )
+                modifier = Modifier.weight(1f),
+            ) { Text("Use current Wi-Fi") }
+            OutlinedButton(onClick = { editHomeWifi = true }, modifier = Modifier.weight(1f)) { Text("Enter name") }
         }
+        DropdownSetting(
+            "Stop after at least",
+            HomeAgain.MINUTE_OPTIONS,
+            settings.homeAgainMinutes,
+            viewModel::setHomeAgainMinutes,
+        ) { "$it min of tracking" }
+        DropdownSetting(
+            "When home",
+            HomeAgainAction.entries,
+            settings.homeAgainAction,
+            viewModel::setHomeAgainAction,
+        ) { it.label }
+        Description("Paused time doesn't count. Location must be on for Android to tell Guru the Wi-Fi name.")
     }
 
     if (editHomeWifi) {
@@ -498,18 +632,52 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { editHomeWifi = false }) { Text("Cancel") } },
         )
     }
+}
 
-    if (showScan) {
-        HeartRateScanDialog(
-            isBluetoothEnabled = viewModel::isBluetoothEnabled,
-            scan = viewModel::scanHeartRateSensors,
-            onSelect = {
-                viewModel.setHeartRateSensor(it)
-                showScan = false
-            },
-            onDismiss = { showScan = false },
-        )
+@Composable
+private fun WeatherSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+    SwitchSetting("Look up weather for activities", settings.weatherEnabled, viewModel::setWeatherEnabled)
+    Description(
+        if (settings.weatherEnabled) {
+            "After each activity, its start position (rounded to about 1 km) and time are sent to " +
+                "Open-Meteo.com to look up the weather, temperature, what it felt like and wind. Free, " +
+                "no account. Older activities can be looked up from their page."
+        } else {
+            "Off: nothing is sent. You can still enter the weather by hand with Edit activity. When on, " +
+                "the start position (rounded to about 1 km) and time of each activity are sent to Open-Meteo.com."
+        },
+    )
+}
+
+@Composable
+private fun DataSettings(settings: AppSettings, viewModel: SettingsViewModel, isTracking: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+    val hasHealthConnectData by viewModel.hasHealthConnectData.collectAsStateWithLifecycle()
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gpx+xml"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val count = viewModel.exportAll(uri)
+                val message = if (count == null) "Export failed" else "Exported $count activities"
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
+
+    OutlinedButton(
+        onClick = { exportLauncher.launch("guru-activities-${LocalDate.now()}.gpx") },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Export all activities (GPX)") }
+    OutlinedButton(
+        onClick = { confirmDeleteAll = true },
+        enabled = !isTracking,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) { Text("Delete all data") }
+    if (isTracking) Description("Finish the current activity before deleting data.")
 
     if (confirmDeleteAll) {
         var alsoFromHealthConnect by remember { mutableStateOf(false) }

@@ -68,6 +68,8 @@ import com.madeso.guru.ui.routes.RoutePreviewViewModel
 import com.madeso.guru.ui.routes.RoutePlannerViewModel
 import com.madeso.guru.ui.routes.RoutesScreen
 import com.madeso.guru.ui.settings.SettingsScreen
+import com.madeso.guru.ui.settings.SettingsSection
+import com.madeso.guru.ui.settings.SettingsSectionScreen
 import com.madeso.guru.ui.presets.PresetEditorScreen
 import com.madeso.guru.ui.presets.PresetEditorViewModel
 import com.madeso.guru.ui.presets.PresetsScreen
@@ -87,6 +89,9 @@ object Routes {
     const val TRACK = "track"
     const val ACTIVITIES = "activities"
     const val SETTINGS = "settings"
+    const val ARG_SECTION = "section"
+    const val SETTINGS_SECTION = "settings/{$ARG_SECTION}"
+    fun settingsSection(section: SettingsSection) = "settings/${section.id}"
     const val STATS = "stats"
     const val PRESETS = "presets"
     const val PRESET_EDITOR = "preset/edit?" +
@@ -381,14 +386,24 @@ fun GuruApp(
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
+                    onOpenSection = { navController.navigate(Routes.settingsSection(it)) },
                     onOpenGear = { navController.navigate(Routes.GEAR) },
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
                     onOpenPlans = { navController.navigate(Routes.PLANS) },
                     onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
+                    onOpenTroubleshooting = { navController.navigate(Routes.TROUBLESHOOTING) },
+                )
+            }
+            composable(
+                Routes.SETTINGS_SECTION,
+                arguments = listOf(navArgument(Routes.ARG_SECTION) { type = NavType.StringType }),
+            ) { entry ->
+                SettingsSectionScreen(
+                    section = SettingsSection.fromId(entry.arguments?.getString(Routes.ARG_SECTION)),
+                    onBack = { navController.popBackStack() },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
                     onOpenOfflineMaps = { navController.navigate(Routes.OFFLINE_MAPS) },
-                    onOpenTroubleshooting = { navController.navigate(Routes.TROUBLESHOOTING) },
                 )
             }
             composable(Routes.HEALTH_CONNECT) {
