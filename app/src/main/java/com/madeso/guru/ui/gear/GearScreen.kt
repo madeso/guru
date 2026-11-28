@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Warning
@@ -22,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +58,7 @@ import com.madeso.guru.data.db.GearEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.GearIcon
 import com.madeso.guru.domain.GearKind
 import com.madeso.guru.domain.GearWear
 import com.madeso.guru.domain.UnitSystem
@@ -162,7 +168,7 @@ private fun GearRow(item: GearUsage, units: UnitSystem, onClick: () -> Unit) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(item.kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(item.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.size(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(gear.name, style = MaterialTheme.typography.titleMedium)
@@ -207,6 +213,7 @@ private fun GearRow(item: GearUsage, units: UnitSystem, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GearEditDialog(
     gear: GearEntity,
@@ -218,6 +225,7 @@ private fun GearEditDialog(
     val isNew = gear.id == 0L
     var name by rememberSaveable { mutableStateOf(gear.name) }
     var kind by rememberSaveable { mutableStateOf(GearKind.fromName(gear.kind)) }
+    var icon by rememberSaveable { mutableStateOf(GearIcon.fromName(gear.icon)) }
     var startDistance by rememberSaveable {
         mutableStateOf(if (isNew) "" else GearWear.formatDistanceInput(gear.startDistanceMeters, units))
     }
@@ -234,7 +242,7 @@ private fun GearEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "Add gear" else "Edit gear") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -249,6 +257,14 @@ private fun GearEditDialog(
                             onClick = { kind = option },
                             shape = SegmentedButtonDefaults.itemShape(index, GearKind.entries.size),
                         ) { Text(option.label) }
+                    }
+                }
+                Text("Icon", style = MaterialTheme.typography.titleSmall)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (option in GearIcon.entries) {
+                        FilledIconToggleButton(checked = option == icon, onCheckedChange = { icon = option }) {
+                            Icon(option.imageFor(kind), contentDescription = option.label)
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -296,6 +312,7 @@ private fun GearEditDialog(
                         gear.copy(
                             name = name.trim(),
                             kind = kind.name,
+                            icon = icon.takeIf { it != GearIcon.KIND }?.name,
                             startDistanceMeters = startMeters ?: 0.0,
                             retireAtMeters = retireMeters.getOrNull(),
                             retired = retired,

@@ -62,7 +62,6 @@ import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.gear.icon
-import com.madeso.guru.ui.gear.kind
 import com.madeso.guru.ui.map.MapShape
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.launch
@@ -351,7 +350,7 @@ private fun GearCard(gear: List<GearUsage>, units: UnitSystem) {
             }
             for (item in gear) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(item.kind.icon, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(item.icon, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.size(12.dp))
                     Text(item.gear.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Text(

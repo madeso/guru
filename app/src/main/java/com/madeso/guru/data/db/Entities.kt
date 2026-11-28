@@ -44,6 +44,8 @@ data class GearEntity(
     /** Retired gear is kept for history but no longer offered when starting an activity. */
     val retired: Boolean = false,
     val createdAt: Long,
+    /** [com.madeso.guru.domain.GearIcon] name; null shows the kind's icon. */
+    val icon: String? = null,
 )
 
 /** Gear used during an activity; an activity can use several items (e.g. a bike and shoes). */
