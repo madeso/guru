@@ -228,6 +228,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     fun changeActiveType(type: ActivityType) = TrackingService.changeType(app, type)
     fun resume() = TrackingService.resume(app)
     fun stop() = TrackingService.stop(app)
+    fun discard() = TrackingService.discard(app)
 
     companion object {
         private const val KEY_TYPE = "type"

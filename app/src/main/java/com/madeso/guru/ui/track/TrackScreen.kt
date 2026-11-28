@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.SatelliteAlt
@@ -154,6 +155,8 @@ fun TrackScreen(
             viewModel.messageShown()
         }
     }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val paused = (state as? TrackingState.Active)?.paused == true
     val menu = if (state == TrackingState.Idle) {
         listOf(
             MenuAction("Save as preset", Icons.Filled.BookmarkAdd) {
@@ -170,6 +173,24 @@ fun TrackScreen(
                 if (settings.showGpsDetails) "Hide GPS details" else "Show GPS details",
                 Icons.Filled.SatelliteAlt,
             ) { viewModel.setShowGpsDetails(!settings.showGpsDetails) },
+        ) + listOfNotNull(
+            MenuAction("Discard activity", Icons.Filled.DeleteForever, destructive = true) {
+                confirmDiscard = true
+            }.takeIf { paused },
+        )
+    }
+    if (confirmDiscard && paused) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard activity?") },
+            text = { Text("Tracking stops and this activity is deleted without being saved. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    viewModel.discard()
+                }) { Text("Discard", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep") } },
         )
     }
     when (val s = state) {

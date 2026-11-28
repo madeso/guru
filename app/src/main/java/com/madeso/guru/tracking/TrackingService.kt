@@ -103,6 +103,7 @@ class TrackingService : LifecycleService() {
             ACTION_RESUME -> resume()
             ACTION_CHANGE_TYPE -> intent.getStringExtra(EXTRA_TYPE)?.let(ActivityType::fromName)?.let(::changeType)
             ACTION_STOP -> stop()
+            ACTION_DISCARD -> discard()
             // Since Android 14 users can swipe away a foreground service notification; it comes back while tracking.
             ACTION_SHOW_NOTIFICATION -> (holder.value as? TrackingState.Active)?.let { showNotification(it, force = true) }
             else -> if (holder.value is TrackingState.Idle) stopSelf()
@@ -314,6 +315,19 @@ class TrackingService : LifecycleService() {
     private fun stop() {
         if (holder.value is TrackingState.Idle) return stopIfIdle()
         stopTracking()
+    }
+
+    /**
+     * Ends tracking without saving: the activity and everything stored with it (points, heart rate, gear links,
+     * intervals, plan marks) is deleted, and nothing is exported or looked up.
+     */
+    private fun discard() {
+        val s = holder.value as? TrackingState.Active ?: return stopIfIdle()
+        holder.value = TrackingState.Idle
+        intervalJob?.cancel()
+        stopVoice()
+        stopTracking()
+        container.appScope.launch { container.activityRepository.delete(s.activityId) }
     }
 
     private fun stopIfIdle() {
@@ -748,6 +762,7 @@ class TrackingService : LifecycleService() {
         private const val ACTION_PAUSE = "com.madeso.guru.tracking.PAUSE"
         private const val ACTION_RESUME = "com.madeso.guru.tracking.RESUME"
         private const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
+        private const val ACTION_DISCARD = "com.madeso.guru.tracking.DISCARD"
         private const val ACTION_SHOW_NOTIFICATION = "com.madeso.guru.tracking.SHOW_NOTIFICATION"
         private const val NOTIFICATION_UPDATE_MS = 5_000L
         private const val HOME_AGAIN_CHECK_MS = 15_000L
@@ -817,6 +832,9 @@ class TrackingService : LifecycleService() {
             )
         }
         fun stop(context: Context) = send(context, ACTION_STOP)
+
+        /** Ends tracking and deletes the activity instead of saving it. */
+        fun discard(context: Context) = send(context, ACTION_DISCARD)
 
         private fun send(context: Context, action: String) {
             context.startService(Intent(context, TrackingService::class.java).setAction(action))
