@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Numbers
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -26,6 +28,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +43,7 @@ import com.madeso.guru.domain.StatsPeriod
 import com.madeso.guru.domain.StatsTotals
 import com.madeso.guru.domain.TypeStats
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.ui.common.MenuAction
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.BackTopBar
@@ -52,7 +56,25 @@ import java.time.format.FormatStyle
 fun StatsScreen(onBack: () -> Unit, viewModel: StatsViewModel = viewModel(factory = StatsViewModel.Factory)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    Scaffold(topBar = { BackTopBar("Stats", onBack) }) { padding ->
+    val current = state
+    val unit = when (current?.period) {
+        StatsPeriod.WEEK -> "week"
+        StatsPeriod.MONTH -> "month"
+        StatsPeriod.YEAR -> "year"
+        else -> null
+    }
+    val menu = listOfNotNull(
+        unit?.let {
+            MenuAction("Go to this $it", Icons.Filled.Today, enabled = (current?.offset ?: 0) != 0, onClick = viewModel::goToCurrent)
+        },
+        current?.let {
+            MenuAction(
+                if (it.weekNumbers) "Show weeks as dates" else "Show week numbers",
+                Icons.Filled.Numbers,
+            ) { viewModel.setWeekNumbers(!it.weekNumbers) }
+        },
+    )
+    Scaffold(topBar = { BackTopBar("Stats", onBack, menu = menu) }) { padding ->
         val s = state
         if (s == null) {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -77,7 +99,7 @@ fun StatsScreen(onBack: () -> Unit, viewModel: StatsViewModel = viewModel(factor
                 }
             }
             item {
-                PeriodHeader(s, onPrevious = viewModel::previous, onNext = viewModel::next)
+                PeriodHeader(s, onPrevious = viewModel::previous, onNext = viewModel::next, onToday = viewModel::goToCurrent)
             }
             item { TotalsCard(s.stats.totals, s.units) }
             if (s.stats.totals.activities == 0) {
@@ -116,18 +138,25 @@ fun StatsScreen(onBack: () -> Unit, viewModel: StatsViewModel = viewModel(factor
 private val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 @Composable
-private fun PeriodHeader(state: StatsUiState, onPrevious: () -> Unit, onNext: () -> Unit) {
+private fun PeriodHeader(state: StatsUiState, onPrevious: () -> Unit, onNext: () -> Unit, onToday: () -> Unit) {
     val range = state.range
     val locale = LocalConfiguration.current.locales[0]
+    // E.g. "Week 48, 2026", numbered to match the week start.
+    val weekNumber = range?.takeIf { state.period == StatsPeriod.WEEK && state.weekNumbers }?.let {
+        val (week, year) = state.weekStart.weekNumber(it.start)
+        "Week $week, $year"
+    }
+    val relative = relativeName(state.period, state.offset)
     val title = when (state.period) {
         StatsPeriod.ALL -> "All time"
-        else -> relativeName(state.period, state.offset) ?: when (state.period) {
+        else -> relative ?: weekNumber ?: when (state.period) {
             StatsPeriod.MONTH -> DateTimeFormatter.ofPattern("LLLL yyyy", locale).format(range!!.start)
             StatsPeriod.YEAR -> range!!.start.year.toString()
             else -> "Week of " + dateFormatter.format(range!!.start)
         }
     }
     val subtitle = when {
+        weekNumber != null -> weekNumber.takeIf { relative != null }
         range != null -> dateFormatter.format(range.start) + " – " + dateFormatter.format(range.endInclusive)
         state.stats.firstDate != null -> "Since " + dateFormatter.format(state.stats.firstDate)
         else -> null
@@ -145,6 +174,10 @@ private fun PeriodHeader(state: StatsUiState, onPrevious: () -> Unit, onNext: ()
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            // A quick way back after browsing to earlier periods.
+            if (state.period != StatsPeriod.ALL && state.offset != 0) {
+                TextButton(onClick = onToday) { Text("Today") }
             }
         }
         IconButton(onClick = onNext, enabled = browsable && state.offset < 0) {

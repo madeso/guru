@@ -47,6 +47,7 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setUnits(value: UnitSystem) = update { repo.setUnits(value) }
     fun setThemeMode(value: ThemeMode) = update { repo.setThemeMode(value) }
     fun setWeekStart(value: WeekStart) = update { repo.setWeekStart(value) }
+    fun setStatsWeekNumbers(value: Boolean) = update { repo.setStatsWeekNumbers(value) }
     fun setLocationProvider(value: LocationProviderType) = update { repo.setLocationProvider(value) }
     fun setMapStyle(value: MapStyle) = update { repo.setMapStyle(value) }
     fun setMapColors(value: MapColors) = update { repo.setMapColors(value) }

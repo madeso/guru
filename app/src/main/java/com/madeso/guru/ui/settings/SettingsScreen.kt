@@ -150,8 +150,10 @@ fun SettingsScreen(
             }
             ChoiceSetting("Theme", ThemeMode.entries, settings.themeMode, viewModel::setThemeMode) { it.label }
             ChoiceSetting("Week starts on", WeekStart.entries, settings.effectiveWeekStart(), viewModel::setWeekStart) { it.label }
+            SwitchSetting("Show week numbers in statistics", settings.statsWeekNumbers, viewModel::setStatsWeekNumbers)
             Description(
-                "Used for weekly statistics. " + if (settings.weekStart == null) {
+                "Used for weekly statistics. Week numbers are ISO weeks when weeks start on Monday, and US weeks " +
+                    "(week 1 holds 1 January) when they start on Sunday. " + if (settings.weekStart == null) {
                     "Until you choose, it follows your phone's region."
                 } else {
                     "Weeks run ${settings.effectiveWeekStart().firstDay.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} to " +

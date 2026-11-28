@@ -76,4 +76,15 @@ class UsageStatsTest {
         assertEquals(LocalDate.of(2026, 11, 22), sunday.start)
         assertEquals(LocalDate.of(2026, 11, 28), sunday.endInclusive)
     }
+
+    @Test
+    fun weekNumbersFollowTheWeekStart() {
+        // Monday: ISO weeks. 2026 starts on a Thursday, so it has 53 of them.
+        assertEquals(48 to 2026, WeekStart.MONDAY.weekNumber(LocalDate.of(2026, 11, 23)))
+        assertEquals(53 to 2026, WeekStart.MONDAY.weekNumber(LocalDate.of(2026, 12, 31)))
+        assertEquals(1 to 2026, WeekStart.MONDAY.weekNumber(LocalDate.of(2025, 12, 29)))
+        // Sunday: week 1 holds 1 January, so the last days of 2026 are already week 1 of 2027.
+        assertEquals(48 to 2026, WeekStart.SUNDAY.weekNumber(LocalDate.of(2026, 11, 22)))
+        assertEquals(1 to 2027, WeekStart.SUNDAY.weekNumber(LocalDate.of(2026, 12, 31)))
+    }
 }

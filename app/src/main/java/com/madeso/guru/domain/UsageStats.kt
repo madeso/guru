@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
+import java.time.temporal.WeekFields
 
 /** The first day of a statistics week. Persisted by [name]. */
 enum class WeekStart(val label: String, val firstDay: DayOfWeek) {
@@ -13,6 +14,17 @@ enum class WeekStart(val label: String, val firstDay: DayOfWeek) {
     ;
 
     val lastDay: DayOfWeek get() = firstDay.minus(1)
+
+    /**
+     * Week numbering that goes with the start day: ISO 8601 for Monday (week 1 has the year's first Thursday),
+     * and the North American scheme for Sunday (week 1 contains 1 January).
+     */
+    val weekFields: WeekFields
+        get() = if (this == MONDAY) WeekFields.ISO else WeekFields.of(DayOfWeek.SUNDAY, 1)
+
+    /** Week number and the year it belongs to (which can differ from the date's year around New Year). */
+    fun weekNumber(date: LocalDate): Pair<Int, Int> =
+        date.get(weekFields.weekOfWeekBasedYear()) to date.get(weekFields.weekBasedYear())
 
     companion object {
         /** The choice closest to a region whose weeks start on [firstDayOfWeek]: Sunday, or Monday for any other day. */

@@ -69,6 +69,8 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** First day of a statistics week; null follows the phone's region. */
     val weekStart: WeekStart? = null,
+    /** Show weeks in statistics by number ("Week 48, 2026") rather than by dates. */
+    val statsWeekNumbers: Boolean = false,
     val locationProvider: LocationProviderType = LocationProviderType.PLATFORM,
     val mapStyle: MapStyle = MapStyle.SIMPLE,
     val gpsAccuracy: GpsAccuracy = GpsAccuracy.HIGH,
@@ -130,6 +132,7 @@ class SettingsRepository(context: Context) {
         val UNITS = stringPreferencesKey("units")
         val THEME = stringPreferencesKey("theme")
         val WEEK_START = stringPreferencesKey("week_start")
+        val STATS_WEEK_NUMBERS = booleanPreferencesKey("stats_week_numbers")
 
         /** Replaced by [WEEK_START]; read once so an earlier choice is kept. */
         val LEGACY_WEEK_END = stringPreferencesKey("week_end")
@@ -184,6 +187,7 @@ class SettingsRepository(context: Context) {
                     "SUNDAY" -> WeekStart.MONDAY
                     else -> null
                 },
+            statsWeekNumbers = prefs[Keys.STATS_WEEK_NUMBERS] ?: defaults.statsWeekNumbers,
             locationProvider = prefs[Keys.PROVIDER].toEnum(defaults.locationProvider),
             mapStyle = prefs[Keys.MAP_STYLE].toEnum(defaults.mapStyle),
             gpsAccuracy = prefs[Keys.ACCURACY].toEnum(defaults.gpsAccuracy),
@@ -228,6 +232,7 @@ class SettingsRepository(context: Context) {
 
     suspend fun setUnits(value: UnitSystem) = dataStore.edit { it[Keys.UNITS] = value.name }
     suspend fun setThemeMode(value: ThemeMode) = dataStore.edit { it[Keys.THEME] = value.name }
+    suspend fun setStatsWeekNumbers(value: Boolean) = dataStore.edit { it[Keys.STATS_WEEK_NUMBERS] = value }
     suspend fun setWeekStart(value: WeekStart) = dataStore.edit {
         it[Keys.WEEK_START] = value.name
         it.remove(Keys.LEGACY_WEEK_END)
