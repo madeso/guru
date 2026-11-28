@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ListItem
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -193,8 +195,8 @@ fun SettingsScreen(
                 SettingsSection.HOME_AGAIN.title,
                 when {
                     !settings.homeAgainEnabled -> "Off"
-                    settings.homeWifi == null -> "On, but no home Wi-Fi chosen yet"
-                    else -> "On, home Wi-Fi: ${settings.homeWifi}"
+                    settings.homeWifis.isEmpty() -> "On, but no home Wi-Fi chosen yet"
+                    else -> "On, home Wi-Fi: ${settings.homeWifis.joinToString()}"
                 },
             ) { onOpenSection(SettingsSection.HOME_AGAIN) }
             SettingsEntry(
@@ -555,10 +557,10 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
     var editHomeWifi by remember { mutableStateOf(false) }
     fun useCurrentWifi() {
         scope.launch {
-            val name = viewModel.useCurrentWifiAsHome()
+            val name = viewModel.addCurrentWifiAsHome()
             Toast.makeText(
                 context,
-                name?.let { "Home Wi-Fi set to $it" }
+                name?.let { "Added $it as a home" }
                     ?: "No Wi-Fi name found. Connect to the network and make sure Location is on.",
                 Toast.LENGTH_LONG,
             ).show()
@@ -571,16 +573,28 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
 
     SwitchSetting("React when I get home", settings.homeAgainEnabled, viewModel::setHomeAgainEnabled)
     Description(
-        "When your phone joins your home Wi-Fi, once the activity has been tracked for the time below, Guru " +
-            "${settings.homeAgainAction.description}. Starting at home doesn't trigger it right away. The " +
-            "network name stays on this phone.",
+        "When your phone joins one of your home Wi-Fi networks, once the activity has been tracked for the time " +
+            "below, Guru ${settings.homeAgainAction.description}. Starting at home doesn't trigger it right away. " +
+            "The network names stay on this phone.",
     )
     if (settings.homeAgainEnabled) {
-        Text(
-            settings.homeWifi?.let { "Home Wi-Fi: $it" } ?: "No home Wi-Fi chosen yet",
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (settings.homeWifi == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        )
+        SectionTitle("Homes")
+        if (settings.homeWifis.isEmpty()) {
+            Text(
+                "No home Wi-Fi chosen yet",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        for (home in settings.homeWifis) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Wifi, contentDescription = null, Modifier.padding(end = 12.dp))
+                Text(home, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = { viewModel.removeHomeWifi(home) }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Remove $home")
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(
                 onClick = {
@@ -591,9 +605,14 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
                     }
                 },
                 modifier = Modifier.weight(1f),
-            ) { Text("Use current Wi-Fi") }
+            ) { Text("Add current Wi-Fi") }
             OutlinedButton(onClick = { editHomeWifi = true }, modifier = Modifier.weight(1f)) { Text("Enter name") }
         }
+        Description(
+            "Add every place you finish at, such as home, a cabin or work. Location must be on for Android to " +
+                "tell Guru the Wi-Fi name.",
+        )
+        HorizontalDivider()
         DropdownSetting(
             "Stop after at least",
             HomeAgain.MINUTE_OPTIONS,
@@ -606,14 +625,14 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             settings.homeAgainAction,
             viewModel::setHomeAgainAction,
         ) { it.label }
-        Description("Paused time doesn't count. Location must be on for Android to tell Guru the Wi-Fi name.")
+        Description("Paused time doesn't count.")
     }
 
     if (editHomeWifi) {
-        var name by remember { mutableStateOf(settings.homeWifi.orEmpty()) }
+        var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { editHomeWifi = false },
-            title = { Text("Home Wi-Fi") },
+            title = { Text("Add home Wi-Fi") },
             text = {
                 OutlinedTextField(
                     value = name,
@@ -625,9 +644,9 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.setHomeWifi(name)
+                    viewModel.addHomeWifi(name)
                     editHomeWifi = false
-                }) { Text("Save") }
+                }, enabled = HomeAgain.normalizeSsid(name) != null) { Text("Add") }
             },
             dismissButton = { TextButton(onClick = { editHomeWifi = false }) { Text("Cancel") } },
         )

@@ -80,13 +80,14 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
         .map { list -> list.map { it.type }.distinct().sortedBy { it.label } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun setHomeAgainEnabled(value: Boolean) = update { repo.setHomeAgainEnabled(value) }
-    fun setHomeWifi(value: String?) = update { repo.setHomeWifi(value) }
+    fun addHomeWifi(value: String?) = update { repo.addHomeWifi(value) }
+    fun removeHomeWifi(value: String) = update { repo.removeHomeWifi(value) }
     fun setHomeAgainMinutes(value: Int) = update { repo.setHomeAgainMinutes(value) }
     fun setHomeAgainAction(value: HomeAgainAction) = update { repo.setHomeAgainAction(value) }
 
-    /** Saves the Wi-Fi the phone is on as home; returns its name, or null when none could be read. */
-    suspend fun useCurrentWifiAsHome(): String? =
-        app.currentWifiNetworkName()?.also { repo.setHomeWifi(it) }
+    /** Adds the Wi-Fi the phone is on as a home; returns its name, or null when none could be read. */
+    suspend fun addCurrentWifiAsHome(): String? =
+        app.currentWifiNetworkName()?.also { repo.addHomeWifi(it) }
     fun setHeartRateSensor(value: HeartRateSensor?) = update { repo.setHeartRateSensor(value) }
     fun setSex(value: Sex?) = update { repo.setSex(value) }
 

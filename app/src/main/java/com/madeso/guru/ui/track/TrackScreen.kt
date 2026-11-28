@@ -346,10 +346,11 @@ private fun StartContent(
                     IntervalPicker(intervals, selectedInterval, onSelect = onIntervalSelected, onManage = onOpenIntervals)
                     GearPicker(gear, selectedGear, settings.units, onSelect = onGearSelected)
                     CountdownOptions(selected = countdownTotal, onSelect = onCountdownSelected)
-                    val homeWifi = settings.homeWifi
-                    if (settings.homeAgainEnabled && homeWifi != null) {
+                    val homeWifis = settings.homeWifis
+                    if (settings.homeAgainEnabled && homeWifis.isNotEmpty()) {
                         Text(
-                            "Home again: ${settings.homeAgainAction.label.lowercase()} on joining \"$homeWifi\" " +
+                            "Home again: ${settings.homeAgainAction.label.lowercase()} on joining " +
+                                homeWifis.joinToString(" or ") { "\"$it\"" } + " " +
                                 "after ${settings.homeAgainMinutes} min",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

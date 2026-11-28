@@ -443,7 +443,7 @@ class TrackingService : LifecycleService() {
      */
     private fun startHomeAgain(settings: AppSettings) {
         homeAgainJob?.cancel()
-        val home = settings.homeWifi?.takeIf { settings.homeAgainEnabled } ?: return
+        val homes = settings.homeWifis.takeIf { settings.homeAgainEnabled && it.isNotEmpty() } ?: return
         val minutes = settings.homeAgainMinutes
         val action = settings.homeAgainAction
         homeAgainJob = lifecycleScope.launch {
@@ -458,7 +458,8 @@ class TrackingService : LifecycleService() {
             }
             while (true) {
                 val s = holder.value as? TrackingState.Active ?: break
-                if (HomeAgain.shouldStop(home, current.value, s.elapsedMs(), minutes)) {
+                val home = HomeAgain.reachedHome(homes, current.value, s.elapsedMs(), minutes)
+                if (home != null) {
                     // Once per activity: after resuming at home it doesn't fire again.
                     if (action.notifies) showHomeAgainNotification(s, home, action)
                     when {

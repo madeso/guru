@@ -3,7 +3,6 @@ package com.madeso.guru.domain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeAgainTest {
@@ -20,12 +19,28 @@ class HomeAgainTest {
 
     @Test
     fun stopsOnlyAtHomeAfterTheMinutes() {
-        assertFalse(HomeAgain.shouldStop("Home", "\"Home\"", 14 * minute, 15))
-        assertTrue(HomeAgain.shouldStop("Home", "\"Home\"", 15 * minute, 15))
-        assertFalse(HomeAgain.shouldStop("Home", "\"Cafe\"", 60 * minute, 15))
-        assertFalse(HomeAgain.shouldStop("Home", null, 60 * minute, 15))
-        assertFalse(HomeAgain.shouldStop(null, "\"Home\"", 60 * minute, 15))
+        val homes = listOf("Home")
+        assertNull(HomeAgain.reachedHome(homes, "\"Home\"", 14 * minute, 15))
+        assertEquals("Home", HomeAgain.reachedHome(homes, "\"Home\"", 15 * minute, 15))
+        assertNull(HomeAgain.reachedHome(homes, "\"Cafe\"", 60 * minute, 15))
+        assertNull(HomeAgain.reachedHome(homes, null, 60 * minute, 15))
+        assertNull(HomeAgain.reachedHome(emptyList(), "\"Home\"", 60 * minute, 15))
         assertEquals(15, HomeAgain.DEFAULT_MINUTES)
+    }
+
+    @Test
+    fun anyOfSeveralHomes() {
+        val homes = listOf("Home", "Cabin")
+        assertEquals("Cabin", HomeAgain.reachedHome(homes, "\"Cabin\"", 20 * minute, 15))
+        assertEquals("Home", HomeAgain.reachedHome(homes, "Home", 20 * minute, 15))
+        assertNull(HomeAgain.reachedHome(homes, "\"Office\"", 20 * minute, 15))
+    }
+
+    @Test
+    fun addingHomesKeepsThemUniqueAndSorted() {
+        assertEquals(listOf("Cabin", "Home"), HomeAgain.withHome(listOf("Home"), "\"Cabin\""))
+        assertEquals(listOf("Home"), HomeAgain.withHome(listOf("Home"), "Home"))
+        assertEquals(listOf("Home"), HomeAgain.withHome(listOf("Home"), "<unknown ssid>"))
     }
 
     @Test

@@ -39,10 +39,19 @@ object HomeAgain {
         return name?.takeIf { it.isNotEmpty() && it != UNKNOWN_SSID }
     }
 
-    /** True when the phone is on [homeSsid] and the activity has been tracked at least [minutes] (active time). */
-    fun shouldStop(homeSsid: String?, currentSsid: String?, trackedMs: Long, minutes: Int): Boolean {
-        val home = normalizeSsid(homeSsid) ?: return false
-        val current = normalizeSsid(currentSsid) ?: return false
-        return current == home && trackedMs >= minutes * 60_000L
+    /**
+     * The home network the phone is on, when it is on one of [homeSsids] and the activity has been tracked at
+     * least [minutes] (active time); otherwise null.
+     */
+    fun reachedHome(homeSsids: Collection<String>, currentSsid: String?, trackedMs: Long, minutes: Int): String? {
+        val current = normalizeSsid(currentSsid) ?: return null
+        if (trackedMs < minutes * 60_000L) return null
+        return current.takeIf { name -> homeSsids.any { normalizeSsid(it) == name } }
+    }
+
+    /** [homes] with [name] added (normalized, without duplicates), sorted for display. */
+    fun withHome(homes: Collection<String>, name: String?): List<String> {
+        val home = normalizeSsid(name) ?: return homes.sorted()
+        return (homes + home).distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
 }

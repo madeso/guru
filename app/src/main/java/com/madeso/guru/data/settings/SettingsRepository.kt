@@ -119,9 +119,10 @@ data class AppSettings(
     /** When an interval moves to the next section: speak its prompt, and/or play a short sound. */
     val intervalVoice: Boolean = true,
     val intervalSound: Boolean = true,
-    /** "Home again": finish the activity when the phone joins [homeWifi], after [homeAgainMinutes] of tracking. */
+    /** "Home again": react when the phone joins one of [homeWifis], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
-    val homeWifi: String? = null,
+    /** Names of the home Wi-Fi networks, sorted. */
+    val homeWifis: List<String> = emptyList(),
     val homeAgainMinutes: Int = HomeAgain.DEFAULT_MINUTES,
     val homeAgainAction: HomeAgainAction = HomeAgainAction.DEFAULT,
     val startScreen: StartScreen = StartScreen.TRACK,
@@ -197,7 +198,9 @@ class SettingsRepository(context: Context) {
         val INTERVAL_VOICE = booleanPreferencesKey("interval_voice")
         val INTERVAL_SOUND = booleanPreferencesKey("interval_sound")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
+        /** The single home network of older versions, read as one of [HOME_WIFIS]. */
         val HOME_WIFI = stringPreferencesKey("home_again_wifi")
+        val HOME_WIFIS = stringSetPreferencesKey("home_again_wifis")
         val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
         val HOME_AGAIN_ACTION = stringPreferencesKey("home_again_action")
         val START_SCREEN = stringPreferencesKey("start_screen")
@@ -270,7 +273,7 @@ class SettingsRepository(context: Context) {
             intervalVoice = prefs[Keys.INTERVAL_VOICE] ?: defaults.intervalVoice,
             intervalSound = prefs[Keys.INTERVAL_SOUND] ?: defaults.intervalSound,
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
-            homeWifi = prefs[Keys.HOME_WIFI],
+            homeWifis = readHomeWifis(prefs),
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
             homeAgainAction = prefs[Keys.HOME_AGAIN_ACTION].toEnum(defaults.homeAgainAction),
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
@@ -351,9 +354,19 @@ class SettingsRepository(context: Context) {
         it[Keys.GHOST_HIDDEN] = hidden + type.name
     }
     suspend fun setHomeAgainEnabled(value: Boolean) = dataStore.edit { it[Keys.HOME_AGAIN] = value }
-    suspend fun setHomeWifi(value: String?) = dataStore.edit {
-        val name = HomeAgain.normalizeSsid(value)
-        if (name == null) it.remove(Keys.HOME_WIFI) else it[Keys.HOME_WIFI] = name
+    suspend fun addHomeWifi(value: String?) = dataStore.edit {
+        writeHomeWifis(it, HomeAgain.withHome(readHomeWifis(it), value))
+    }
+    suspend fun removeHomeWifi(value: String) = dataStore.edit {
+        writeHomeWifis(it, readHomeWifis(it) - value)
+    }
+
+    private fun readHomeWifis(prefs: Preferences): List<String> =
+        HomeAgain.withHome(prefs[Keys.HOME_WIFIS].orEmpty(), prefs[Keys.HOME_WIFI])
+
+    private fun writeHomeWifis(prefs: MutablePreferences, homes: List<String>) {
+        prefs.remove(Keys.HOME_WIFI)
+        prefs[Keys.HOME_WIFIS] = homes.toSet()
     }
     suspend fun setHomeAgainMinutes(value: Int) = dataStore.edit { it[Keys.HOME_AGAIN_MINUTES] = value }
     suspend fun setHomeAgainAction(value: HomeAgainAction) = dataStore.edit { it[Keys.HOME_AGAIN_ACTION] = value.name }
