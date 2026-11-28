@@ -223,6 +223,12 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     fun setShowGpsDetails(value: Boolean) {
         viewModelScope.launch { app.container.settingsRepository.setShowGpsDetails(value) }
     }
+    fun setTrackDataView(value: Boolean) {
+        viewModelScope.launch { app.container.settingsRepository.setTrackDataView(value) }
+    }
+    fun setTrackStatsCollapsed(value: Boolean) {
+        viewModelScope.launch { app.container.settingsRepository.setTrackStatsCollapsed(value) }
+    }
 
     fun pause() = TrackingService.pause(app)
     fun changeActiveType(type: ActivityType) = TrackingService.changeType(app, type)

@@ -9,6 +9,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Navigation
@@ -173,7 +180,15 @@ fun TrackScreen(
                 if (settings.showGpsDetails) "Hide GPS details" else "Show GPS details",
                 Icons.Filled.SatelliteAlt,
             ) { viewModel.setShowGpsDetails(!settings.showGpsDetails) },
+            MenuAction(
+                if (settings.trackDataView) "Show map" else "Data only",
+                if (settings.trackDataView) Icons.Filled.Map else Icons.Filled.Dashboard,
+            ) { viewModel.setTrackDataView(!settings.trackDataView) },
         ) + listOfNotNull(
+            MenuAction(
+                if (settings.trackStatsCollapsed) "Expand stats" else "Collapse stats",
+                if (settings.trackStatsCollapsed) Icons.Filled.UnfoldMore else Icons.Filled.UnfoldLess,
+            ) { viewModel.setTrackStatsCollapsed(!settings.trackStatsCollapsed) }.takeIf { !settings.trackDataView },
             MenuAction("Discard activity", Icons.Filled.DeleteForever, destructive = true) {
                 confirmDiscard = true
             }.takeIf { paused },
@@ -224,6 +239,7 @@ fun TrackScreen(
             onPause = viewModel::pause,
             onResume = viewModel::resume,
             onChangeType = changeType,
+            onExpandStats = { viewModel.setTrackStatsCollapsed(false) },
             onComplete = {
                 viewModel.stop()
                 onFinished(s.activityId)
@@ -446,6 +462,7 @@ private fun ActiveContent(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onChangeType: () -> Unit,
+    onExpandStats: () -> Unit,
     onComplete: () -> Unit,
 ) {
     val now by produceState(SystemClock.elapsedRealtime()) {
@@ -472,7 +489,7 @@ private fun ActiveContent(
 
     // Stopping only pauses; the activity is completed from the pause screen.
     if (state.paused) {
-        PausedContent(state, settings, menu, elapsed, calories, onResume, onChangeType, onComplete)
+        PausedContent(state, settings, menu, elapsed, calories, onResume, onChangeType, onExpandStats, onComplete)
         return
     }
 
@@ -483,11 +500,15 @@ private fun ActiveContent(
         val heading = fix.bearingDegrees
         if (heading != null && (fix.speedMetersPerSecond ?: 0f) >= MIN_HEADING_SPEED) bearing = heading
     }
-    val mapBearing = bearing.takeIf { settings.rotateMap }
+    val dataView = settings.trackDataView
+    val collapsed = settings.trackStatsCollapsed && !dataView
+    val mapBearing = bearing.takeIf { settings.rotateMap && !dataView }
 
     Box(Modifier.fillMaxSize()) {
         val fix = state.fix
-        RouteMap(
+        if (dataView) {
+            DataViewBackground()
+        } else RouteMap(
             bearing = mapBearing,
             points = state.points,
             style = settings.mapStyle,
@@ -500,15 +521,25 @@ private fun ActiveContent(
             overlayPadding = PaddingValues(bottom = controlsHeight),
         )
         Column(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(12.dp),
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                // Without the map the numbers may need the whole screen above the button.
+                .then(if (dataView) Modifier.padding(bottom = controlsHeight).verticalScroll(rememberScrollState()) else Modifier)
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
-                ElevatedCard(
-                    Modifier.weight(1f),
-                    colors = CardDefaults.elevatedCardColors(containerColor = floatingColor()),
-                ) {
-                    LiveStats(state, settings, elapsed, calories, onChangeType)
+                if (collapsed) {
+                    CollapsedStats(state, settings, elapsed, onExpandStats, Modifier.weight(1f))
+                } else {
+                    ElevatedCard(
+                        Modifier.weight(1f),
+                        colors = CardDefaults.elevatedCardColors(containerColor = floatingColor()),
+                    ) {
+                        LiveStats(state, settings, elapsed, calories, onChangeType)
+                    }
                 }
                 if (menu.isNotEmpty()) {
                     Spacer(Modifier.size(8.dp))
@@ -575,31 +606,17 @@ private fun PausedContent(
     calories: Double,
     onResume: () -> Unit,
     onChangeType: () -> Unit,
+    onExpandStats: () -> Unit,
     onComplete: () -> Unit,
 ) {
     var controlsHeight by remember { mutableStateOf(0.dp) }
-    Box(Modifier.fillMaxSize()) {
-        RouteMap(
-            points = state.points,
-            style = settings.mapStyle,
-            // Show the whole route rather than following the position.
-            followLatest = false,
-            modifier = Modifier.fillMaxSize(),
-            plannedRoute = state.route?.points.orEmpty(),
-            edgeToEdge = true,
-            emptyText = "No GPS points recorded yet",
-            overlayPadding = PaddingValues(bottom = controlsHeight),
-        )
-        FloatingMenuButton(menu, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp))
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .measureHeight { controlsHeight = it }
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = floatingColor())) {
+    val dataView = settings.trackDataView
+    val collapsed = settings.trackStatsCollapsed && !dataView
+    val pausedCard: @Composable (Modifier) -> Unit = { modifier ->
+        if (collapsed) {
+            CollapsedStats(state, settings, elapsed, onExpandStats, modifier)
+        } else {
+            ElevatedCard(modifier, colors = CardDefaults.elevatedCardColors(containerColor = floatingColor())) {
                 Column(Modifier.padding(top = 12.dp)) {
                     Text(
                         "Paused",
@@ -615,6 +632,47 @@ private fun PausedContent(
                     LiveStats(state, settings, elapsed, calories, onChangeType)
                 }
             }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        if (dataView) {
+            DataViewBackground()
+            // The numbers at the top next to the menu, like while tracking.
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(bottom = controlsHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                pausedCard(Modifier.weight(1f))
+                Spacer(Modifier.size(8.dp))
+                FloatingMenuButton(menu)
+            }
+        } else RouteMap(
+            points = state.points,
+            style = settings.mapStyle,
+            // Show the whole route rather than following the position.
+            followLatest = false,
+            modifier = Modifier.fillMaxSize(),
+            plannedRoute = state.route?.points.orEmpty(),
+            edgeToEdge = true,
+            emptyText = "No GPS points recorded yet",
+            overlayPadding = PaddingValues(bottom = controlsHeight),
+        )
+        if (!dataView) FloatingMenuButton(menu, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp))
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .measureHeight { controlsHeight = it }
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!dataView) pausedCard(Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilledTonalButton(
                     onClick = onResume,
@@ -635,6 +693,54 @@ private fun PausedContent(
                     Text("Complete activity")
                 }
             }
+        }
+    }
+}
+
+/** Fills the screen instead of the map in the data only view. */
+@Composable
+private fun DataViewBackground() {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
+}
+
+/** The stats card collapsed to one line: type, time and distance; tapping it expands the card again. */
+@Composable
+private fun CollapsedStats(
+    state: TrackingState.Active,
+    settings: AppSettings,
+    elapsed: Long,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onExpand,
+        modifier = modifier,
+        shape = CircleShape,
+        color = floatingColor(),
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(state.type.icon, contentDescription = state.type.label, Modifier.size(20.dp))
+            if (state.paused) {
+                Text("Paused", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+            }
+            Text(
+                Formatters.duration(elapsed),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                Formatters.distance(state.distanceMeters, settings.units),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(Icons.Filled.UnfoldMore, contentDescription = "Expand stats")
         }
     }
 }

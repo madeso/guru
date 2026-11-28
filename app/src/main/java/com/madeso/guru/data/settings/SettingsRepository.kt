@@ -92,6 +92,10 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     /** Overlay with GPS details on the live tracking map. */
     val showGpsDetails: Boolean = false,
+    /** While tracking or paused: only the numbers, without the map. */
+    val trackDataView: Boolean = false,
+    /** While tracking or paused on the map: the stats card shrunk to a small pill. */
+    val trackStatsCollapsed: Boolean = false,
     /** Seconds counted down before an activity starts; 0 starts right away. */
     val startCountdownSeconds: Int = 0,
     /** Opt-in: look up each activity's weather on Open-Meteo, sending its rounded start position and time. */
@@ -175,6 +179,8 @@ class SettingsRepository(context: Context) {
         val INTERVAL = intPreferencesKey("gps_interval_seconds")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SHOW_GPS_DETAILS = booleanPreferencesKey("show_gps_details")
+        val TRACK_DATA_VIEW = booleanPreferencesKey("track_data_view")
+        val TRACK_STATS_COLLAPSED = booleanPreferencesKey("track_stats_collapsed")
         val START_COUNTDOWN = intPreferencesKey("start_countdown_seconds")
         val WEATHER_ENABLED = booleanPreferencesKey("weather_enabled")
         val ROTATE_MAP = booleanPreferencesKey("rotate_map")
@@ -246,6 +252,8 @@ class SettingsRepository(context: Context) {
             gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             showGpsDetails = prefs[Keys.SHOW_GPS_DETAILS] ?: defaults.showGpsDetails,
+            trackDataView = prefs[Keys.TRACK_DATA_VIEW] ?: defaults.trackDataView,
+            trackStatsCollapsed = prefs[Keys.TRACK_STATS_COLLAPSED] ?: defaults.trackStatsCollapsed,
             startCountdownSeconds = prefs[Keys.START_COUNTDOWN] ?: defaults.startCountdownSeconds,
             weatherEnabled = prefs[Keys.WEATHER_ENABLED] ?: defaults.weatherEnabled,
             rotateMap = prefs[Keys.ROTATE_MAP] ?: defaults.rotateMap,
@@ -317,6 +325,8 @@ class SettingsRepository(context: Context) {
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
     suspend fun setShowGpsDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_GPS_DETAILS] = value }
+    suspend fun setTrackDataView(value: Boolean) = dataStore.edit { it[Keys.TRACK_DATA_VIEW] = value }
+    suspend fun setTrackStatsCollapsed(value: Boolean) = dataStore.edit { it[Keys.TRACK_STATS_COLLAPSED] = value }
     suspend fun setStartCountdownSeconds(value: Int) = dataStore.edit { it[Keys.START_COUNTDOWN] = value }
     suspend fun setWeatherEnabled(value: Boolean) = dataStore.edit { it[Keys.WEATHER_ENABLED] = value }
     suspend fun setRotateMap(value: Boolean) = dataStore.edit { it[Keys.ROTATE_MAP] = value }
