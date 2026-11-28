@@ -50,6 +50,7 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
     fun setKeepScreenOn(value: Boolean) = update { repo.setKeepScreenOn(value) }
     fun setStartScreen(value: StartScreen) = update { repo.setStartScreen(value) }
     fun setTrackWhileRecording(value: Boolean) = update { repo.setTrackWhileRecording(value) }
+    fun setWeatherEnabled(value: Boolean) = update { repo.setWeatherEnabled(value) }
     fun setHeartRateSensor(value: HeartRateSensor?) = update { repo.setHeartRateSensor(value) }
     fun setSex(value: Sex?) = update { repo.setSex(value) }
 

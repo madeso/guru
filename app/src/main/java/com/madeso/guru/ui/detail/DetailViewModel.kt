@@ -14,6 +14,7 @@ import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.toRoutePoint
 import com.madeso.guru.domain.ActivityDeletion
+import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.DeleteChoice
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
@@ -51,6 +52,12 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
         .distinctUntilChanged()
         .mapLatest { id -> id?.let { container.routeRepository.get(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val weather: StateFlow<ActivityWeather?> = container.weatherRepository.observe(activityId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Looks up the weather on Open-Meteo; returns an error message or null. */
+    suspend fun lookUpWeather(): String? = container.weatherRepository.fetch(activityId)
 
     /** Gear used during this activity with each item's total distance. */
     val gear: StateFlow<List<GearUsage>> = container.gearRepository.observeForActivity(activityId)

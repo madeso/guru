@@ -6,12 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
+import com.madeso.guru.data.WeatherRepository
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.FilterPeriod
 import com.madeso.guru.export.GpxDocument
 import com.madeso.guru.export.GpxImporter
@@ -36,8 +38,13 @@ class ActivitiesViewModel(
     private val importer: GpxImporter,
     private val errorLog: ErrorLogRepository,
     gearRepository: GearRepository,
+    weatherRepository: WeatherRepository,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
+    /** Weather by activity id, for the list rows. */
+    val weather: StateFlow<Map<Long, ActivityWeather>> = weatherRepository.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** All finished activities; null until the first database load completes. */
     val activities: StateFlow<List<ActivityEntity>?> = activities
         .map<List<ActivityEntity>, List<ActivityEntity>?> { it }
@@ -168,6 +175,7 @@ class ActivitiesViewModel(
                 app.container.gpxImporter,
                 app.container.errorLog,
                 app.container.gearRepository,
+                app.container.weatherRepository,
                 handle,
             )
         }

@@ -309,3 +309,40 @@ data class SyncRunWithItems(
     @Relation(parentColumn = "id", entityColumn = "runId")
     val items: List<SyncRunItemEntity>,
 )
+
+/** Weather during an activity, looked up from Open-Meteo or entered by hand. */
+@Entity(
+    tableName = "activity_weather",
+    foreignKeys = [
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["activityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class ActivityWeatherEntity(
+    @PrimaryKey val activityId: Long,
+    /** WMO weather code. */
+    val weatherCode: Int? = null,
+    val temperatureC: Double? = null,
+    val feelsLikeC: Double? = null,
+    val windSpeedMps: Double? = null,
+    val windGustMps: Double? = null,
+    val windDirectionDegrees: Int? = null,
+    /** [com.madeso.guru.domain.WeatherSource] name. */
+    val source: String,
+    val updatedAt: Long,
+) {
+    fun toWeather() = com.madeso.guru.domain.ActivityWeather(
+        code = weatherCode,
+        temperatureC = temperatureC,
+        feelsLikeC = feelsLikeC,
+        windSpeedMps = windSpeedMps,
+        windGustMps = windGustMps,
+        windDirectionDegrees = windDirectionDegrees,
+        source = com.madeso.guru.domain.WeatherSource.entries.firstOrNull { it.name == source }
+            ?: com.madeso.guru.domain.WeatherSource.MANUAL,
+    )
+}

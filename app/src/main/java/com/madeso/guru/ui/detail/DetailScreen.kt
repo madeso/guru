@@ -53,6 +53,7 @@ import com.madeso.guru.domain.Energy
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.ui.common.WeatherCard
 import com.madeso.guru.ui.health.HealthConnectCard
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
@@ -82,6 +83,7 @@ fun DetailScreen(
     val points by viewModel.points.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
+    val weather by viewModel.weather.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -204,6 +206,25 @@ fun DetailScreen(
                     if (settings.weightKg == null) "; set your weight in Settings for better accuracy." else ".",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            WeatherCard(
+                weather = weather,
+                units = settings.units,
+                onLookUp = if (settings.weatherEnabled && points.isNotEmpty() && current.endTime != null) {
+                    {
+                        scope.launch {
+                            val error = viewModel.lookUpWeather()
+                            Toast.makeText(context, error ?: "Weather updated", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    null
+                },
+                hint = when {
+                    !settings.weatherEnabled -> "Turn on weather lookup in Settings, or add the weather with Edit activity."
+                    points.isEmpty() -> "There is no GPS position to look up the weather for. Add it with Edit activity."
+                    else -> "No weather yet."
+                },
             )
             GearCard(gear, settings.units)
             val hc = settings.healthConnect

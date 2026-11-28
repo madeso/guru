@@ -7,6 +7,7 @@ import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.StartPresetRepository
+import com.madeso.guru.data.WeatherRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.domain.MapColors
@@ -55,6 +56,13 @@ class AppContainer(context: Context) {
     val gearRepository = GearRepository(database.gearDao())
     val startPresetRepository = StartPresetRepository(database.startPresetDao())
     val router = OsrmRouter(userAgent = context.packageName)
+    val weatherRepository = WeatherRepository(
+        database.weatherDao(),
+        database.activityDao(),
+        settingsRepository,
+        errorLog,
+        userAgent = context.packageName,
+    )
     val locationSourceFactory = LocationSourceFactory(context)
     val heartRateSensors = HeartRateSensors(context)
     val stepCounter = StepCounter(context)

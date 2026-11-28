@@ -212,6 +212,20 @@ fun SettingsScreen(
             }
 
             HorizontalDivider()
+            SectionTitle("Weather")
+            SwitchSetting("Look up weather for activities", settings.weatherEnabled, viewModel::setWeatherEnabled)
+            Description(
+                if (settings.weatherEnabled) {
+                    "After each activity, its start position (rounded to about 1 km) and time are sent to " +
+                        "Open-Meteo.com to look up the weather, temperature, what it felt like and wind. Free, " +
+                        "no account. Older activities can be looked up from their page."
+                } else {
+                    "Off: nothing is sent. You can still enter the weather by hand with Edit activity. When on, " +
+                        "the start position (rounded to about 1 km) and time of each activity are sent to Open-Meteo.com."
+                },
+            )
+
+            HorizontalDivider()
             SectionTitle("GPS")
             ChoiceSetting(
                 "Location provider",

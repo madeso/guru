@@ -261,6 +261,8 @@ class TrackingService : LifecycleService() {
         val end = System.currentTimeMillis()
         container.appScope.launch {
             container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters, s.steps, s.profile)
+            // Separate, so a slow weather lookup doesn't hold up the Health Connect export.
+            launch { container.weatherRepository.onActivityFinished(s.activityId) }
             container.healthConnect.onActivityFinished(s.activityId)
         }
     }

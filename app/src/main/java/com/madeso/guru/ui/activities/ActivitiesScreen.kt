@@ -47,12 +47,14 @@ import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityGroups
 import com.madeso.guru.domain.ActivityListRow
+import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.GroupTotals
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.ImportActivitiesDialog
 import com.madeso.guru.ui.common.ImportEventEffect
 import com.madeso.guru.ui.common.MenuAction
+import com.madeso.guru.ui.common.WeatherBadge
 import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
@@ -76,6 +78,7 @@ fun ActivitiesScreen(
     val filtered by viewModel.filtered.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
+    val weather by viewModel.weather.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var showFilter by rememberSaveable { mutableStateOf(false) }
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
@@ -139,6 +142,7 @@ fun ActivitiesScreen(
                 } else {
                     GroupedActivityList(
                         activities = list,
+                        weather = weather,
                         units = settings.units,
                         onOpenActivity = onOpenActivity,
                         modifier = Modifier.fillMaxSize(),
@@ -166,6 +170,7 @@ fun ActivitiesScreen(
 @Composable
 private fun GroupedActivityList(
     activities: List<ActivityEntity>,
+    weather: Map<Long, ActivityWeather>,
     units: UnitSystem,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -202,7 +207,7 @@ private fun GroupedActivityList(
                 when (row) {
                     is ActivityListRow.MonthHeader -> MonthHeader(row.month, row.totals, units)
                     is ActivityListRow.DayHeader -> DayHeader(row.day, row.totals, units)
-                    is ActivityListRow.Item -> ActivityRow(row.item, units, onClick = { onOpenActivity(row.item.id) })
+                    is ActivityListRow.Item -> ActivityRow(row.item, weather[row.item.id], units, onClick = { onOpenActivity(row.item.id) })
                 }
             }
         }
@@ -287,7 +292,7 @@ private fun formatTime(epochMs: Long): String =
     timeFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
 
 @Composable
-private fun ActivityRow(activity: ActivityEntity, units: UnitSystem, onClick: () -> Unit) {
+private fun ActivityRow(activity: ActivityEntity, weather: ActivityWeather?, units: UnitSystem, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(),
@@ -298,11 +303,17 @@ private fun ActivityRow(activity: ActivityEntity, units: UnitSystem, onClick: ()
             Column(Modifier.weight(1f)) {
                 Text(activity.type.label, style = MaterialTheme.typography.titleMedium)
                 // The day header shows the date.
-                Text(
-                    formatTime(activity.startTime),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        formatTime(activity.startTime),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (weather != null) {
+                        Spacer(Modifier.size(8.dp))
+                        WeatherBadge(weather, units)
+                    }
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(Formatters.distance(activity.distanceMeters, units), style = MaterialTheme.typography.titleMedium)

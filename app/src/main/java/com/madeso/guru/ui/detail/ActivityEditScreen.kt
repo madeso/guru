@@ -4,12 +4,25 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,12 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.WeatherCondition
+import com.madeso.guru.domain.WeatherFormat
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.formatDateTime
+import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.track.ActivityTypeField
 import com.madeso.guru.ui.track.ActivityTypePick
@@ -47,6 +64,11 @@ fun ActivityEditScreen(
     val gear by viewModel.selectableGear.collectAsStateWithLifecycle()
     val typeName by viewModel.type.collectAsStateWithLifecycle()
     val gearIds by viewModel.gearIds.collectAsStateWithLifecycle()
+    val conditionName by viewModel.weatherCondition.collectAsStateWithLifecycle()
+    val temperature by viewModel.temperature.collectAsStateWithLifecycle()
+    val feelsLike by viewModel.feelsLike.collectAsStateWithLifecycle()
+    val windSpeed by viewModel.windSpeed.collectAsStateWithLifecycle()
+    val units = settings.units
     val type = ActivityType.entries.firstOrNull { it.name == typeName }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -64,7 +86,7 @@ fun ActivityEditScreen(
                             onDone()
                         }
                     },
-                    enabled = type != null && !saving,
+                    enabled = type != null && !saving && viewModel.weatherValid(units),
                 ) { Text("Save") }
             }
         },
@@ -103,6 +125,27 @@ fun ActivityEditScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Text("Weather", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            WeatherConditionField(
+                selected = WeatherCondition.entries.firstOrNull { it.name == conditionName },
+                onSelect = viewModel::setWeatherCondition,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberField("Temperature", temperature, WeatherFormat.temperatureUnit(units), Modifier.weight(1f), viewModel::setTemperature) {
+                    it.isBlank() || WeatherFormat.parseTemperature(it, units) != null
+                }
+                NumberField("Felt like", feelsLike, WeatherFormat.temperatureUnit(units), Modifier.weight(1f), viewModel::setFeelsLike) {
+                    it.isBlank() || WeatherFormat.parseTemperature(it, units) != null
+                }
+            }
+            NumberField("Wind", windSpeed, WeatherFormat.windUnit(units), Modifier.fillMaxWidth(), viewModel::setWindSpeed) {
+                it.isBlank() || WeatherFormat.parseWindSpeed(it, units) != null
+            }
+            Text(
+                "Changing looked-up weather marks it as entered by you. Clear every field to remove it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 "If this activity is shared with Health Connect and automatic sync is on, the copy there is " +
                     "updated too.",
@@ -112,3 +155,60 @@ fun ActivityEditScreen(
         }
     }
 }
+
+@Composable
+private fun NumberField(
+    label: String,
+    value: String,
+    unit: String,
+    modifier: Modifier,
+    onChange: (String) -> Unit,
+    isValid: (String) -> Boolean,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        suffix = { Text(unit) },
+        isError = !isValid(value),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier,
+    )
+}
+
+/** The weather condition, or none, picked from a menu. */
+@Composable
+private fun WeatherConditionField(selected: WeatherCondition?, onSelect: (WeatherCondition?) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedCard(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(selected?.icon ?: Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Conditions", style = MaterialTheme.typography.labelMedium)
+                    Text(selected?.label ?: "Not set", style = MaterialTheme.typography.bodyLarge)
+                }
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Not set") }, onClick = {
+                onSelect(null)
+                expanded = false
+            })
+            for (condition in WeatherCondition.entries) {
+                DropdownMenuItem(
+                    text = { Text(condition.label) },
+                    leadingIcon = { Icon(condition.icon, contentDescription = null) },
+                    onClick = {
+                        onSelect(condition)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+

@@ -34,8 +34,9 @@ class Converters {
         ErrorLogEntity::class,
         SyncRunEntity::class,
         SyncRunItemEntity::class,
+        ActivityWeatherEntity::class,
     ],
-    version = 11,
+    version = 12,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -47,6 +48,7 @@ class Converters {
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
     ],
 )
 @TypeConverters(Converters::class)
@@ -58,6 +60,7 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun startPresetDao(): StartPresetDao
     abstract fun errorLogDao(): ErrorLogDao
     abstract fun syncRunDao(): SyncRunDao
+    abstract fun weatherDao(): WeatherDao
 
     companion object {
         fun create(context: Context): GuruDatabase =

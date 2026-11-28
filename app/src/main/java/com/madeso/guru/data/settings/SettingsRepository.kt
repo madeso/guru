@@ -64,6 +64,8 @@ data class AppSettings(
     val showGpsDetails: Boolean = false,
     /** Seconds counted down before an activity starts; 0 starts right away. */
     val startCountdownSeconds: Int = 0,
+    /** Opt-in: look up each activity's weather on Open-Meteo, sending its rounded start position and time. */
+    val weatherEnabled: Boolean = false,
     val startScreen: StartScreen = StartScreen.TRACK,
     /** Open Track instead of [startScreen] while an activity is being recorded. */
     val trackWhileRecording: Boolean = true,
@@ -110,6 +112,7 @@ class SettingsRepository(context: Context) {
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SHOW_GPS_DETAILS = booleanPreferencesKey("show_gps_details")
         val START_COUNTDOWN = intPreferencesKey("start_countdown_seconds")
+        val WEATHER_ENABLED = booleanPreferencesKey("weather_enabled")
         val START_SCREEN = stringPreferencesKey("start_screen")
         val TRACK_WHILE_RECORDING = booleanPreferencesKey("track_while_recording")
         val LAST_TAB = stringPreferencesKey("last_tab")
@@ -146,6 +149,7 @@ class SettingsRepository(context: Context) {
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             showGpsDetails = prefs[Keys.SHOW_GPS_DETAILS] ?: defaults.showGpsDetails,
             startCountdownSeconds = prefs[Keys.START_COUNTDOWN] ?: defaults.startCountdownSeconds,
+            weatherEnabled = prefs[Keys.WEATHER_ENABLED] ?: defaults.weatherEnabled,
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
             trackWhileRecording = prefs[Keys.TRACK_WHILE_RECORDING] ?: defaults.trackWhileRecording,
             lastTab = StartScreen.tabOrNull(prefs[Keys.LAST_TAB]),
@@ -182,6 +186,7 @@ class SettingsRepository(context: Context) {
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
     suspend fun setShowGpsDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_GPS_DETAILS] = value }
     suspend fun setStartCountdownSeconds(value: Int) = dataStore.edit { it[Keys.START_COUNTDOWN] = value }
+    suspend fun setWeatherEnabled(value: Boolean) = dataStore.edit { it[Keys.WEATHER_ENABLED] = value }
     suspend fun setStartScreen(value: StartScreen) = dataStore.edit { it[Keys.START_SCREEN] = value.name }
     suspend fun setTrackWhileRecording(value: Boolean) = dataStore.edit { it[Keys.TRACK_WHILE_RECORDING] = value }
     suspend fun setLastTab(value: StartScreen) = dataStore.edit {
