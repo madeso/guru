@@ -104,7 +104,8 @@ fun ActivityRowCard(
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(display.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Two lines, so titles such as "Afternoon mountain bike ride" or a long route name aren't cut short.
+                Text(display.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     display.bottomLeft?.let {
                         Text(

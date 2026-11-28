@@ -216,6 +216,7 @@ class ActivitiesViewModel(
         }
         val (planned, planWeeks) = PlanCalendar.build(followed, weeks)
         CalendarState(
+            weekNumbers = appSettings.calendarWeekNumbers,
             planned = planned,
             planWeeks = planWeeks,
             mode = appSettings.calendarMode,
@@ -377,6 +378,8 @@ data class CalendarState(
     val range: ClosedRange<LocalDate>,
     val weekStart: WeekStart,
     val weeks: List<CalendarWeek<ActivityEntity>>,
+    /** Show each week's number in front of it. */
+    val weekNumbers: Boolean = false,
     /** Planned workouts of followed plans, by day. */
     val planned: Map<LocalDate, List<PlannedDay>> = emptyMap(),
     /** The plan weeks each calendar week (by its first day) falls in. */

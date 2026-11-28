@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -81,6 +82,7 @@ fun ActivitiesScreen(
     onOpenActivity: (Long) -> Unit,
     onOpenStats: () -> Unit,
     onOpenPlan: (Long) -> Unit = {},
+    onOpenDisplay: () -> Unit = {},
     viewModel: ActivitiesViewModel = viewModel(factory = ActivitiesViewModel.Factory),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
@@ -144,6 +146,7 @@ fun ActivitiesScreen(
                 ) { viewModel.setView(other) }
             } + listOf(
                 MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats),
+                MenuAction("Activity display", Icons.Filled.Tune, onClick = onOpenDisplay),
                 importGpx,
             ),
         )

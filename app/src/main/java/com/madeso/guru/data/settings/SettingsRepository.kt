@@ -107,6 +107,8 @@ data class AppSettings(
     val calendarMode: CalendarMode = CalendarMode.RECENT,
     val calendarPastWeeks: Int = ActivityCalendar.DEFAULT_PAST_WEEKS,
     val calendarFutureWeeks: Int = ActivityCalendar.DEFAULT_FUTURE_WEEKS,
+    /** Show week numbers (numbered as for [statsWeekNumbers]) in front of each calendar week. */
+    val calendarWeekNumbers: Boolean = false,
     val ghostMode: GhostMode = GhostMode.ALL,
     /** Types without ghosts when [ghostMode] is [GhostMode.SOME]. */
     val ghostHiddenTypes: Set<ActivityType> = emptySet(),
@@ -180,6 +182,7 @@ class SettingsRepository(context: Context) {
         val ROUTES_VIEW = stringPreferencesKey("routes_view")
         val CALENDAR_MODE = stringPreferencesKey("calendar_mode")
         val CALENDAR_PAST = intPreferencesKey("calendar_past_weeks")
+        val CALENDAR_WEEK_NUMBERS = booleanPreferencesKey("calendar_week_numbers")
         val CALENDAR_FUTURE = intPreferencesKey("calendar_future_weeks")
         val GHOST_MODE = stringPreferencesKey("ghost_mode")
         val GHOST_HIDDEN = stringSetPreferencesKey("ghost_hidden_types")
@@ -248,6 +251,7 @@ class SettingsRepository(context: Context) {
             routesView = prefs[Keys.ROUTES_VIEW].toEnum(defaults.routesView),
             calendarMode = prefs[Keys.CALENDAR_MODE].toEnum(defaults.calendarMode),
             calendarPastWeeks = prefs[Keys.CALENDAR_PAST] ?: defaults.calendarPastWeeks,
+            calendarWeekNumbers = prefs[Keys.CALENDAR_WEEK_NUMBERS] ?: defaults.calendarWeekNumbers,
             calendarFutureWeeks = prefs[Keys.CALENDAR_FUTURE] ?: defaults.calendarFutureWeeks,
             ghostMode = prefs[Keys.GHOST_MODE].toEnum(defaults.ghostMode),
             ghostHiddenTypes = prefs[Keys.GHOST_HIDDEN].orEmpty().mapNotNull { ActivityType.fromName(it) }.toSet(),
@@ -318,6 +322,7 @@ class SettingsRepository(context: Context) {
     suspend fun setRoutesView(value: CollectionView) = dataStore.edit { it[Keys.ROUTES_VIEW] = value.name }
     suspend fun setCalendarMode(value: CalendarMode) = dataStore.edit { it[Keys.CALENDAR_MODE] = value.name }
     suspend fun setCalendarPastWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_PAST] = value }
+    suspend fun setCalendarWeekNumbers(value: Boolean) = dataStore.edit { it[Keys.CALENDAR_WEEK_NUMBERS] = value }
     suspend fun setCalendarFutureWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_FUTURE] = value }
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
     suspend fun setIntervalVoice(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_VOICE] = value }

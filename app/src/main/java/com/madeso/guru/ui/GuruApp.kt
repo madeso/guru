@@ -33,6 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.madeso.guru.domain.DisplayIcon
 import com.madeso.guru.ui.activities.ActivitiesScreen
+import com.madeso.guru.ui.activities.ActivityDisplayScreen
 import com.madeso.guru.ui.detail.ActivityEditScreen
 import com.madeso.guru.ui.detail.ActivityMapScreen
 import com.madeso.guru.ui.detail.DetailScreen
@@ -100,6 +101,7 @@ object Routes {
         "${IntervalEditorViewModel.ARG_HIDDEN}={${IntervalEditorViewModel.ARG_HIDDEN}}&" +
         "${IntervalEditorViewModel.ARG_NAME}={${IntervalEditorViewModel.ARG_NAME}}"
     const val PLANS = "plans"
+    const val ACTIVITY_DISPLAY = "activities/display"
     const val PLAN = "plan/{${PlanViewModel.ARG_ID}}"
     const val PLAN_EVENT = "plan-event?${PlanEventEditorViewModel.ARG_PLAN}={${PlanEventEditorViewModel.ARG_PLAN}}&" +
         "${PlanEventEditorViewModel.ARG_EVENT}={${PlanEventEditorViewModel.ARG_EVENT}}&" +
@@ -327,8 +329,10 @@ fun GuruApp(
                     onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
                     onOpenStats = { navController.navigate(Routes.STATS) },
                     onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
+                    onOpenDisplay = { navController.navigate(Routes.ACTIVITY_DISPLAY) },
                 )
             }
+            composable(Routes.ACTIVITY_DISPLAY) { ActivityDisplayScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.ROUTES) {
                 RoutesScreen(
                     onOpenRoute = { id -> navController.navigate(Routes.routePreview(id)) },

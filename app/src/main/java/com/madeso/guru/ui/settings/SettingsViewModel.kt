@@ -64,6 +64,7 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setActivitiesView(value: CollectionView) = update { repo.setActivitiesView(value) }
     fun setRoutesView(value: CollectionView) = update { repo.setRoutesView(value) }
     fun setCalendarPastWeeks(value: Int) = update { repo.setCalendarPastWeeks(value) }
+    fun setCalendarWeekNumbers(value: Boolean) = update { repo.setCalendarWeekNumbers(value) }
     fun setCalendarFutureWeeks(value: Int) = update { repo.setCalendarFutureWeeks(value) }
     fun setGhostMode(value: GhostMode) = update { repo.setGhostMode(value) }
     fun setActivityRow(value: ActivityRowSettings) = update { repo.setActivityRow(value) }
