@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.Energy
@@ -84,6 +85,14 @@ fun DetailScreen(
     val gear by viewModel.gear.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Health Connect asks the user before sharing another app's route; null means nothing was shared.
+    val routeLauncher = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route ->
+        scope.launch {
+            val count = route?.let { viewModel.saveImportedRoute(it) } ?: 0
+            val message = if (count > 0) "Added the route ($count GPS points)" else "No route was shared by Health Connect"
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmSaveRoute by remember { mutableStateOf(false) }
     var routeName by remember { mutableStateOf("") }
@@ -199,7 +208,10 @@ fun DetailScreen(
             GearCard(gear, settings.units)
             val hc = settings.healthConnect
             if (viewModel.healthConnectAvailable && (hc.enabled || healthSync != null)) {
+                val sessionId = healthSync?.hcSessionId
+                val canGetRoute = healthSync?.direction == HealthSyncEntity.IMPORTED && sessionId != null && points.isEmpty()
                 HealthConnectCard(
+                    onGetRoute = if (canGetRoute) ({ sessionId?.let(routeLauncher::launch) }) else null,
                     sync = healthSync,
                     canSync = hc.enabled && HealthDataType.SESSION in hc.writeTypes,
                     onSync = {

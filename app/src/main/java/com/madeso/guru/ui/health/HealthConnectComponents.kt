@@ -49,7 +49,14 @@ private fun typeLabels(types: String): String =
         .joinToString()
 
 @Composable
-fun HealthConnectCard(sync: HealthSyncEntity?, canSync: Boolean, onSync: () -> Unit, onRemove: () -> Unit) {
+/** [onGetRoute], when not null, asks Health Connect for the route of an imported workout that came without one. */
+fun HealthConnectCard(
+    sync: HealthSyncEntity?,
+    canSync: Boolean,
+    onSync: () -> Unit,
+    onRemove: () -> Unit,
+    onGetRoute: (() -> Unit)? = null,
+) {
     val imported = sync?.direction == HealthSyncEntity.IMPORTED
     val synced = sync?.direction == HealthSyncEntity.EXPORTED && sync.status == HealthSyncEntity.SYNCED
     val failed = sync?.status == HealthSyncEntity.FAILED
@@ -74,6 +81,14 @@ fun HealthConnectCard(sync: HealthSyncEntity?, canSync: Boolean, onSync: () -> U
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (onGetRoute != null) {
+                Text(
+                    "Health Connect shares routes from other apps only after you agree, so this workout was " +
+                        "imported without its route.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (!imported && !canSync) {
                 Text(
                     "Turn on sharing of exercise sessions in Settings → Health Connect to sync.",
@@ -83,6 +98,7 @@ fun HealthConnectCard(sync: HealthSyncEntity?, canSync: Boolean, onSync: () -> U
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+            if (onGetRoute != null) TextButton(onClick = onGetRoute) { Text("Get route") }
             if (synced) TextButton(onClick = onRemove) { Text("Remove") }
             if (!imported) {
                 TextButton(onClick = onSync, enabled = canSync) { Text(if (synced) "Sync again" else "Sync now") }

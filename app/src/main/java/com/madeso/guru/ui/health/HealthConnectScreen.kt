@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.HealthSync
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.healthconnect.HealthConnectManager
 import com.madeso.guru.ui.common.BackTopBar
@@ -54,6 +55,7 @@ fun HealthConnectScreen(
     onBack: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenSharing: () -> Unit,
     viewModel: HealthConnectViewModel = viewModel(factory = HealthConnectViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -121,26 +123,16 @@ fun HealthConnectScreen(
 
             if (hc.enabled) {
                 HorizontalDivider()
-                SectionTitle("What to share")
+                SectionTitle("What is shared with Health Connect")
+                val grantedTypes = HealthConnectManager.grantedTypes(granted)
                 for (type in HealthDataType.entries) {
-                    val selected = type in hc.writeTypes
-                    val permissions = HealthConnectManager.writePermissions(type)
-                    val missing = selected && !granted.containsAll(permissions)
-                    SwitchRow(
-                        title = type.label + if (type.estimated) " (estimate)" else "",
-                        description = if (missing) "Permission missing; turn on again to grant it" else type.description,
-                        checked = selected && !missing,
-                        isWarning = missing,
-                        onChange = { on ->
-                            if (on) {
-                                withPermissions(permissions) { viewModel.setType(type, true) }
-                            } else {
-                                viewModel.setType(type, false)
-                            }
-                        },
-                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(type.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        ShareStateLabel(HealthSync.shareState(type, hc.writeTypes, grantedTypes))
+                    }
                 }
-                Description("Water loss is not shared; Health Connect has no matching data type.")
+                Description("Water loss is never shared; Health Connect has no matching data type.")
+                Button(onClick = onOpenSharing, modifier = Modifier.fillMaxWidth()) { Text("Choose what to share") }
                 SwitchRow(
                     "Sync automatically",
                     "Share each activity when it finishes. You can always sync or remove single activities from their detail page.",
@@ -273,6 +265,14 @@ private fun ImportDialog(onDismiss: () -> Unit, onImport: (allHistory: Boolean) 
         text = {
             Column {
                 Text("Exercise sessions from other apps are added to Guru with their distance, steps, calories, heart rate and route where available.")
+                Text(
+                    "Health Connect shares another app's route only if you allow Guru to always read exercise routes " +
+                        "in Health Connect's permissions for Guru. Otherwise workouts come without a route, and you can " +
+                        "get it later with Get route on the activity.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 for ((value, label) in listOf(false to "Last 30 days", true to "All history (extra permission)")) {
                     Row(
                         Modifier.fillMaxWidth().selectable(allHistory == value, role = Role.RadioButton) { allHistory = value },

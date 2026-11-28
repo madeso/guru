@@ -22,7 +22,33 @@ enum class HealthDeleteBehavior(val label: String) {
     KEEP("Keep there"),
 }
 
+/** Whether a data type actually reaches Health Connect. */
+enum class ShareState(val label: String, val shared: Boolean = false) {
+    SHARED("Shared", shared = true),
+    OFF("Not shared"),
+    NOT_ALLOWED("Not shared: not allowed in Health Connect"),
+    NEEDS_SESSIONS("Not shared: needs exercise sessions"),
+}
+
 object HealthSync {
+    /** Whether [type] is written, given the types the user [enabled] and those Health Connect [granted]. */
+    fun shareState(type: HealthDataType, enabled: Set<HealthDataType>, granted: Set<HealthDataType>): ShareState = when {
+        type !in enabled -> ShareState.OFF
+        type !in granted -> ShareState.NOT_ALLOWED
+        type != HealthDataType.SESSION && HealthDataType.SESSION !in typesToWrite(enabled, granted) -> ShareState.NEEDS_SESSIONS
+        else -> ShareState.SHARED
+    }
+
+    /**
+     * Applies a tap on [type] to [selection]: every type is part of an exercise session, so choosing a type
+     * also chooses sessions, and dropping sessions drops everything.
+     */
+    fun toggle(selection: Set<HealthDataType>, type: HealthDataType, on: Boolean): Set<HealthDataType> = when {
+        on -> selection + type + HealthDataType.SESSION
+        type == HealthDataType.SESSION -> emptySet()
+        else -> selection - type
+    }
+
     /** Health Connect only lets apps read older data with an extra permission. */
     const val DEFAULT_IMPORT_DAYS = 30L
 
@@ -101,7 +127,78 @@ object HealthSync {
         ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to ActivityType.HIIT,
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to ActivityType.WEIGHT_TRAINING,
         ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT to ActivityType.OTHER,
+        // Health Connect types without a Guru type of their own.
+        ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING to ActivityType.ICE_SKATE,
+        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING to ActivityType.STAIR_STEPPER,
     )
+
+    /** Readable names of Health Connect exercise types, for showing how an imported workout was labeled. */
+    private val exerciseTypeNames: Map<Int, String> = mapOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT to "Other workout",
+        ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON to "Badminton",
+        ExerciseSessionRecord.EXERCISE_TYPE_BASEBALL to "Baseball",
+        ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL to "Basketball",
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING to "Biking",
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY to "Biking stationary",
+        ExerciseSessionRecord.EXERCISE_TYPE_BOOT_CAMP to "Boot camp",
+        ExerciseSessionRecord.EXERCISE_TYPE_BOXING to "Boxing",
+        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS to "Calisthenics",
+        ExerciseSessionRecord.EXERCISE_TYPE_CRICKET to "Cricket",
+        ExerciseSessionRecord.EXERCISE_TYPE_DANCING to "Dancing",
+        ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL to "Elliptical",
+        ExerciseSessionRecord.EXERCISE_TYPE_EXERCISE_CLASS to "Exercise class",
+        ExerciseSessionRecord.EXERCISE_TYPE_FENCING to "Fencing",
+        ExerciseSessionRecord.EXERCISE_TYPE_FOOTBALL_AMERICAN to "Football american",
+        ExerciseSessionRecord.EXERCISE_TYPE_FOOTBALL_AUSTRALIAN to "Football australian",
+        ExerciseSessionRecord.EXERCISE_TYPE_FRISBEE_DISC to "Frisbee disc",
+        ExerciseSessionRecord.EXERCISE_TYPE_GOLF to "Golf",
+        ExerciseSessionRecord.EXERCISE_TYPE_GUIDED_BREATHING to "Guided breathing",
+        ExerciseSessionRecord.EXERCISE_TYPE_GYMNASTICS to "Gymnastics",
+        ExerciseSessionRecord.EXERCISE_TYPE_HANDBALL to "Handball",
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to "HIIT",
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING to "Hiking",
+        ExerciseSessionRecord.EXERCISE_TYPE_ICE_HOCKEY to "Ice hockey",
+        ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING to "Ice skating",
+        ExerciseSessionRecord.EXERCISE_TYPE_MARTIAL_ARTS to "Martial arts",
+        ExerciseSessionRecord.EXERCISE_TYPE_PADDLING to "Paddling",
+        ExerciseSessionRecord.EXERCISE_TYPE_PARAGLIDING to "Paragliding",
+        ExerciseSessionRecord.EXERCISE_TYPE_PILATES to "Pilates",
+        ExerciseSessionRecord.EXERCISE_TYPE_RACQUETBALL to "Racquetball",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROCK_CLIMBING to "Rock climbing",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROLLER_HOCKEY to "Roller hockey",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING to "Rowing",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE to "Rowing machine",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUGBY to "Rugby",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to "Running",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to "Running treadmill",
+        ExerciseSessionRecord.EXERCISE_TYPE_SAILING to "Sailing",
+        ExerciseSessionRecord.EXERCISE_TYPE_SCUBA_DIVING to "Scuba diving",
+        ExerciseSessionRecord.EXERCISE_TYPE_SKATING to "Skating",
+        ExerciseSessionRecord.EXERCISE_TYPE_SKIING to "Skiing",
+        ExerciseSessionRecord.EXERCISE_TYPE_SNOWBOARDING to "Snowboarding",
+        ExerciseSessionRecord.EXERCISE_TYPE_SNOWSHOEING to "Snowshoeing",
+        ExerciseSessionRecord.EXERCISE_TYPE_SOCCER to "Soccer",
+        ExerciseSessionRecord.EXERCISE_TYPE_SOFTBALL to "Softball",
+        ExerciseSessionRecord.EXERCISE_TYPE_SQUASH to "Squash",
+        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING to "Stair climbing",
+        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE to "Stair climbing machine",
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to "Strength training",
+        ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING to "Stretching",
+        ExerciseSessionRecord.EXERCISE_TYPE_SURFING to "Surfing",
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER to "Swimming open water",
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL to "Swimming pool",
+        ExerciseSessionRecord.EXERCISE_TYPE_TABLE_TENNIS to "Table tennis",
+        ExerciseSessionRecord.EXERCISE_TYPE_TENNIS to "Tennis",
+        ExerciseSessionRecord.EXERCISE_TYPE_VOLLEYBALL to "Volleyball",
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "Walking",
+        ExerciseSessionRecord.EXERCISE_TYPE_WATER_POLO to "Water polo",
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING to "Weightlifting",
+        ExerciseSessionRecord.EXERCISE_TYPE_WHEELCHAIR to "Wheelchair",
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA to "Yoga",
+    )
+
+    fun exerciseTypeName(exerciseType: Int): String =
+        exerciseTypeNames[exerciseType] ?: "Health Connect exercise type $exerciseType"
 
     fun activityType(exerciseType: Int): ActivityType =
         preferredActivity[exerciseType]

@@ -1,6 +1,7 @@
 package com.madeso.guru.ui.detail
 
 import android.net.Uri
+import androidx.health.connect.client.records.ExerciseRoute
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -71,6 +72,9 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
     suspend fun syncToHealthConnect(): String? = container.healthConnect.export(activityId)
 
     suspend fun removeFromHealthConnect(): String? = container.healthConnect.remove(activityId)
+
+    /** Stores a route the user agreed to share from Health Connect; returns the number of points. */
+    suspend fun saveImportedRoute(route: ExerciseRoute): Int = container.healthConnect.saveImportedRoute(activityId, route)
 
     /**
      * Deletes what [choice] asks for (see [ActivityDeletion]). Health Connect goes first, so nothing is deleted

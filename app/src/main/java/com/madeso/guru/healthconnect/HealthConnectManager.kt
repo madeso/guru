@@ -51,7 +51,11 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.reflect.KClass
 
-data class ImportResult(val imported: Int, val duplicates: Int)
+/** [routesNeedingConsent]: imported workouts whose route Health Connect only shares after the user agrees. */
+data class ImportResult(val imported: Int, val duplicates: Int, val routesNeedingConsent: Int = 0)
+
+/** A session added to Guru by an import. */
+private class ImportedSession(val activity: ActivityEntity, val types: List<HealthDataType>, val note: String, val routeNeedsConsent: Boolean)
 
 /**
  * Opt-in sharing with Health Connect. Only data types the user enabled *and* granted are written, and
@@ -293,6 +297,7 @@ class HealthConnectManager(
         val existing = activityDao.getFinished().map { it.startTime to (it.endTime ?: it.startTime) }.toMutableList()
         var imported = 0
         var duplicates = 0
+        var routesNeedingConsent = 0
         for (session in sessions) {
             val start = session.startTime.toEpochMilli()
             val end = session.endTime.toEpochMilli()
@@ -301,13 +306,50 @@ class HealthConnectManager(
                 run.skipped = duplicates
                 continue
             }
-            val (activity, types) = importSession(session, granted)
-            run.add(activity.id, activity, SyncAction.IMPORTED, types)
+            val result = importSession(session, granted)
+            run.add(result.activity.id, result.activity, SyncAction.IMPORTED, result.types, result.note)
+            if (result.routeNeedsConsent) routesNeedingConsent++
             knownIds += session.metadata.id
             existing += start to end
             imported++
         }
-        return ImportResult(imported, duplicates)
+        return ImportResult(imported, duplicates, routesNeedingConsent)
+    }
+
+    /**
+     * Stores [route], which the user agreed to share through [androidx.health.connect.client.contracts.ExerciseRouteRequestContract],
+     * as the track of imported activity [activityId]. Returns the number of points stored.
+     */
+    suspend fun saveImportedRoute(activityId: Long, route: ExerciseRoute): Int = mutex.withLock {
+        val activity = activityDao.get(activityId) ?: return@withLock 0
+        val points = route.route.map {
+            TrackPointEntity(
+                activityId = activityId,
+                segment = 0,
+                time = it.time.toEpochMilli(),
+                latitude = it.latitude,
+                longitude = it.longitude,
+                altitude = it.altitude?.inMeters,
+                accuracy = it.horizontalAccuracy?.inMeters?.toFloat(),
+                speed = null,
+            )
+        }
+        if (points.isEmpty()) return@withLock 0
+        database.withTransaction {
+            activityDao.insertPoints(points)
+            // Without a distance record, the route gives the distance.
+            if (activity.distanceMeters <= 0.0) {
+                val meters = route.route.zipWithNext().sumOf { (a, b) ->
+                    com.madeso.guru.domain.Geo.distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude)
+                }
+                activityDao.update(activity.copy(distanceMeters = meters))
+            }
+            syncDao.get(activityId)?.let { sync ->
+                val types = (parseTypes(sync.types) + HealthDataType.ROUTE).distinct().sortedBy { it.ordinal }
+                syncDao.upsert(sync.copy(types = types.joinToString(",") { it.name }))
+            }
+        }
+        points.size
     }
 
     /**
@@ -550,7 +592,7 @@ class HealthConnectManager(
     private suspend fun importSession(
         session: ExerciseSessionRecord,
         granted: Set<String>,
-    ): Pair<ActivityEntity, List<HealthDataType>> {
+    ): ImportedSession {
         val packageName = session.metadata.dataOrigin.packageName
         val range = TimeRangeFilter.between(session.startTime, session.endTime)
         val origins = setOf(DataOrigin(packageName))
@@ -584,7 +626,11 @@ class HealthConnectManager(
             emptyList()
         }
         // Routes of other apps need READ_EXERCISE_ROUTES; without it the session is imported without a route.
-        val route = (session.exerciseRouteResult as? ExerciseRouteResult.Data)?.exerciseRoute?.route.orEmpty()
+        // Routes of other apps come only with "Always allow" for routes in Health Connect's settings; otherwise
+        // the user has to agree per workout (see readRouteWithConsent), so the session is imported without one.
+        val routeResult = session.exerciseRouteResult
+        val route = (routeResult as? ExerciseRouteResult.Data)?.exerciseRoute?.route.orEmpty()
+        val routeNeedsConsent = routeResult is ExerciseRouteResult.ConsentRequired
         val start = session.startTime.toEpochMilli()
         val end = session.endTime.toEpochMilli()
         val importedTypes = buildList {
@@ -641,7 +687,20 @@ class HealthConnectManager(
             )
             id
         }
-        return entity.copy(id = id) to importedTypes
+        // Recorded in the sync history, so it's visible how each workout was understood.
+        val note = buildString {
+            append(HealthSync.exerciseTypeName(session.exerciseType))
+            append(" from ").append(appLabel(packageName))
+            append(" • route: ")
+            append(
+                when {
+                    route.isNotEmpty() -> "${route.size} points"
+                    routeNeedsConsent -> "needs your consent"
+                    else -> "none"
+                },
+            )
+        }
+        return ImportedSession(entity.copy(id = id), importedTypes, note, routeNeedsConsent)
     }
 
     private suspend fun <T : Record> readAll(

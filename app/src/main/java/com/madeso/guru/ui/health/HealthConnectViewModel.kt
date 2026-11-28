@@ -46,15 +46,9 @@ class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
     fun setEnabled(value: Boolean) = update { repo.setHealthConnectEnabled(value) }
 
     /** Every type is part of a session, so enabling a type enables sessions and disabling sessions disables all. */
-    fun setType(type: HealthDataType, enabled: Boolean) = update {
-        val current = repo.current().healthConnect.writeTypes
-        val next = when {
-            enabled -> current + type + HealthDataType.SESSION
-            type == HealthDataType.SESSION -> emptySet()
-            else -> current - type
-        }
-        repo.setHealthConnectWriteTypes(next)
-    }
+    suspend fun storedWriteTypes(): Set<HealthDataType> = repo.current().healthConnect.writeTypes
+
+    suspend fun setWriteTypes(types: Set<HealthDataType>) = repo.setHealthConnectWriteTypes(types)
 
     fun setAutoSync(value: Boolean) = update { repo.setHealthConnectAutoSync(value) }
 
@@ -80,6 +74,9 @@ class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
             buildString {
                 append("Imported ${result.imported} activities")
                 if (result.duplicates > 0) append(", skipped ${result.duplicates} already in Guru")
+                if (result.routesNeedingConsent > 0) {
+                    append(". ${result.routesNeedingConsent} routes need your consent: open the activity and tap Get route")
+                }
             }
         } catch (e: Exception) {
             "Import failed: ${e.message}"

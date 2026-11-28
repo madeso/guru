@@ -38,6 +38,7 @@ import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.health.HealthConnectScreen
 import com.madeso.guru.ui.settings.MapProvidersScreen
 import com.madeso.guru.ui.health.HealthPrivacyScreen
+import com.madeso.guru.ui.health.HealthSharingScreen
 import com.madeso.guru.ui.routes.RoutePlannerScreen
 import com.madeso.guru.ui.routes.RoutePreviewScreen
 import com.madeso.guru.ui.routes.RoutePreviewViewModel
@@ -75,6 +76,7 @@ object Routes {
     const val MAP_PROVIDERS = "map-providers"
     const val HEALTH_CONNECT = "health-connect"
     const val HEALTH_PRIVACY = "health-connect/privacy"
+    const val HEALTH_SHARING = "health-connect/sharing"
     const val TROUBLESHOOTING = "troubleshooting"
     const val SYNC_HISTORY = "health-connect/history"
     const val SYNC_RUN = "health-connect/history/{${SyncRunViewModel.ARG_ID}}"
@@ -276,8 +278,10 @@ fun GuruApp(
                     onBack = { navController.popBackStack() },
                     onOpenPrivacy = { navController.navigate(Routes.HEALTH_PRIVACY) },
                     onOpenHistory = { navController.navigate(Routes.SYNC_HISTORY) },
+                    onOpenSharing = { navController.navigate(Routes.HEALTH_SHARING) },
                 )
             }
+            composable(Routes.HEALTH_SHARING) { HealthSharingScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.GEAR) { GearScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.MAP_PROVIDERS) { MapProvidersScreen(onBack = { navController.popBackStack() }) }
