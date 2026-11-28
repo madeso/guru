@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.madeso.guru.domain.DisplayIcon
 import com.madeso.guru.ui.activities.ActivitiesScreen
 import com.madeso.guru.ui.detail.ActivityEditScreen
 import com.madeso.guru.ui.detail.ActivityMapScreen
@@ -37,6 +38,14 @@ import com.madeso.guru.ui.detail.DetailViewModel
 import com.madeso.guru.ui.detail.TrackEditScreen
 import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.health.HealthConnectScreen
+import com.madeso.guru.ui.icons.DisplayIconPickerArgs
+import com.madeso.guru.ui.icons.DisplayIconPickerScreen
+import com.madeso.guru.ui.icons.rememberDisplayIconPick
+import com.madeso.guru.ui.icons.returnPickedDisplayIcon
+import com.madeso.guru.ui.intervals.IntervalEditorScreen
+import com.madeso.guru.ui.intervals.IntervalEditorViewModel
+import com.madeso.guru.ui.intervals.IntervalTypesScreen
+import com.madeso.guru.ui.intervals.IntervalsScreen
 import com.madeso.guru.ui.offline.DownloadAreaScreen
 import com.madeso.guru.ui.offline.OfflineMapsScreen
 import com.madeso.guru.ui.settings.MapProvidersScreen
@@ -78,6 +87,9 @@ object Routes {
     const val GEAR = "gear"
     const val MAP_PROVIDERS = "map-providers"
     const val OFFLINE_MAPS = "offline-maps"
+    const val INTERVALS = "intervals"
+    const val INTERVAL_TYPES = "intervals/types"
+    const val INTERVAL_EDITOR = "intervals/edit?${IntervalEditorViewModel.ARG_ID}={${IntervalEditorViewModel.ARG_ID}}"
     const val DOWNLOAD_AREA = "offline-maps/download"
     const val HEALTH_CONNECT = "health-connect"
     const val HEALTH_PRIVACY = "health-connect/privacy"
@@ -107,6 +119,7 @@ object Routes {
     fun editActivity(id: Long) = "activity/$id/edit"
     fun editTrack(id: Long) = "activity/$id/track"
     fun routePreview(id: Long) = "route-preview/$id"
+    fun editInterval(id: Long = 0) = "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id"
     fun activityTypePicker(selected: ActivityType) = "activity-type?$ARG_SELECTED_TYPE=${selected.name}"
     fun syncRun(id: Long) = "health-connect/history/$id"
     fun editPreset(id: Long) = "preset/edit?${PresetEditorViewModel.ARG_ID}=$id"
@@ -212,7 +225,25 @@ fun GuruApp(
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onSavePreset = { type, routeId, gearIds -> navController.navigate(Routes.newPreset(type, routeId, gearIds)) },
                     typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
+                    onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
                 )
+            }
+            composable(Routes.INTERVALS) {
+                IntervalsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpen = { id -> navController.navigate(Routes.editInterval(id)) },
+                    onNew = { navController.navigate(Routes.editInterval()) },
+                    onOpenTypes = { navController.navigate(Routes.INTERVAL_TYPES) },
+                )
+            }
+            composable(Routes.INTERVAL_TYPES) { entry ->
+                IntervalTypesScreen(onBack = { navController.popBackStack() }, iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route))
+            }
+            composable(
+                Routes.INTERVAL_EDITOR,
+                arguments = listOf(navArgument(IntervalEditorViewModel.ARG_ID) { type = NavType.LongType; defaultValue = 0L }),
+            ) {
+                IntervalEditorScreen(onDone = { navController.popBackStack() })
             }
             composable(
                 Routes.ACTIVITY_TYPE_PICKER,
@@ -275,6 +306,7 @@ fun GuruApp(
                 SettingsScreen(
                     onOpenGear = { navController.navigate(Routes.GEAR) },
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
+                    onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
                     onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
                     onOpenOfflineMaps = { navController.navigate(Routes.OFFLINE_MAPS) },
@@ -291,7 +323,24 @@ fun GuruApp(
             }
             composable(Routes.HEALTH_SHARING) { HealthSharingScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
-            composable(Routes.GEAR) { GearScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.GEAR) { entry ->
+                GearScreen(onBack = { navController.popBackStack() }, iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route))
+            }
+            composable(
+                DisplayIconPickerArgs.ROUTE,
+                arguments = listOf(
+                    navArgument(DisplayIconPickerArgs.SELECTED) { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument(DisplayIconPickerArgs.CLEAR) { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) { entry ->
+                val args = entry.arguments
+                DisplayIconPickerScreen(
+                    selected = DisplayIcon.fromStored(args?.getString(DisplayIconPickerArgs.SELECTED)),
+                    clearLabel = args?.getString(DisplayIconPickerArgs.CLEAR),
+                    onBack = { navController.popBackStack() },
+                    onPicked = { navController.returnPickedDisplayIcon(it) },
+                )
+            }
             composable(Routes.MAP_PROVIDERS) { MapProvidersScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.OFFLINE_MAPS) {
                 OfflineMapsScreen(

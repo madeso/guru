@@ -5,6 +5,7 @@ import android.content.Context
 import com.madeso.guru.data.ActivityRepository
 import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
+import com.madeso.guru.data.IntervalRepository
 import com.madeso.guru.data.OfflineMapRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.StartPresetRepository
@@ -59,6 +60,7 @@ class AppContainer(context: Context) {
     val routeRepository = RouteRepository(database.routeDao())
     val gearRepository = GearRepository(database.gearDao())
     val startPresetRepository = StartPresetRepository(database.startPresetDao())
+    val intervalRepository = IntervalRepository(database.intervalDao())
     val router = OsrmRouter(userAgent = context.packageName)
     val weatherRepository = WeatherRepository(
         database.weatherDao(),

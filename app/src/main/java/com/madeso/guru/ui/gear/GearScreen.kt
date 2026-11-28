@@ -4,8 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,7 +24,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -57,13 +54,16 @@ import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.db.GearEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.DisplayIcon
 import com.madeso.guru.domain.Formatters
-import com.madeso.guru.domain.GearIcon
 import com.madeso.guru.domain.GearKind
 import com.madeso.guru.domain.GearWear
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.guruViewModelFactory
+import com.madeso.guru.ui.icons.DisplayIconField
+import com.madeso.guru.ui.icons.DisplayIconPick
+import com.madeso.guru.ui.icons.PickedDisplayIconEffect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -98,17 +98,18 @@ class GearViewModel(private val repository: GearRepository, settings: Flow<AppSe
 @Composable
 fun GearScreen(
     onBack: () -> Unit,
+    iconPick: DisplayIconPick = DisplayIconPick.None,
     viewModel: GearViewModel = viewModel(factory = GearViewModel.Factory),
 ) {
     val gear by viewModel.gear.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    // Null: no dialog; id 0: new gear.
-    var editing by remember { mutableStateOf<GearEntity?>(null) }
+    // Null: no dialog; id 0: new gear. Saved, so the dialog is still open after choosing an icon.
+    var editing by rememberSaveable { mutableStateOf<Long?>(null) }
     Scaffold(
         topBar = { BackTopBar("Gear", onBack) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { editing = GearEntity(name = "", kind = GearKind.SHOES.name, createdAt = 0) },
+                onClick = { editing = 0L },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add gear") },
             )
@@ -132,15 +133,21 @@ fun GearScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(list, key = { it.gear.id }) { item ->
-                    GearRow(item, settings.units, onClick = { editing = item.gear })
+                    GearRow(item, settings.units, onClick = { editing = item.gear.id })
                 }
             }
         }
     }
-    editing?.let { gearToEdit ->
+    val gearToEdit = when (val id = editing) {
+        null -> null
+        0L -> GearEntity(name = "", kind = GearKind.SHOES.name, createdAt = 0)
+        else -> gear?.firstOrNull { it.gear.id == id }?.gear
+    }
+    if (gearToEdit != null) {
         GearEditDialog(
             gear = gearToEdit,
             units = settings.units,
+            iconPick = iconPick,
             onDismiss = { editing = null },
             onSave = {
                 viewModel.save(if (it.id == 0L) it.copy(createdAt = System.currentTimeMillis()) else it)
@@ -213,11 +220,11 @@ private fun GearRow(item: GearUsage, units: UnitSystem, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GearEditDialog(
     gear: GearEntity,
     units: UnitSystem,
+    iconPick: DisplayIconPick,
     onDismiss: () -> Unit,
     onSave: (GearEntity) -> Unit,
     onDelete: () -> Unit,
@@ -225,7 +232,8 @@ private fun GearEditDialog(
     val isNew = gear.id == 0L
     var name by rememberSaveable { mutableStateOf(gear.name) }
     var kind by rememberSaveable { mutableStateOf(GearKind.fromName(gear.kind)) }
-    var icon by rememberSaveable { mutableStateOf(GearIcon.fromName(gear.icon)) }
+    var icon by rememberSaveable { mutableStateOf(gear.icon) }
+    PickedDisplayIconEffect(iconPick) { icon = it?.id }
     var startDistance by rememberSaveable {
         mutableStateOf(if (isNew) "" else GearWear.formatDistanceInput(gear.startDistanceMeters, units))
     }
@@ -260,13 +268,11 @@ private fun GearEditDialog(
                     }
                 }
                 Text("Icon", style = MaterialTheme.typography.titleSmall)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (option in GearIcon.entries) {
-                        FilledIconToggleButton(checked = option == icon, onCheckedChange = { icon = option }) {
-                            Icon(option.imageFor(kind), contentDescription = option.label)
-                        }
-                    }
-                }
+                DisplayIconField(
+                    icon = DisplayIcon.fromStored(icon),
+                    placeholder = kind.icon,
+                    onChoose = { iconPick.open(DisplayIcon.fromStored(icon), "Use the kind's icon") },
+                )
                 OutlinedTextField(
                     value = startDistance,
                     onValueChange = { startDistance = it },
@@ -312,7 +318,7 @@ private fun GearEditDialog(
                         gear.copy(
                             name = name.trim(),
                             kind = kind.name,
-                            icon = icon.takeIf { it != GearIcon.KIND }?.name,
+                            icon = icon,
                             startDistanceMeters = startMeters ?: 0.0,
                             retireAtMeters = retireMeters.getOrNull(),
                             retired = retired,

@@ -101,6 +101,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onOpenGear: () -> Unit,
     onOpenPresets: () -> Unit,
+    onOpenIntervals: () -> Unit,
     onOpenHealthConnect: () -> Unit,
     onOpenMapProviders: () -> Unit,
     onOpenOfflineMaps: () -> Unit,
@@ -334,6 +335,9 @@ fun SettingsScreen(
             SectionTitle("Gear")
             OutlinedButton(onClick = onOpenGear, modifier = Modifier.fillMaxWidth()) { Text("Manage gear") }
             Description("Shoes, bikes and other equipment. Pick gear when starting an activity to track its distance.")
+            SectionTitle("Intervals")
+            OutlinedButton(onClick = onOpenIntervals, modifier = Modifier.fillMaxWidth()) { Text("Manage intervals") }
+            Description("Interval programs such as run 4 minutes, walk 90 seconds. Pick one when starting an activity.")
             SectionTitle("Start presets")
             OutlinedButton(onClick = onOpenPresets, modifier = Modifier.fillMaxWidth()) { Text("Manage start presets") }
             Description("Saved combinations of activity type, route and gear to quickly fill in the Track screen.")

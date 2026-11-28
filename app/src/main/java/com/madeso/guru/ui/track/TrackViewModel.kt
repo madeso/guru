@@ -4,10 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.IntervalRepository
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.tracking.TrackingService
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -45,6 +48,20 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
 
     val selectedType: StateFlow<ActivityType> = handle.getStateFlow(KEY_TYPE, ActivityType.RUN)
     val selectedRouteId: StateFlow<Long?> = handle.getStateFlow(KEY_ROUTE, null)
+    val selectedIntervalId: StateFlow<Long?> = handle.getStateFlow(KEY_INTERVAL, null)
+
+    /** Interval programs to pick from, with their sections' names and colors. */
+    val intervals: StateFlow<List<IntervalPlan>> = combine(
+        app.container.intervalRepository.observePrograms(),
+        app.container.intervalRepository.observeTypes(),
+    ) { programs, types ->
+        val byId = types.associateBy { it.id }
+        programs.map { IntervalRepository.toPlan(it, byId) }.filter { it.sections.isNotEmpty() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun selectInterval(id: Long?) {
+        handle[KEY_INTERVAL] = id
+    }
     val selectedGear: StateFlow<Set<Long>> = handle.getStateFlow(KEY_GEAR, LongArray(0))
         .map { it.toSet() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty())
@@ -131,7 +148,8 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     fun start() {
         val available = gear.value.map { it.gear.id }.toSet()
         val routeId = selectedRouteId.value?.takeIf { id -> routes.value.any { it.id == id } }
-        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available })
+        val intervalId = selectedIntervalId.value?.takeIf { id -> intervals.value.any { it.id == id } }
+        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available }, intervalId)
     }
     fun setStartCountdownSeconds(value: Int) {
         viewModelScope.launch { app.container.settingsRepository.setStartCountdownSeconds(value) }
@@ -149,6 +167,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     companion object {
         private const val KEY_TYPE = "type"
         private const val KEY_ROUTE = "route"
+        private const val KEY_INTERVAL = "interval"
         private const val KEY_GEAR = "gear"
 
         val Factory = guruViewModelFactory { app, handle -> TrackViewModel(app, handle) }

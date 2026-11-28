@@ -8,7 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
@@ -16,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.MainActivity
 import com.madeso.guru.R
+import com.madeso.guru.data.db.ActivityIntervalEntity
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
 import com.madeso.guru.data.settings.AppSettings
@@ -31,6 +35,8 @@ import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
+import com.madeso.guru.domain.Intervals
+import com.madeso.guru.domain.PlannedSection
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SensorReadings
 import com.madeso.guru.domain.SensorTotals
@@ -43,6 +49,7 @@ import com.madeso.guru.location.gnssSatellites
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.location.wifiNetworkName
 import com.madeso.guru.steps.hasActivityRecognitionPermission
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +69,9 @@ class TrackingService : LifecycleService() {
     private var notificationJob: Job? = null
     private var homeAgainJob: Job? = null
     private var environmentJob: Job? = null
+    private var intervalJob: Job? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     /** Cadence while moving, for the stored average and max; new for every activity. */
     private var cadenceStats = CadenceStats()
@@ -83,6 +93,7 @@ class TrackingService : LifecycleService() {
                     type,
                     intent.getLongExtra(EXTRA_ROUTE, -1L).takeIf { it >= 0 },
                     intent.getLongArrayExtra(EXTRA_GEAR)?.toList().orEmpty(),
+                    intent.getLongExtra(EXTRA_INTERVAL, -1L).takeIf { it >= 0 },
                 )
             }
             ACTION_PAUSE -> pause()
@@ -96,7 +107,7 @@ class TrackingService : LifecycleService() {
         return START_NOT_STICKY
     }
 
-    private fun start(type: ActivityType, routeId: Long?, gearIds: List<Long>) {
+    private fun start(type: ActivityType, routeId: Long?, gearIds: List<Long>, intervalId: Long? = null) {
         if (holder.value is TrackingState.Active) return
         try {
             startForeground(
@@ -146,6 +157,7 @@ class TrackingService : LifecycleService() {
             startNotificationUpdates()
             startHomeAgain(settings)
             startEnvironment()
+            intervalId?.let { startInterval(it, settings) }
         }
     }
 
@@ -321,7 +333,11 @@ class TrackingService : LifecycleService() {
         holder.value = TrackingState.Idle
         val duration = s.elapsedMs()
         val end = System.currentTimeMillis()
+        intervalJob?.cancel()
+        stopVoice()
         container.appScope.launch {
+            // The section still running is kept too, marked as not completed.
+            s.interval?.takeIf { !it.finished }?.let { recordSection(s, it, completed = false) }
             container.activityRepository.finish(s.activityId, end, duration, s.distanceMeters, s.steps, s.profile, sensorTotals(s))
             // Separate, so a slow weather lookup doesn't hold up the Health Connect export.
             launch { container.weatherRepository.onActivityFinished(s.activityId) }
@@ -410,6 +426,7 @@ class TrackingService : LifecycleService() {
         notificationJob?.cancel()
         homeAgainJob?.cancel()
         environmentJob?.cancel()
+        intervalJob?.cancel()
         // Persist the activity if the service is torn down without an explicit stop.
         finishActiveActivity()
         super.onDestroy()
@@ -543,6 +560,102 @@ class TrackingService : LifecycleService() {
         }
     }
 
+    /**
+     * Follows interval [id]: sections advance on active time or distance (pauses don't count), each finished
+     * section is stored for the activity's interval table, and every new section is announced.
+     */
+    private fun startInterval(id: Long, settings: AppSettings) {
+        intervalJob?.cancel()
+        intervalJob = lifecycleScope.launch {
+            val plan = container.intervalRepository.plan(id)?.takeIf { it.sections.isNotEmpty() } ?: return@launch
+            if (settings.intervalVoice) startVoice()
+            val start = holder.value as? TrackingState.Active ?: return@launch
+            holder.value = start.copy(
+                interval = IntervalStatus(plan, 0, Intervals.Progress(0, 0.0), start.elapsedMs(), start.distanceMeters, System.currentTimeMillis()),
+            )
+            announce(plan.sections.first(), settings)
+            while (true) {
+                delay(INTERVAL_TICK_MS)
+                val s = holder.value as? TrackingState.Active ?: break
+                val status = s.interval ?: break
+                if (status.finished) break
+                val elapsed = s.elapsedMs()
+                val progress = Intervals.Progress(elapsed - status.sectionStartElapsed, s.distanceMeters - status.sectionStartDistance)
+                val section = status.current ?: break
+                if (!Intervals.isDone(section.goal, progress)) {
+                    holder.value = s.copy(interval = status.copy(progress = progress))
+                    continue
+                }
+                recordSection(s, status.copy(progress = progress), completed = true)
+                val next = status.index + 1
+                val nextStatus = IntervalStatus(plan, next, Intervals.Progress(0, 0.0), elapsed, s.distanceMeters, System.currentTimeMillis())
+                (holder.value as? TrackingState.Active)?.let { holder.value = it.copy(interval = nextStatus) }
+                val nextSection = plan.sections.getOrNull(next)
+                if (nextSection != null) announce(nextSection, settings) else announceDone(settings)
+            }
+        }
+    }
+
+    /** Stores a section with its average heart rate from the samples recorded during it. */
+    private suspend fun recordSection(state: TrackingState.Active, status: IntervalStatus, completed: Boolean) {
+        val section = status.current ?: return
+        val now = System.currentTimeMillis()
+        val heartRate = container.activityRepository.getHeartRate(state.activityId)
+            .filter { it.time in status.sectionStartTime..now }
+            .map { it.bpm }
+        container.intervalRepository.record(
+            ActivityIntervalEntity(
+                activityId = state.activityId,
+                position = status.index,
+                name = section.name,
+                color = section.color,
+                startTime = status.sectionStartTime,
+                durationMs = status.progress.elapsedMs,
+                distanceMeters = status.progress.meters,
+                avgHeartRate = heartRate.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+                completed = completed,
+            ),
+        )
+    }
+
+    private fun startVoice() {
+        if (tts != null) return
+        tts = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+
+    private fun stopVoice() {
+        tts?.shutdown()
+        tts = null
+        ttsReady = false
+    }
+
+    /** A short sound and/or the section's prompt, as the interval settings say. */
+    private fun announce(section: PlannedSection, settings: AppSettings) {
+        if (settings.intervalSound) beep()
+        val text = Intervals.announcement(section)
+        if (settings.intervalVoice && text != null) speak(text)
+    }
+
+    private fun announceDone(settings: AppSettings) {
+        if (settings.intervalSound) beep()
+        if (settings.intervalVoice) speak("Interval done")
+    }
+
+    private fun speak(text: String) {
+        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "interval")
+    }
+
+    private fun beep() {
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, BEEP_VOLUME)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, BEEP_MS)
+            lifecycleScope.launch {
+                delay(BEEP_MS + 200L)
+                tone.release()
+            }
+        }
+    }
+
     private fun sensorTotals(state: TrackingState.Active) = SensorTotals(
         ascentMeters = state.sensors.ascentMeters,
         avgCadence = cadenceStats.average,
@@ -640,6 +753,10 @@ class TrackingService : LifecycleService() {
         private const val EXTRA_TYPE = "type"
         private const val EXTRA_ROUTE = "route"
         private const val EXTRA_GEAR = "gear"
+        private const val EXTRA_INTERVAL = "interval"
+        private const val INTERVAL_TICK_MS = 500L
+        private const val BEEP_VOLUME = 80
+        private const val BEEP_MS = 300
         private const val ACTION_CHANGE_TYPE = "com.madeso.guru.tracking.CHANGE_TYPE"
         private const val NOTIFICATION_ID = 1
         const val CHANNEL_ID = "tracking"
@@ -664,13 +781,20 @@ class TrackingService : LifecycleService() {
             context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, homeAgain))
         }
 
-        fun start(context: Context, type: ActivityType, routeId: Long? = null, gearIds: List<Long> = emptyList()) {
+        fun start(
+            context: Context,
+            type: ActivityType,
+            routeId: Long? = null,
+            gearIds: List<Long> = emptyList(),
+            intervalId: Long? = null,
+        ) {
             context.startForegroundService(
                 Intent(context, TrackingService::class.java)
                     .setAction(ACTION_START)
                     .putExtra(EXTRA_TYPE, type.name)
                     .putExtra(EXTRA_ROUTE, routeId ?: -1L)
-                    .putExtra(EXTRA_GEAR, gearIds.toLongArray()),
+                    .putExtra(EXTRA_GEAR, gearIds.toLongArray())
+                    .putExtra(EXTRA_INTERVAL, intervalId ?: -1L),
             )
         }
 

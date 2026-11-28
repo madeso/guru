@@ -12,8 +12,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import android.Manifest
 import android.content.Context
@@ -83,6 +85,7 @@ import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GpsInfo
+import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
@@ -97,6 +100,8 @@ import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.TopBarMenu
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.GearPicker
+import com.madeso.guru.ui.intervals.IntervalCard
+import com.madeso.guru.ui.intervals.IntervalPicker
 import com.madeso.guru.ui.map.AccuracyCircle
 import com.madeso.guru.ui.map.RouteMap
 import kotlin.math.roundToInt
@@ -118,6 +123,7 @@ fun TrackScreen(
     onFinished: (activityId: Long) -> Unit,
     onOpenPresets: () -> Unit,
     onSavePreset: (ActivityType, routeId: Long?, gearIds: Set<Long>) -> Unit,
+    onOpenIntervals: () -> Unit = {},
     typePick: ActivityTypePick = ActivityTypePick.None,
     viewModel: TrackViewModel = viewModel(factory = TrackViewModel.Factory),
 ) {
@@ -128,6 +134,8 @@ fun TrackScreen(
     val selectedType by viewModel.selectedType.collectAsStateWithLifecycle()
     val selectedRouteId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
     val selectedRoute by viewModel.selectedRoute.collectAsStateWithLifecycle()
+    val intervals by viewModel.intervals.collectAsStateWithLifecycle()
+    val selectedIntervalId by viewModel.selectedIntervalId.collectAsStateWithLifecycle()
     val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.applyPendingPresets() }
@@ -150,6 +158,7 @@ fun TrackScreen(
                 onSavePreset(selectedType, selectedRouteId, selectedGear)
             },
             MenuAction("Start presets", Icons.Filled.Bookmarks, onClick = onOpenPresets),
+            MenuAction("Intervals", Icons.Filled.Timer, onClick = onOpenIntervals),
         )
     } else {
         listOf(
@@ -172,6 +181,10 @@ fun TrackScreen(
             selectedGear = selectedGear,
             onPickType = { typePick.open(selectedType) },
             onRouteSelected = viewModel::selectRoute,
+            intervals = intervals,
+            selectedInterval = intervals.firstOrNull { it.id == selectedIntervalId },
+            onIntervalSelected = viewModel::selectInterval,
+            onOpenIntervals = onOpenIntervals,
             onGearSelected = viewModel::setSelectedGear,
             onCountdownSelected = viewModel::setStartCountdownSeconds,
             settings = settings,
@@ -222,6 +235,10 @@ private fun StartContent(
     selectedGear: Set<Long>,
     onPickType: () -> Unit,
     onRouteSelected: (Long?) -> Unit,
+    intervals: List<IntervalPlan>,
+    selectedInterval: IntervalPlan?,
+    onIntervalSelected: (Long?) -> Unit,
+    onOpenIntervals: () -> Unit,
     onGearSelected: (Set<Long>) -> Unit,
     onCountdownSelected: (Int) -> Unit,
     settings: AppSettings,
@@ -316,6 +333,7 @@ private fun StartContent(
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActivityTypeField(selected = selectedType, onClick = onPickType)
                     RoutePicker(routes, routes.firstOrNull { it.id == selectedRouteId }, settings.units, onSelect = { onRouteSelected(it?.id) })
+                    IntervalPicker(intervals, selectedInterval, onSelect = onIntervalSelected, onManage = onOpenIntervals)
                     GearPicker(gear, selectedGear, settings.units, onSelect = onGearSelected)
                     CountdownOptions(selected = countdownTotal, onSelect = onCountdownSelected)
                     val homeWifi = settings.homeWifi
@@ -667,6 +685,10 @@ private fun LiveStats(
         )
         // At most three per row so the numbers stay readable.
         sensorStats.chunked(3).forEach { StatRow(it) }
+        state.interval?.let { interval ->
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+            IntervalCard(interval, state.heartRate?.bpm, settings.units)
+        }
         state.route?.let { route ->
             Box(Modifier.padding(horizontal = 12.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) }
         }

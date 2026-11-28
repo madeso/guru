@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.data.db.ActivityIntervalEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.db.HeartRateSampleEntity
@@ -54,6 +55,10 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
         .distinctUntilChanged()
         .mapLatest { id -> id?.let { container.routeRepository.get(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Interval sections done during this activity. */
+    val intervals: StateFlow<List<ActivityIntervalEntity>> = container.intervalRepository.observeActivityIntervals(activityId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val weather: StateFlow<ActivityWeather?> = container.weatherRepository.observe(activityId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

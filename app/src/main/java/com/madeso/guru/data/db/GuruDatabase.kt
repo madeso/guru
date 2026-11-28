@@ -7,7 +7,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.DisplayIcon
+import com.madeso.guru.domain.DisplayIcons
 
 class Converters {
     @TypeConverter
@@ -36,8 +40,12 @@ class Converters {
         SyncRunItemEntity::class,
         ActivityWeatherEntity::class,
         OfflineAreaEntity::class,
+        IntervalTypeEntity::class,
+        IntervalProgramEntity::class,
+        IntervalSectionEntity::class,
+        ActivityIntervalEntity::class,
     ],
-    version = 17,
+    version = 19,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -55,6 +63,7 @@ class Converters {
         AutoMigration(from = 14, to = 15),
         AutoMigration(from = 15, to = 16),
         AutoMigration(from = 16, to = 17),
+        AutoMigration(from = 17, to = 18),
     ],
 )
 @TypeConverters(Converters::class)
@@ -68,9 +77,18 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun syncRunDao(): SyncRunDao
     abstract fun weatherDao(): WeatherDao
     abstract fun offlineAreaDao(): OfflineAreaDao
+    abstract fun intervalDao(): IntervalDao
 
     companion object {
         fun create(context: Context): GuruDatabase =
-            Room.databaseBuilder(context, GuruDatabase::class.java, "guru.db").build()
+            Room.databaseBuilder(context, GuruDatabase::class.java, "guru.db").addMigrations(MIGRATION_18_19).build()
+
+        /** No schema change: gear and section type icons move from enum names to [DisplayIcon] ids. */
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(DisplayIcons.legacyUpdateSql("gear", "icon", DisplayIcons.LEGACY_GEAR))
+                db.execSQL(DisplayIcons.legacyUpdateSql("interval_types", "icon", DisplayIcons.LEGACY_INTERVAL))
+            }
+        }
     }
 }

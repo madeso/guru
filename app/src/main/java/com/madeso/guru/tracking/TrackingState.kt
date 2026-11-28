@@ -6,7 +6,10 @@ import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.HeartRateEnergy
+import com.madeso.guru.domain.IntervalPlan
+import com.madeso.guru.domain.Intervals
 import com.madeso.guru.domain.PlannedRoute
+import com.madeso.guru.domain.PlannedSection
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SatelliteCounts
 import com.madeso.guru.domain.SensorReadings
@@ -41,6 +44,8 @@ sealed interface TrackingState {
         val cadence: Int? = null,
         /** Readings of the phone's environment sensors; only shown, not stored. */
         val sensors: SensorReadings = SensorReadings(),
+        /** The interval being followed, if any. */
+        val interval: IntervalStatus? = null,
         /** Body data captured at start for calorie estimates. */
         val profile: BodyProfile = BodyProfile(),
         val heartRateEnergy: HeartRateEnergy = HeartRateEnergy.ZERO,
@@ -55,6 +60,22 @@ sealed interface TrackingState {
         fun calories(now: Long = SystemClock.elapsedRealtime()): Double =
             Energy.calories(type, profile, elapsedMs(now), distanceMeters, heartRateEnergy)
     }
+}
+
+/**
+ * Following an interval: [index] is the current section ([IntervalPlan.sections] size once all are done), and
+ * [progress] is the active time and distance since it started.
+ */
+data class IntervalStatus(
+    val plan: IntervalPlan,
+    val index: Int,
+    val progress: Intervals.Progress,
+    val sectionStartElapsed: Long,
+    val sectionStartDistance: Double,
+    val sectionStartTime: Long,
+) {
+    val finished: Boolean get() = index >= plan.sections.size
+    val current: PlannedSection? get() = plan.sections.getOrNull(index)
 }
 
 /** The Bluetooth heart rate sensor: its latest reading, and the average and max of the stored (not paused) samples. */

@@ -49,7 +49,7 @@ data class GearEntity(
     /** Retired gear is kept for history but no longer offered when starting an activity. */
     val retired: Boolean = false,
     val createdAt: Long,
-    /** [com.madeso.guru.domain.GearIcon] name; null shows the kind's icon. */
+    /** [com.madeso.guru.domain.DisplayIcon] id; null shows the kind's icon. */
     val icon: String? = null,
 )
 
@@ -394,3 +394,74 @@ data class OfflineAreaEntity(
         const val CANCELLED = "CANCELLED"
     }
 }
+
+/** A kind of interval section, such as Run or Walk. */
+@Entity(tableName = "interval_types")
+data class IntervalTypeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** ARGB color of the section on the interval bar. */
+    val color: Int,
+    /** [com.madeso.guru.domain.DisplayIcon] id, or null for none. */
+    val icon: String? = null,
+    /** Spoken when a section of this type starts, if voice prompts are on. */
+    val prompt: String? = null,
+)
+
+@Entity(tableName = "interval_programs")
+data class IntervalProgramEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String = "",
+)
+
+/** One section of an interval program; either [durationMs] or [distanceMeters] is set. */
+@Entity(
+    tableName = "interval_sections",
+    foreignKeys = [
+        ForeignKey(entity = IntervalProgramEntity::class, parentColumns = ["id"], childColumns = ["programId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = IntervalTypeEntity::class, parentColumns = ["id"], childColumns = ["typeId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("programId"), Index("typeId")],
+)
+data class IntervalSectionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val programId: Long = 0,
+    val position: Int,
+    val typeId: Long?,
+    val durationMs: Long? = null,
+    val distanceMeters: Double? = null,
+    val minHeartRate: Int? = null,
+    val maxHeartRate: Int? = null,
+    /** Seconds per km. */
+    val minPace: Double? = null,
+    val maxPace: Double? = null,
+)
+
+data class IntervalProgramWithSections(
+    @Embedded val program: IntervalProgramEntity,
+    @Relation(parentColumn = "id", entityColumn = "programId")
+    val sections: List<IntervalSectionEntity>,
+)
+
+/** A section done during an activity, for the interval table on its page. Names are copied, so edits don't change history. */
+@Entity(
+    tableName = "activity_intervals",
+    foreignKeys = [
+        ForeignKey(entity = ActivityEntity::class, parentColumns = ["id"], childColumns = ["activityId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("activityId")],
+)
+data class ActivityIntervalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val activityId: Long,
+    val position: Int,
+    val name: String,
+    val color: Int,
+    val startTime: Long,
+    val durationMs: Long,
+    val distanceMeters: Double,
+    val avgHeartRate: Int? = null,
+    /** False for the section that was still running when the activity ended. */
+    val completed: Boolean = true,
+)

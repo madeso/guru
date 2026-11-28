@@ -114,6 +114,9 @@ data class AppSettings(
     val activityRow: ActivityRowSettings = ActivityRowSettings(),
     /** Point size and color on the editing map, and how far proportional moves reach. */
     val pointEdit: PointEditSettings = PointEditSettings(),
+    /** When an interval moves to the next section: speak its prompt, and/or play a short sound. */
+    val intervalVoice: Boolean = true,
+    val intervalSound: Boolean = true,
     /** "Home again": finish the activity when the phone joins [homeWifi], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
     val homeWifi: String? = null,
@@ -188,6 +191,8 @@ class SettingsRepository(context: Context) {
         val EDIT_POINT_SIZE = floatPreferencesKey("edit_point_size")
         val EDIT_POINT_COLOR = stringPreferencesKey("edit_point_color")
         val EDIT_INFLUENCE = doublePreferencesKey("edit_influence_meters")
+        val INTERVAL_VOICE = booleanPreferencesKey("interval_voice")
+        val INTERVAL_SOUND = booleanPreferencesKey("interval_sound")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
         val HOME_WIFI = stringPreferencesKey("home_again_wifi")
         val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
@@ -258,6 +263,8 @@ class SettingsRepository(context: Context) {
                 pointColor = prefs[Keys.EDIT_POINT_COLOR].toEnum(defaults.pointEdit.pointColor),
                 influenceMeters = prefs[Keys.EDIT_INFLUENCE] ?: defaults.pointEdit.influenceMeters,
             ),
+            intervalVoice = prefs[Keys.INTERVAL_VOICE] ?: defaults.intervalVoice,
+            intervalSound = prefs[Keys.INTERVAL_SOUND] ?: defaults.intervalSound,
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifi = prefs[Keys.HOME_WIFI],
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
@@ -313,6 +320,9 @@ class SettingsRepository(context: Context) {
     suspend fun setCalendarPastWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_PAST] = value }
     suspend fun setCalendarFutureWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_FUTURE] = value }
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
+    suspend fun setIntervalVoice(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_VOICE] = value }
+    suspend fun setIntervalSound(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_SOUND] = value }
+
     suspend fun setPointEdit(value: PointEditSettings) = dataStore.edit {
         it[Keys.EDIT_POINT_SIZE] = value.pointSizeDp
         it[Keys.EDIT_POINT_COLOR] = value.pointColor.name

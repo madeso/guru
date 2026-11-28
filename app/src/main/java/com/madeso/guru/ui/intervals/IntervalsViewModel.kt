@@ -1,0 +1,195 @@
+package com.madeso.guru.ui.intervals
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.IntervalRepository
+import com.madeso.guru.data.db.IntervalProgramEntity
+import com.madeso.guru.data.db.IntervalSectionEntity
+import com.madeso.guru.data.db.IntervalTypeEntity
+import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.IntervalPlan
+import com.madeso.guru.domain.Intervals
+import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.ui.common.guruViewModelFactory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Interval programs and section types, for the list and the types screen. */
+class IntervalsViewModel(app: GuruApplication) : ViewModel() {
+    private val repository = app.container.intervalRepository
+    private val settingsRepository = app.container.settingsRepository
+
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val types: StateFlow<List<IntervalTypeEntity>> = repository.observeTypes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Programs with their sections resolved to names and colors; null until loaded. */
+    val programs: StateFlow<List<Pair<IntervalPlan, String>>?> = combine(repository.observePrograms(), repository.observeTypes()) { programs, types ->
+        val byId = types.associateBy { it.id }
+        programs.map { IntervalRepository.toPlan(it, byId) to it.program.description }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        viewModelScope.launch { repository.seedDefaults() }
+    }
+
+    fun saveType(type: IntervalTypeEntity) {
+        viewModelScope.launch { repository.saveType(type) }
+    }
+
+    fun deleteType(id: Long) {
+        viewModelScope.launch { repository.deleteType(id) }
+    }
+
+    fun setVoice(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setIntervalVoice(value) }
+    }
+
+    fun setSound(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setIntervalSound(value) }
+    }
+
+    companion object {
+        val Factory = guruViewModelFactory { app, _ -> IntervalsViewModel(app) }
+    }
+}
+
+/** A section as typed in the editor; texts are in the display units. */
+data class SectionDraft(
+    val key: Long,
+    val typeId: Long?,
+    val byDistance: Boolean = false,
+    val goal: String = "",
+    val minHeartRate: String = "",
+    val maxHeartRate: String = "",
+    val minPace: String = "",
+    val maxPace: String = "",
+)
+
+data class EditorState(
+    val loading: Boolean = true,
+    val name: String = "",
+    val description: String = "",
+    val sections: List<SectionDraft> = emptyList(),
+)
+
+/** Creates or edits one interval program; nothing is stored until [save]. */
+class IntervalEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel() {
+    private val repository = app.container.intervalRepository
+    private val programId: Long = handle.get<Long>(ARG_ID)?.takeIf { it > 0 } ?: 0L
+    val isNew: Boolean get() = programId == 0L
+    private var nextKey = 0L
+
+    val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+    val types: StateFlow<List<IntervalTypeEntity>> = repository.observeTypes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val mutableState = MutableStateFlow(EditorState())
+    val state: StateFlow<EditorState> = mutableState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.seedDefaults()
+            val units = app.container.settingsRepository.current().units
+            val program = if (isNew) null else repository.getProgram(programId)
+            mutableState.value = EditorState(
+                loading = false,
+                name = program?.program?.name.orEmpty(),
+                description = program?.program?.description.orEmpty(),
+                sections = program?.sections?.sortedBy { it.position }?.map { toDraft(it, units) }.orEmpty(),
+            )
+        }
+    }
+
+    private fun toDraft(section: IntervalSectionEntity, units: UnitSystem) = SectionDraft(
+        key = nextKey++,
+        typeId = section.typeId,
+        byDistance = section.distanceMeters != null,
+        goal = section.distanceMeters?.let { formatDistanceInput(it, units) } ?: section.durationMs?.let { com.madeso.guru.domain.Formatters.duration(it) }.orEmpty(),
+        minHeartRate = section.minHeartRate?.toString().orEmpty(),
+        maxHeartRate = section.maxHeartRate?.toString().orEmpty(),
+        minPace = section.minPace?.let { paceInput(it, units) }.orEmpty(),
+        maxPace = section.maxPace?.let { paceInput(it, units) }.orEmpty(),
+    )
+
+    fun setName(value: String) = mutableState.update { it.copy(name = value) }
+    fun setDescription(value: String) = mutableState.update { it.copy(description = value) }
+
+    fun addSection(typeId: Long?) = mutableState.update {
+        // A new section copies the goal kind of the last one, which is usually what comes next.
+        val last = it.sections.lastOrNull()
+        it.copy(sections = it.sections + SectionDraft(nextKey++, typeId, byDistance = last?.byDistance ?: false))
+    }
+
+    fun updateSection(key: Long, change: (SectionDraft) -> SectionDraft) =
+        mutableState.update { s -> s.copy(sections = s.sections.map { if (it.key == key) change(it) else it }) }
+
+    fun removeSection(key: Long) = mutableState.update { s -> s.copy(sections = s.sections.filterNot { it.key == key }) }
+
+    fun duplicateSection(key: Long) = mutableState.update { s ->
+        val index = s.sections.indexOfFirst { it.key == key }
+        if (index < 0) s else s.copy(sections = s.sections.toMutableList().apply { add(index + 1, s.sections[index].copy(key = nextKey++)) })
+    }
+
+    fun moveSection(key: Long, by: Int) = mutableState.update { s ->
+        val index = s.sections.indexOfFirst { it.key == key }
+        val target = index + by
+        if (index < 0 || target !in s.sections.indices) s else s.copy(sections = s.sections.toMutableList().apply { add(target, removeAt(index)) })
+    }
+
+    /** The section as stored, or null when its goal isn't a valid time or distance. */
+    fun toEntity(draft: SectionDraft, units: UnitSystem): IntervalSectionEntity? {
+        val durationMs = if (draft.byDistance) null else Intervals.parseTime(draft.goal) ?: return null
+        val distance = if (draft.byDistance) parseDistance(draft.goal, units) ?: return null else null
+        return IntervalSectionEntity(
+            position = 0,
+            typeId = draft.typeId,
+            durationMs = durationMs,
+            distanceMeters = distance,
+            minHeartRate = draft.minHeartRate.trim().toIntOrNull(),
+            maxHeartRate = draft.maxHeartRate.trim().toIntOrNull(),
+            minPace = Intervals.parsePace(draft.minPace, units),
+            maxPace = Intervals.parsePace(draft.maxPace, units),
+        )
+    }
+
+    suspend fun save(): Boolean {
+        val s = mutableState.value
+        val units = settings.value.units
+        val sections = s.sections.map { toEntity(it, units) ?: return false }
+        if (s.name.isBlank() || sections.isEmpty()) return false
+        repository.saveProgram(IntervalProgramEntity(programId, s.name.trim(), s.description.trim()), sections)
+        return true
+    }
+
+    suspend fun delete() {
+        if (!isNew) repository.deleteProgram(programId)
+    }
+
+    companion object {
+        const val ARG_ID = "id"
+        val Factory = guruViewModelFactory { app, handle -> IntervalEditorViewModel(app, handle) }
+
+        /** Distances are typed in km (or miles), e.g. "0.4" or "1.5". */
+        fun parseDistance(text: String, units: UnitSystem): Double? =
+            text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.times(com.madeso.guru.domain.Formatters.metersPerUnit(units))
+
+        fun formatDistanceInput(meters: Double, units: UnitSystem): String {
+            val value = meters / com.madeso.guru.domain.Formatters.metersPerUnit(units)
+            return if (value == Math.floor(value)) value.toLong().toString() else String.format(java.util.Locale.ROOT, "%.3f", value).trimEnd('0').trimEnd('.')
+        }
+
+        fun paceInput(secondsPerKm: Double, units: UnitSystem): String = Intervals.formatPace(secondsPerKm, units).substringBefore(' ')
+    }
+}

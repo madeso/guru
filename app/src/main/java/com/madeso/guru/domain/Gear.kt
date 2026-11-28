@@ -12,38 +12,6 @@ enum class GearKind(val label: String) {
     }
 }
 
-/**
- * Icon shown for a piece of gear. Persisted by [name], so constants must not be renamed or removed;
- * [KIND] (also used for a missing value) means the default icon of the gear's [GearKind].
- */
-enum class GearIcon(val label: String) {
-    KIND("Default for the kind"),
-    HIKING_SHOE("Hiking"),
-    RUNNING("Running"),
-    WALKING("Walking"),
-    BIKE("Bike"),
-    MOUNTAIN_BIKE("Mountain bike"),
-    E_BIKE("E-bike"),
-    BACKPACK("Backpack"),
-    WATCH("Watch"),
-    HEADPHONES("Headphones"),
-    CLOTHING("Clothing"),
-    SKI("Skis"),
-    SNOWBOARD("Snowboard"),
-    SKATES("Skates"),
-    SKATEBOARD("Skateboard"),
-    KAYAK("Kayak"),
-    SWIM("Swimming"),
-    GYM("Gym"),
-    STAR("Star"),
-    HEART("Heart"),
-    ;
-
-    companion object {
-        fun fromName(name: String?): GearIcon = entries.firstOrNull { it.name == name } ?: KIND
-    }
-}
-
 object GearWear {
     /**
      * Parses a distance typed in [units] (km or mi) into meters. Blank input is null; invalid or negative

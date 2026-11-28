@@ -64,6 +64,7 @@ import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.gear.icon
+import com.madeso.guru.ui.intervals.IntervalTable
 import com.madeso.guru.ui.map.MapShape
 import com.madeso.guru.ui.map.RouteMap
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ fun DetailScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
+    val intervals by viewModel.intervals.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -218,6 +220,7 @@ fun DetailScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (intervals.isNotEmpty()) IntervalTable(intervals, settings.units)
             WeatherCard(
                 weather = weather,
                 units = settings.units,
