@@ -74,6 +74,12 @@ fun HeartRateScanDialog(
                                 modifier = Modifier.padding(start = 12.dp),
                             )
                         }
+                        Text(
+                            "Using a Fitbit Air or another watch? Start sharing first: in the Google Health app, open " +
+                                "Connections, pick the device and tap Share heart rate. Keep it sharing while you track.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         LazyColumn(Modifier.heightIn(max = 320.dp)) {
                             items(results, key = { it.address }) { sensor ->
                                 Column(

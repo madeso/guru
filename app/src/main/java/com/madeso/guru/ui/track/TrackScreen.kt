@@ -80,6 +80,7 @@ import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.location.lastKnownLocation
 import com.madeso.guru.tracking.TrackingState
@@ -323,7 +324,8 @@ private fun StartContent(
                 onClick = {
                     val required = buildList {
                         addAll(TrackingPermissions)
-                        if (heartRateSensor != null) add(Manifest.permission.BLUETOOTH_CONNECT)
+                        // Scanning finds sensors again after their address changed (e.g. a Fitbit Air).
+                        if (heartRateSensor != null) addAll(BluetoothPermissions)
                         // Optional: tracking starts without it, just without steps.
                         if (selectedType.countsSteps) add(Manifest.permission.ACTIVITY_RECOGNITION)
                     }

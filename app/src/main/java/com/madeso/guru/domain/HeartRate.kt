@@ -34,4 +34,13 @@ object HeartRate {
         val best = candidates.minBy { kotlin.math.abs(it.first - time) }
         return best.second.takeIf { kotlin.math.abs(best.first - time) <= maxGapMs }
     }
+
+    /**
+     * Whether a sensor found in a scan is the one the user paired. Watches that share heart rate (such as
+     * the Fitbit Air) advertise a private address that changes over time, so the name is matched too when
+     * the address differs.
+     */
+    fun isSameSensor(pairedAddress: String, pairedName: String, foundAddress: String, foundName: String?): Boolean =
+        foundAddress.equals(pairedAddress, ignoreCase = true) ||
+            (pairedName.isNotBlank() && !pairedName.equals(pairedAddress, ignoreCase = true) && foundName == pairedName)
 }

@@ -157,7 +157,7 @@ class TrackingService : LifecycleService() {
         heartRateJob = lifecycleScope.launch {
             var lastStored = 0L
             var lastSample: Pair<Long, Int>? = null
-            container.heartRateSensors.connect(sensor.address)
+            container.heartRateSensors.connect(sensor.address, sensor.name)
                 .catch {
                     Log.w(TAG, "Heart rate sensor failed", it)
                     container.errorLog.record("Heart rate sensor", it)
@@ -169,6 +169,8 @@ class TrackingService : LifecycleService() {
                         SensorEvent.Connecting ->
                             holder.value = s.copy(heartRate = status.copy(connected = false, bpm = null))
                         SensorEvent.Connected -> holder.value = s.copy(heartRate = status.copy(connected = true))
+                        // Keep the new address so the next activity finds the sensor straight away.
+                        is SensorEvent.AddressChanged -> container.settingsRepository.setHeartRateSensor(sensor.copy(address = event.address))
                         is SensorEvent.Measurement -> {
                             val now = System.currentTimeMillis()
                             val store = !s.paused && now - lastStored >= MIN_HEART_RATE_INTERVAL_MS
