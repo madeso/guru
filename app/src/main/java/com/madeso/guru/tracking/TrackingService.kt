@@ -24,6 +24,8 @@ import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.domain.TrackingNotificationText
+import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.heartrate.SensorEvent
 import com.madeso.guru.heartrate.hasBluetoothConnectPermission
 import com.madeso.guru.location.LocationConfig
@@ -31,6 +33,7 @@ import com.madeso.guru.location.gnssSatellites
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.steps.hasActivityRecognitionPermission
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
@@ -41,6 +44,13 @@ class TrackingService : LifecycleService() {
     private var locationJob: Job? = null
     private var heartRateJob: Job? = null
     private var stepJob: Job? = null
+    private var notificationJob: Job? = null
+
+    /** Units for the notification text, read from settings when tracking starts. */
+    private var units = UnitSystem.METRIC
+
+    /** Text last shown, so the notification is only re-posted when it changes. */
+    private var lastNotificationText: String? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -58,6 +68,8 @@ class TrackingService : LifecycleService() {
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
             ACTION_STOP -> stop()
+            // Since Android 14 users can swipe away a foreground service notification; it comes back while tracking.
+            ACTION_SHOW_NOTIFICATION -> (holder.value as? TrackingState.Active)?.let { showNotification(it, force = true) }
             else -> if (holder.value is TrackingState.Idle) stopSelf()
         }
         return START_NOT_STICKY
@@ -105,9 +117,11 @@ class TrackingService : LifecycleService() {
                 profile = settings.profile(),
                 route = route,
             )
+            units = settings.units
             startLocationUpdates()
             sensor?.let { startHeartRate(it) }
             if (countSteps) startSteps()
+            startNotificationUpdates()
         }
     }
 
@@ -234,6 +248,7 @@ class TrackingService : LifecycleService() {
         locationJob?.cancel()
         heartRateJob?.cancel()
         stepJob?.cancel()
+        notificationJob?.cancel()
         finishActiveActivity()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -328,17 +343,47 @@ class TrackingService : LifecycleService() {
         locationJob?.cancel()
         heartRateJob?.cancel()
         stepJob?.cancel()
+        notificationJob?.cancel()
         // Persist the activity if the service is torn down without an explicit stop.
         finishActiveActivity()
         super.onDestroy()
     }
 
-    private fun updateNotification(state: TrackingState.Active) {
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, buildNotification(state.type, state.paused, state.elapsedMs()))
+    private fun updateNotification(state: TrackingState.Active) = showNotification(state, force = true)
+
+    /** Keeps distance and heart rate in the notification current while tracking. */
+    private fun startNotificationUpdates() {
+        notificationJob?.cancel()
+        notificationJob = lifecycleScope.launch {
+            while (true) {
+                (holder.value as? TrackingState.Active)?.let { showNotification(it, force = false) }
+                delay(NOTIFICATION_UPDATE_MS)
+            }
+        }
     }
 
-    private fun buildNotification(type: ActivityType, paused: Boolean, elapsedMs: Long): Notification {
+    private fun showNotification(state: TrackingState.Active, force: Boolean) {
+        val text = notificationText(state)
+        if (!force && text == lastNotificationText) return
+        lastNotificationText = text
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(state))
+    }
+
+    private fun notificationText(state: TrackingState.Active): String = TrackingNotificationText.text(
+        paused = state.paused,
+        hasFix = state.fix != null || state.points.isNotEmpty(),
+        distanceMeters = state.distanceMeters,
+        bpm = state.heartRate?.bpm,
+        units = units,
+    )
+
+    private fun buildNotification(type: ActivityType, paused: Boolean, elapsedMs: Long): Notification =
+        buildNotification(type, paused, elapsedMs, if (paused) "Paused" else "Tracking")
+
+    private fun buildNotification(state: TrackingState.Active): Notification =
+        buildNotification(state.type, state.paused, state.elapsedMs(), notificationText(state))
+
+    private fun buildNotification(type: ActivityType, paused: Boolean, elapsedMs: Long, text: String): Notification {
         val contentIntent = PendingIntent.getActivity(
             this,
             0,
@@ -348,24 +393,26 @@ class TrackingService : LifecycleService() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(type.label)
+            .setContentText(text)
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+            // Controls on the lock screen too, so pausing doesn't need unlocking.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDeleteIntent(serviceIntent(ACTION_SHOW_NOTIFICATION, 4))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (paused) {
-            builder.setContentText("Paused")
-                .setShowWhen(false)
-                .addAction(0, "Resume", serviceIntent(ACTION_RESUME, 1))
+            builder.setShowWhen(false)
+                .addAction(R.drawable.ic_play, "Resume", serviceIntent(ACTION_RESUME, 1))
         } else {
-            builder.setContentText("Tracking")
-                .setShowWhen(true)
+            builder.setShowWhen(true)
                 .setUsesChronometer(true)
                 .setWhen(System.currentTimeMillis() - elapsedMs)
-                .addAction(0, "Pause", serviceIntent(ACTION_PAUSE, 2))
+                .addAction(R.drawable.ic_pause, "Pause", serviceIntent(ACTION_PAUSE, 2))
         }
-        builder.addAction(0, "Stop", serviceIntent(ACTION_STOP, 3))
+        builder.addAction(R.drawable.ic_stop, "Stop", serviceIntent(ACTION_STOP, 3))
         return builder.build()
     }
 
@@ -382,6 +429,8 @@ class TrackingService : LifecycleService() {
         private const val ACTION_PAUSE = "com.madeso.guru.tracking.PAUSE"
         private const val ACTION_RESUME = "com.madeso.guru.tracking.RESUME"
         private const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
+        private const val ACTION_SHOW_NOTIFICATION = "com.madeso.guru.tracking.SHOW_NOTIFICATION"
+        private const val NOTIFICATION_UPDATE_MS = 5_000L
         private const val EXTRA_TYPE = "type"
         private const val EXTRA_ROUTE = "route"
         private const val EXTRA_GEAR = "gear"

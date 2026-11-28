@@ -215,9 +215,16 @@ private fun StartContent(
     var permissionDenied by remember { mutableStateOf(false) }
     // Where the user is, so the map shows the surroundings before starting; refreshed on return.
     var lastKnown by remember { mutableStateOf(context.lastKnownLocation()) }
+    var notificationsAllowed by remember { mutableStateOf(context.hasNotificationPermission()) }
     LifecycleResumeEffect(Unit) {
         lastKnown = context.lastKnownLocation()
+        notificationsAllowed = context.hasNotificationPermission()
         onPauseOrDispose {}
+    }
+    var notificationsRefused by remember { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsAllowed = granted
+        notificationsRefused = !granted
     }
     // Seconds left before starting, null when not counting down. Permissions are asked before counting.
     var countdown by remember { mutableStateOf<Int?>(null) }
@@ -311,6 +318,21 @@ private fun StartContent(
                             )
                         }
                     }
+                    if (!notificationsAllowed) {
+                        Text(
+                            "Notifications are off, so there is no tracking notification to pause or stop from " +
+                                "outside the app.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        if (notificationsRefused) {
+                            TextButton(onClick = { context.openAppSettings() }) { Text("Allow in app settings") }
+                        } else {
+                            TextButton(onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                                Text("Allow notifications")
+                            }
+                        }
+                    }
                     if (permissionDenied) {
                         Text(
                             "Location permission is required to track activities.",
@@ -364,6 +386,12 @@ private fun ActiveContent(
     val calories = state.calories(now)
     var confirmStop by remember { mutableStateOf(false) }
     var controlsHeight by remember { mutableStateOf(0.dp) }
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(context.hasNotificationPermission()) }
+    LifecycleResumeEffect(Unit) {
+        notificationsAllowed = context.hasNotificationPermission()
+        onPauseOrDispose {}
+    }
 
     val view = LocalView.current
     DisposableEffect(settings.keepScreenOn) {
@@ -398,6 +426,16 @@ private fun ActiveContent(
                 if (menu.isNotEmpty()) {
                     Spacer(Modifier.size(8.dp))
                     FloatingMenuButton(menu)
+                }
+            }
+            if (!notificationsAllowed) {
+                Surface(shape = MaterialTheme.shapes.small, color = floatingColor(), shadowElevation = 2.dp) {
+                    Text(
+                        "Notifications are off: pause and stop only from here.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
                 }
             }
             if (settings.showGpsDetails && !state.paused) {
@@ -569,6 +607,10 @@ private fun RouteProgressLine(route: PlannedRoute, position: RoutePoint?, units:
 
 /** Further than this from the planned route counts as off route; allows for GPS error and wide roads. */
 private const val OFF_ROUTE_METERS = 50.0
+
+/** The tracking notification, with its pause and stop buttons, needs this since Android 13. */
+private fun Context.hasNotificationPermission(): Boolean =
+    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 private fun Context.openAppSettings() {
     startActivity(
