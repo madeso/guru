@@ -24,6 +24,9 @@ interface GearDao {
     )
     fun observeUsageForActivity(activityId: Long): Flow<List<GearUsage>>
 
+    @Query("SELECT * FROM activity_gear")
+    fun observeLinks(): Flow<List<ActivityGearEntity>>
+
     @Query("SELECT gearId FROM activity_gear WHERE activityId = :activityId")
     suspend fun getGearIds(activityId: Long): List<Long>
 

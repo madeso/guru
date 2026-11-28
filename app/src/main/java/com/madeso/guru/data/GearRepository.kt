@@ -5,9 +5,14 @@ import com.madeso.guru.data.db.GearEntity
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.domain.ActivityType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class GearRepository(private val dao: GearDao) {
     fun observeUsage(): Flow<List<GearUsage>> = dao.observeUsage()
+
+    /** Gear ids used by each activity. */
+    fun observeGearByActivity(): Flow<Map<Long, Set<Long>>> = dao.observeLinks()
+        .map { links -> links.groupBy({ it.activityId }, { it.gearId }).mapValues { it.value.toSet() } }
 
     fun observeForActivity(activityId: Long): Flow<List<GearUsage>> = dao.observeUsageForActivity(activityId)
 

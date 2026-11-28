@@ -1,22 +1,31 @@
 package com.madeso.guru.ui.activities
 
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.data.ErrorLogRepository
+import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.ActivityFilter
+import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.FilterPeriod
 import com.madeso.guru.export.GpxDocument
 import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.ui.common.ImportEvent
 import com.madeso.guru.ui.common.guruViewModelFactory
 import com.madeso.guru.ui.common.plural
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,11 +35,58 @@ class ActivitiesViewModel(
     settings: Flow<AppSettings>,
     private val importer: GpxImporter,
     private val errorLog: ErrorLogRepository,
+    gearRepository: GearRepository,
+    private val handle: SavedStateHandle,
 ) : ViewModel() {
-    /** Null until the first database load completes. */
+    /** All finished activities; null until the first database load completes. */
     val activities: StateFlow<List<ActivityEntity>?> = activities
         .map<List<ActivityEntity>, List<ActivityEntity>?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _filter = MutableStateFlow(readFilter())
+
+    /** What the list is narrowed to; kept in saved state so it survives process death. */
+    val filter: StateFlow<ActivityFilter> = _filter.asStateFlow()
+
+    /** All gear, retired included, to filter by. */
+    val gear: StateFlow<List<GearUsage>> = gearRepository.observeUsage()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The activities matching [filter]; null until loaded. */
+    val filtered: StateFlow<List<ActivityEntity>?> = combine(
+        this.activities,
+        gearRepository.observeGearByActivity(),
+        _filter,
+    ) { all, gearByActivity, filter ->
+        all?.let {
+            ActivityFilters.apply(
+                it,
+                filter,
+                ZoneId.systemDefault(),
+                LocalDate.now(),
+                type = { a -> a.type },
+                startTime = { a -> a.startTime },
+                gearIds = { a -> gearByActivity[a.id].orEmpty() },
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setFilter(filter: ActivityFilter) {
+        _filter.value = filter
+        handle[KEY_TYPES] = filter.types.map { it.name }.toTypedArray()
+        handle[KEY_PERIOD] = filter.period.name
+        handle[KEY_FROM] = filter.from?.toEpochDay() ?: NO_DATE
+        handle[KEY_TO] = filter.to?.toEpochDay() ?: NO_DATE
+        handle[KEY_GEAR] = filter.gearIds.toLongArray()
+    }
+
+    private fun readFilter() = ActivityFilter(
+        types = handle.get<Array<String>>(KEY_TYPES).orEmpty().mapNotNull { ActivityType.fromName(it) }.toSet(),
+        period = FilterPeriod.entries.firstOrNull { it.name == handle.get<String>(KEY_PERIOD) } ?: FilterPeriod.ANY,
+        from = handle.get<Long>(KEY_FROM)?.takeIf { it != NO_DATE }?.let(LocalDate::ofEpochDay),
+        to = handle.get<Long>(KEY_TO)?.takeIf { it != NO_DATE }?.let(LocalDate::ofEpochDay),
+        gearIds = handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty(),
+    )
 
     val settings: StateFlow<AppSettings> =
         settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
@@ -98,12 +154,21 @@ class ActivitiesViewModel(
     }
 
     companion object {
-        val Factory = guruViewModelFactory { app, _ ->
+        private const val KEY_TYPES = "filter_types"
+        private const val KEY_PERIOD = "filter_period"
+        private const val KEY_FROM = "filter_from"
+        private const val KEY_TO = "filter_to"
+        private const val KEY_GEAR = "filter_gear"
+        private const val NO_DATE = Long.MIN_VALUE
+
+        val Factory = guruViewModelFactory { app, handle ->
             ActivitiesViewModel(
                 app.container.activityRepository.observeFinished(),
                 app.container.settingsRepository.settings,
                 app.container.gpxImporter,
                 app.container.errorLog,
+                app.container.gearRepository,
+                handle,
             )
         }
     }

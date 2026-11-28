@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,10 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.db.ActivityEntity
+import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityGroups
 import com.madeso.guru.domain.ActivityListRow
 import com.madeso.guru.domain.Formatters
@@ -67,7 +73,11 @@ fun ActivitiesScreen(
     viewModel: ActivitiesViewModel = viewModel(factory = ActivitiesViewModel.Factory),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
+    val filtered by viewModel.filtered.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val gear by viewModel.gear.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var showFilter by rememberSaveable { mutableStateOf(false) }
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
     val importEvent by viewModel.importEvent.collectAsStateWithLifecycle()
     ImportEventEffect(importEvent, onOpen = onOpenActivity, onHandled = viewModel::importEventHandled)
@@ -80,28 +90,72 @@ fun ActivitiesScreen(
         )
     }
     val importGpx = rememberImportGpxAction(viewModel::readGpx)
+    val filterAction = MenuAction(
+        if (filter.isActive) "Filter (${filter.activeCount})" else "Filter",
+        Icons.Filled.FilterList,
+    ) { showFilter = true }
     Scaffold(topBar = {
-        TitleTopBar("Activities", menu = listOf(MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats), importGpx))
+        TitleTopBar(
+            "Activities",
+            menu = listOf(filterAction, MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats), importGpx),
+        )
     }) { padding ->
-        val list = activities
+        val all = activities
+        val list = filtered
         when {
-            list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+            all == null || list == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            list.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            all.isEmpty() -> Box(Modifier.padding(padding).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     "No activities yet.\nStart one from the Track screen, or import a GPX file.",
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            else -> GroupedActivityList(
-                activities = list,
-                units = settings.units,
-                onOpenActivity = onOpenActivity,
-                modifier = Modifier.padding(padding).fillMaxSize(),
-            )
+            else -> Column(Modifier.padding(padding).fillMaxSize()) {
+                if (filter.isActive) {
+                    ActiveFilterChips(
+                        filter = filter,
+                        gear = gear,
+                        onChange = viewModel::setFilter,
+                        onOpen = { showFilter = true },
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                if (list.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            "No activities match the filters.",
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { viewModel.setFilter(ActivityFilter()) }) { Text("Clear filters") }
+                    }
+                } else {
+                    GroupedActivityList(
+                        activities = list,
+                        units = settings.units,
+                        onOpenActivity = onOpenActivity,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
+    }
+
+    if (showFilter) {
+        ActivityFilterSheet(
+            filter = filter,
+            types = activities.orEmpty().map { it.type }.toSet(),
+            gear = gear,
+            onChange = viewModel::setFilter,
+            onDismiss = { showFilter = false },
+        )
     }
 }
 

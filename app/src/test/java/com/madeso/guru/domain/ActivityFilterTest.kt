@@ -1,0 +1,67 @@
+package com.madeso.guru.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class ActivityFilterTest {
+    private data class A(val id: Long, val type: ActivityType, val day: LocalDate, val gear: Set<Long> = emptySet())
+
+    private val today = LocalDate.of(2026, 11, 28)
+    private val items = listOf(
+        A(1, ActivityType.RUN, today, setOf(10)),
+        A(2, ActivityType.CYCLE, today.minusDays(3), setOf(20)),
+        A(3, ActivityType.RUN, today.minusDays(20)),
+        A(4, ActivityType.WALK, LocalDate.of(2025, 12, 31), setOf(10, 20)),
+    )
+
+    private fun ids(filter: ActivityFilter) = ActivityFilters.apply(
+        items,
+        filter,
+        ZoneOffset.UTC,
+        today,
+        type = { it.type },
+        startTime = { it.day.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() },
+        gearIds = { it.gear },
+    ).map { it.id }
+
+    @Test
+    fun noFilterKeepsEverything() {
+        assertFalse(ActivityFilter().isActive)
+        assertEquals(listOf(1L, 2L, 3L, 4L), ids(ActivityFilter()))
+    }
+
+    @Test
+    fun types() {
+        assertEquals(listOf(1L, 3L), ids(ActivityFilter(types = setOf(ActivityType.RUN))))
+    }
+
+    @Test
+    fun periods() {
+        assertEquals(listOf(1L, 2L), ids(ActivityFilter(period = FilterPeriod.LAST_7_DAYS)))
+        assertEquals(listOf(1L, 2L, 3L), ids(ActivityFilter(period = FilterPeriod.LAST_30_DAYS)))
+        assertEquals(listOf(1L, 2L, 3L), ids(ActivityFilter(period = FilterPeriod.THIS_YEAR)))
+    }
+
+    @Test
+    fun customDatesAreInclusiveAndMayBeOpen() {
+        val filter = ActivityFilter(period = FilterPeriod.CUSTOM, from = today.minusDays(20), to = today.minusDays(3))
+        assertEquals(listOf(2L, 3L), ids(filter))
+        assertEquals(listOf(4L), ids(ActivityFilter(period = FilterPeriod.CUSTOM, to = LocalDate.of(2026, 1, 1))))
+    }
+
+    @Test
+    fun gearMatchesAnyChosen() {
+        assertEquals(listOf(1L, 4L), ids(ActivityFilter(gearIds = setOf(10))))
+        assertEquals(listOf(1L, 2L, 4L), ids(ActivityFilter(gearIds = setOf(10, 20))))
+    }
+
+    @Test
+    fun filtersCombine() {
+        val filter = ActivityFilter(types = setOf(ActivityType.RUN), period = FilterPeriod.LAST_7_DAYS, gearIds = setOf(10))
+        assertEquals(listOf(1L), ids(filter))
+        assertEquals(3, filter.activeCount)
+    }
+}
