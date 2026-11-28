@@ -62,6 +62,8 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     /** Overlay with GPS details on the live tracking map. */
     val showGpsDetails: Boolean = false,
+    /** Seconds counted down before an activity starts; 0 starts right away. */
+    val startCountdownSeconds: Int = 0,
     val startScreen: StartScreen = StartScreen.TRACK,
     /** Open Track instead of [startScreen] while an activity is being recorded. */
     val trackWhileRecording: Boolean = true,
@@ -89,6 +91,7 @@ data class AppSettings(
 
     companion object {
         val GPS_INTERVAL_OPTIONS = listOf(1, 2, 5, 10)
+        val COUNTDOWN_OPTIONS = listOf(0, 3, 5, 10)
     }
 }
 
@@ -106,6 +109,7 @@ class SettingsRepository(context: Context) {
         val INTERVAL = intPreferencesKey("gps_interval_seconds")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SHOW_GPS_DETAILS = booleanPreferencesKey("show_gps_details")
+        val START_COUNTDOWN = intPreferencesKey("start_countdown_seconds")
         val START_SCREEN = stringPreferencesKey("start_screen")
         val TRACK_WHILE_RECORDING = booleanPreferencesKey("track_while_recording")
         val LAST_TAB = stringPreferencesKey("last_tab")
@@ -141,6 +145,7 @@ class SettingsRepository(context: Context) {
             gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             showGpsDetails = prefs[Keys.SHOW_GPS_DETAILS] ?: defaults.showGpsDetails,
+            startCountdownSeconds = prefs[Keys.START_COUNTDOWN] ?: defaults.startCountdownSeconds,
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
             trackWhileRecording = prefs[Keys.TRACK_WHILE_RECORDING] ?: defaults.trackWhileRecording,
             lastTab = StartScreen.tabOrNull(prefs[Keys.LAST_TAB]),
@@ -176,6 +181,7 @@ class SettingsRepository(context: Context) {
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
     suspend fun setShowGpsDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_GPS_DETAILS] = value }
+    suspend fun setStartCountdownSeconds(value: Int) = dataStore.edit { it[Keys.START_COUNTDOWN] = value }
     suspend fun setStartScreen(value: StartScreen) = dataStore.edit { it[Keys.START_SCREEN] = value.name }
     suspend fun setTrackWhileRecording(value: Boolean) = dataStore.edit { it[Keys.TRACK_WHILE_RECORDING] = value }
     suspend fun setLastTab(value: StartScreen) = dataStore.edit {

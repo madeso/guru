@@ -133,6 +133,10 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         val routeId = selectedRouteId.value?.takeIf { id -> routes.value.any { it.id == id } }
         TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available })
     }
+    fun setStartCountdownSeconds(value: Int) {
+        viewModelScope.launch { app.container.settingsRepository.setStartCountdownSeconds(value) }
+    }
+
     fun setShowGpsDetails(value: Boolean) {
         viewModelScope.launch { app.container.settingsRepository.setShowGpsDetails(value) }
     }

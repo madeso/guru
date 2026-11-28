@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.track
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -156,6 +157,7 @@ fun TrackScreen(
             onPickType = { typePick.open(selectedType) },
             onRouteSelected = viewModel::selectRoute,
             onGearSelected = viewModel::setSelectedGear,
+            onCountdownSelected = viewModel::setStartCountdownSeconds,
             settings = settings,
             menu = menu,
         )
@@ -204,6 +206,7 @@ private fun StartContent(
     onPickType: () -> Unit,
     onRouteSelected: (Long?) -> Unit,
     onGearSelected: (Set<Long>) -> Unit,
+    onCountdownSelected: (Int) -> Unit,
     settings: AppSettings,
     menu: List<MenuAction>,
 ) {
@@ -215,11 +218,34 @@ private fun StartContent(
         lastKnown = context.lastKnownLocation()
         onPauseOrDispose {}
     }
+    // Seconds left before starting, null when not counting down. Permissions are asked before counting.
+    var countdown by remember { mutableStateOf<Int?>(null) }
+    // Leaving the screen cancels: tracking may only start while the app is in the foreground.
+    LifecycleResumeEffect(Unit) {
+        onPauseOrDispose { countdown = null }
+    }
+    val countdownTotal = settings.startCountdownSeconds
+    fun begin() {
+        if (countdownTotal > 0) countdown = countdownTotal else onStart()
+    }
+    LaunchedEffect(countdown) {
+        val left = countdown ?: return@LaunchedEffect
+        if (left > 0) {
+            delay(1_000)
+            countdown = left - 1
+        } else {
+            // Let the ring finish emptying and "Go" show before the tracking screen takes over.
+            delay(600)
+            countdown = null
+            onStart()
+        }
+    }
+    BackHandler(enabled = countdown != null) { countdown = null }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.hasLocationPermission()) {
             permissionDenied = false
             lastKnown = context.lastKnownLocation()
-            onStart()
+            begin()
         } else {
             permissionDenied = true
         }
@@ -251,11 +277,23 @@ private fun StartContent(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val left = countdown
+            if (left != null) {
+                StartCountdown(
+                    remaining = left,
+                    total = countdownTotal,
+                    title = "Starting ${selectedType.label}",
+                    onCancel = { countdown = null },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                return@Column
+            }
             ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = floatingColor())) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActivityTypeField(selected = selectedType, onClick = onPickType)
                     RoutePicker(routes, routes.firstOrNull { it.id == selectedRouteId }, settings.units, onSelect = { onRouteSelected(it?.id) })
                     GearPicker(gear, selectedGear, settings.units, onSelect = onGearSelected)
+                    CountdownOptions(selected = countdownTotal, onSelect = onCountdownSelected)
                     if (heartRateSensor != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -292,7 +330,7 @@ private fun StartContent(
                     val missing = required.filter {
                         ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
                     }
-                    if (missing.isEmpty()) onStart() else launcher.launch(missing.toTypedArray())
+                    if (missing.isEmpty()) begin() else launcher.launch(missing.toTypedArray())
                 },
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
