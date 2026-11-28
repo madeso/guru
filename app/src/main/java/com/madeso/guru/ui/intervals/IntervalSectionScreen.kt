@@ -63,6 +63,7 @@ import com.madeso.guru.domain.SectionGoal
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.MenuAction
+import com.madeso.guru.ui.common.MinutesSecondsField
 
 /**
  * One section of the interval being edited, sharing the editor's [viewModel] (and its unsaved draft). Previous and
@@ -201,28 +202,39 @@ private fun SectionFields(
             ) { Text(label) }
         }
     }
-    OutlinedTextField(
-        draft.goal,
-        { value -> onChange { it.copy(goal = value) } },
-        label = { Text(if (draft.byDistance) "Distance (${Formatters.distanceUnitLabel(units)})" else "Time (m:ss)") },
-        isError = draft.goal.isNotBlank() && !valid,
-        supportingText = if (draft.goal.isNotBlank() && !valid) {
-            { Text(if (draft.byDistance) "Enter a distance such as 0.4" else "Enter a time such as 1:30") }
-        } else {
-            null
-        },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = if (draft.byDistance) KeyboardType.Decimal else KeyboardType.Text),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    if (draft.byDistance) {
+        OutlinedTextField(
+            draft.goal,
+            { value -> onChange { it.copy(goal = value) } },
+            label = { Text("Distance (${Formatters.distanceUnitLabel(units)})") },
+            isError = draft.goal.isNotBlank() && !valid,
+            supportingText = if (draft.goal.isNotBlank() && !valid) {
+                { Text("Enter a distance such as 0.4") }
+            } else {
+                null
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        MinutesSecondsField(
+            "Time",
+            draft.goal,
+            { value -> onChange { it.copy(goal = value) } },
+            modifier = Modifier.fillMaxWidth(),
+            error = if (draft.goal.isNotBlank() && !valid) "Enter a time longer than 0:00" else null,
+        )
+    }
     Text("Targets (optional)", style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NumberField("Min HR", draft.minHeartRate, Modifier.weight(1f)) { v -> onChange { it.copy(minHeartRate = v) } }
         NumberField("Max HR", draft.maxHeartRate, Modifier.weight(1f)) { v -> onChange { it.copy(maxHeartRate = v) } }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PaceField("Fastest pace", draft.minPace, Modifier.weight(1f)) { v -> onChange { it.copy(minPace = v) } }
-        PaceField("Slowest pace", draft.maxPace, Modifier.weight(1f)) { v -> onChange { it.copy(maxPace = v) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val perUnit = "/${Formatters.distanceUnitLabel(units)}"
+        MinutesSecondsField("Fastest pace $perUnit", draft.minPace, { v -> onChange { it.copy(minPace = v) } }, Modifier.weight(1f))
+        MinutesSecondsField("Slowest pace $perUnit", draft.maxPace, { v -> onChange { it.copy(maxPace = v) } }, Modifier.weight(1f), lastField = true)
     }
 }
 
@@ -237,9 +249,4 @@ private fun NumberField(label: String, value: String, modifier: Modifier, onChan
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,
     )
-}
-
-@Composable
-private fun PaceField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, label = { Text(label) }, placeholder = { Text("m:ss") }, singleLine = true, modifier = modifier)
 }

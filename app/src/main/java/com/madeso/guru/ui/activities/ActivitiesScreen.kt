@@ -24,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -65,8 +64,6 @@ import com.madeso.guru.ui.common.WeatherBadge
 import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
-import com.madeso.guru.ui.common.Stat
-import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.map.CollectionMap
@@ -304,9 +301,12 @@ private fun GroupedActivityList(
     val monthHeaders = remember(rows) { rows.filterIsInstance<ActivityListRow.MonthHeader>().associateBy { it.month } }
     val dayHeaders = remember(rows) { rows.filterIsInstance<ActivityListRow.DayHeader>().associateBy { it.day } }
     val listState = rememberLazyListState()
-    // The totals card is item 0, so row i is list item i + 1.
+    // Row i is list item i; at the very top the list's own headers show, so nothing is pinned.
     val pinned by remember(rows) {
-        derivedStateOf { rows.getOrNull(listState.firstVisibleItemIndex - 1) }
+        derivedStateOf {
+            val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+            if (atTop) null else rows.getOrNull(listState.firstVisibleItemIndex)
+        }
     }
     Box(modifier) {
         LazyColumn(
@@ -315,7 +315,6 @@ private fun GroupedActivityList(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "totals") { TotalsCard(activities, units) }
             items(
                 rows,
                 key = { row ->
@@ -398,20 +397,6 @@ private fun DayHeader(day: LocalDate, totals: GroupTotals, units: UnitSystem) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun TotalsCard(activities: List<ActivityEntity>, units: UnitSystem) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        StatRow(
-            listOf(
-                Stat("Activities", activities.size.toString()),
-                Stat("Distance", Formatters.distance(activities.sumOf { it.distanceMeters }, units)),
-                Stat("Time", Formatters.duration(activities.sumOf { it.durationMs })),
-            ),
-            Modifier.padding(vertical = 12.dp),
-        )
     }
 }
 
