@@ -189,6 +189,19 @@ class HealthConnectManager(
         }
     }
 
+    /**
+     * Forgets that [activityId] is linked to Health Connect without touching Health Connect. An exported
+     * activity becomes pending again (exporting it updates the old copy); an imported one becomes a
+     * plain Guru activity.
+     */
+    suspend fun unlink(activityId: Long, trigger: SyncTrigger = SyncTrigger.MANUAL) = mutex.withLock {
+        val sync = syncDao.get(activityId) ?: return@withLock
+        val run = RunRecorder(SyncOperation.UNLINK, trigger)
+        syncDao.delete(activityId)
+        run.add(activityId, activityDao.get(activityId), SyncAction.UNLINKED, parseTypes(sync.types))
+        save(run)
+    }
+
     /** Removes what Guru wrote for [activityId] from Health Connect; returns an error message or null. */
     suspend fun remove(activityId: Long, trigger: SyncTrigger = SyncTrigger.MANUAL): String? = mutex.withLock {
         // Nothing was shared, so there is nothing to remove or record.
@@ -319,7 +332,7 @@ class HealthConnectManager(
                     exportLocked(activityId, run)
                 }
                 SyncOperation.IMPORT -> undoImportLocked(activityId, original.items, run)
-                SyncOperation.UNDO_IMPORT -> Unit
+                SyncOperation.UNDO_IMPORT, SyncOperation.UNLINK -> Unit
             }
         }
         val newId = save(run)

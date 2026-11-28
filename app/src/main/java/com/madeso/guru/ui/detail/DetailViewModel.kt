@@ -12,6 +12,8 @@ import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.toRoutePoint
+import com.madeso.guru.domain.ActivityDeletion
+import com.madeso.guru.domain.DeleteChoice
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SyncTrigger
@@ -70,12 +72,21 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
 
     suspend fun removeFromHealthConnect(): String? = container.healthConnect.remove(activityId)
 
-    /** Deletes the activity, first removing it from Health Connect if asked; returns an error message on failure. */
-    suspend fun delete(alsoFromHealthConnect: Boolean): String? {
-        if (alsoFromHealthConnect) {
-            container.healthConnect.remove(activityId, SyncTrigger.ACTIVITY_DELETED)?.let { return "Could not remove from Health Connect: $it" }
+    /**
+     * Deletes what [choice] asks for (see [ActivityDeletion]). Health Connect goes first, so nothing is deleted
+     * in Guru when that fails. Returns an error message, or null on success.
+     */
+    suspend fun delete(choice: DeleteChoice): String? {
+        val hc = container.healthConnect
+        val link = hc.getStatus(activityId).toHealthLink()
+        val c = ActivityDeletion.effective(link, choice)
+        val trigger = if (c.fromGuru) SyncTrigger.ACTIVITY_DELETED else SyncTrigger.MANUAL
+        if (c.fromHealthConnect) {
+            hc.remove(activityId, trigger)?.let { return "Could not delete from Health Connect: $it" }
+        } else if (c.unlink) {
+            hc.unlink(activityId, trigger)
         }
-        container.activityRepository.delete(activityId)
+        if (c.fromGuru) container.activityRepository.delete(activityId)
         return null
     }
 

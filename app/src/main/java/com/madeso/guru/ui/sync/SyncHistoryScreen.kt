@@ -231,7 +231,7 @@ private fun RunDetails(
                     )
                 }
                 else -> Text(
-                    if (run.operation == SyncOperation.UNDO_IMPORT) {
+                    if (run.operation == SyncOperation.UNDO_IMPORT || run.operation == SyncOperation.UNLINK) {
                         SyncHistory.revertDescription(run.operation)
                     } else {
                         "Nothing in this sync can be reverted."

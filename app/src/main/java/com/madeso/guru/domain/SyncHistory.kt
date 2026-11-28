@@ -6,6 +6,7 @@ enum class SyncOperation(val label: String) {
     IMPORT("Imported from Health Connect"),
     REMOVE("Removed from Health Connect"),
     UNDO_IMPORT("Deleted imported activities"),
+    UNLINK("Unlinked from Health Connect"),
 }
 
 /** Why a sync run happened. Persisted by [name], so never rename or remove constants. */
@@ -23,6 +24,7 @@ enum class SyncAction(val label: String, val failed: Boolean = false) {
     IMPORTED("Imported"),
     REMOVED("Removed from Health Connect"),
     DELETED("Deleted from Guru"),
+    UNLINKED("Link forgotten"),
     SKIPPED("Skipped"),
     FAILED("Failed", failed = true),
 }
@@ -73,6 +75,8 @@ object SyncHistory {
         SyncOperation.IMPORT -> SyncOperation.UNDO_IMPORT
         // The deleted activities are gone; importing again brings them back.
         SyncOperation.UNDO_IMPORT -> null
+        // Nothing changed in Health Connect; exporting again links the activity again.
+        SyncOperation.UNLINK -> null
     }
 
     /** Items of a run that a revert acts on. */
@@ -81,7 +85,7 @@ object SyncHistory {
             SyncOperation.EXPORT -> setOf(SyncAction.EXPORTED, SyncAction.UPDATED)
             SyncOperation.REMOVE -> setOf(SyncAction.REMOVED)
             SyncOperation.IMPORT -> setOf(SyncAction.IMPORTED)
-            SyncOperation.UNDO_IMPORT -> emptySet()
+            SyncOperation.UNDO_IMPORT, SyncOperation.UNLINK -> emptySet()
         }
         return items.filter { it.action in actions }.mapNotNull { it.activityId }.distinct()
     }
@@ -99,5 +103,6 @@ object SyncHistory {
             "Deletes the imported activities from Guru. Workouts in Health Connect are not touched and can be " +
                 "imported again."
         SyncOperation.UNDO_IMPORT -> "This can't be reverted. Import from Health Connect again instead."
+        SyncOperation.UNLINK -> "This can't be reverted. Exporting the activity again links it again."
     }
 }

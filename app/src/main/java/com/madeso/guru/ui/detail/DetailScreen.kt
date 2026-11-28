@@ -53,8 +53,6 @@ import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.ui.health.HealthConnectCard
-import com.madeso.guru.ui.health.HealthConnectDeleteChoice
-import com.madeso.guru.ui.health.removesFromHealthConnect
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
@@ -300,35 +298,25 @@ fun DetailScreen(
     }
 
     if (confirmDelete) {
-        val exported = healthSync?.direction == HealthSyncEntity.EXPORTED && healthSync?.status == HealthSyncEntity.SYNCED
-        var alsoFromHealthConnect by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete activity?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This permanently removes the activity and its route.")
-                    if (exported) {
-                        HealthConnectDeleteChoice(
-                            settings.healthConnect.deleteBehavior,
-                            alsoFromHealthConnect,
-                            { alsoFromHealthConnect = it },
-                        )
+        DeleteActivityDialog(
+            link = healthSync.toHealthLink(),
+            behavior = settings.healthConnect.deleteBehavior,
+            onDismiss = { confirmDelete = false },
+            onConfirm = { choice ->
+                confirmDelete = false
+                scope.launch {
+                    val error = viewModel.delete(choice)
+                    when {
+                        error != null -> Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                        choice.fromGuru -> onBack()
+                        else -> Toast.makeText(
+                            context,
+                            if (choice.fromHealthConnect) "Deleted from Health Connect" else "Health Connect link forgotten",
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    val removeThere = exported &&
-                        settings.healthConnect.deleteBehavior.removesFromHealthConnect(alsoFromHealthConnect)
-                    scope.launch {
-                        val error = viewModel.delete(removeThere)
-                        if (error == null) onBack() else Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
 }
