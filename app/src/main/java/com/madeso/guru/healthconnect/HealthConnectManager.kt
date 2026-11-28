@@ -412,7 +412,7 @@ class HealthConnectManager(
                     exportLocked(activityId, run)
                 }
                 SyncOperation.IMPORT -> undoImportLocked(activityId, original.items, run)
-                SyncOperation.UNDO_IMPORT, SyncOperation.UNLINK, SyncOperation.REPLACE_SOURCE -> Unit
+                SyncOperation.UNDO_IMPORT, SyncOperation.UNLINK, SyncOperation.REPLACE_SOURCE, SyncOperation.REIMPORT -> Unit
             }
         }
         val newId = save(run)
@@ -793,6 +793,21 @@ class HealthConnectManager(
         return ImportedSession(entity.copy(id = id), data.types, note, data.routeNeedsConsent)
     }
 
+    /**
+     * Imports imported activity [activityId] again from Health Connect, picking up data the source app added
+     * since, such as a route or heart rate synced later. Uses the same workout, and the same copy for the route
+     * if it came from another one. Like [replaceSource], edits such as a changed type or trimming are replaced.
+     */
+    suspend fun reimport(activityId: Long): String? {
+        val sync = syncDao.get(activityId) ?: return "This activity isn't linked to Health Connect"
+        val session = sync.hcSessionId ?: return "Health Connect didn't give this workout an id"
+        val choice = MergeChoice(
+            session,
+            MergeChoice.MERGEABLE.associateWith { type -> if (type == HealthDataType.ROUTE) sync.routeSessionId ?: session else session },
+        )
+        return replaceSource(activityId, choice, SyncOperation.REIMPORT)
+    }
+
     /** One app's version of the workout behind an imported activity, for [alternatives]. */
     data class SessionAlternative(
         val sessionId: String,
@@ -852,10 +867,14 @@ class HealthConnectManager(
      * times from [choice]'s base, and each kind of data from the copy chosen for it (see [MergeChoice]). The
      * activity keeps its id, gear, weather and followed route. Returns an error message or null.
      */
-    suspend fun replaceSource(activityId: Long, choice: MergeChoice): String? = mutex.withLock {
+    suspend fun replaceSource(
+        activityId: Long,
+        choice: MergeChoice,
+        operation: SyncOperation = SyncOperation.REPLACE_SOURCE,
+    ): String? = mutex.withLock {
         val sync = syncDao.get(activityId)
         if (sync?.direction != HealthSyncEntity.IMPORTED) return@withLock "Only imported activities can change their source"
-        val run = RunRecorder(SyncOperation.REPLACE_SOURCE, SyncTrigger.MANUAL)
+        val run = RunRecorder(operation, SyncTrigger.MANUAL)
         val result = try {
             val granted = grantedPermissions()
             val ids = (listOf(choice.base) + choice.sources.values.filterNotNull()).distinct()

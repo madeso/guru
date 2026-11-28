@@ -8,6 +8,7 @@ enum class SyncOperation(val label: String) {
     UNDO_IMPORT("Deleted imported activities"),
     UNLINK("Unlinked from Health Connect"),
     REPLACE_SOURCE("Changed source app"),
+    REIMPORT("Imported again"),
 }
 
 /** Why a sync run happened. Persisted by [name], so never rename or remove constants. */
@@ -83,6 +84,7 @@ object SyncHistory {
         SyncOperation.UNLINK -> null
         // The previous version can be chosen again the same way.
         SyncOperation.REPLACE_SOURCE -> null
+        SyncOperation.REIMPORT -> null
     }
 
     /** Items of a run that a revert acts on. */
@@ -91,7 +93,7 @@ object SyncHistory {
             SyncOperation.EXPORT -> setOf(SyncAction.EXPORTED, SyncAction.UPDATED)
             SyncOperation.REMOVE -> setOf(SyncAction.REMOVED)
             SyncOperation.IMPORT -> setOf(SyncAction.IMPORTED)
-            SyncOperation.UNDO_IMPORT, SyncOperation.UNLINK, SyncOperation.REPLACE_SOURCE -> emptySet()
+            SyncOperation.UNDO_IMPORT, SyncOperation.UNLINK, SyncOperation.REPLACE_SOURCE, SyncOperation.REIMPORT -> emptySet()
         }
         return items.filter { it.action in actions }.mapNotNull { it.activityId }.distinct()
     }
@@ -111,5 +113,6 @@ object SyncHistory {
         SyncOperation.UNDO_IMPORT -> "This can't be reverted. Import from Health Connect again instead."
         SyncOperation.UNLINK -> "This can't be reverted. Exporting the activity again links it again."
         SyncOperation.REPLACE_SOURCE -> "To go back, choose the earlier app again with Choose source on the activity."
+        SyncOperation.REIMPORT -> "This can't be reverted; the activity has the data Health Connect has now."
     }
 }

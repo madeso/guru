@@ -92,6 +92,9 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
     /** Switches to other copies of the workout, from one app or combined; returns an error message or null. */
     suspend fun replaceSource(choice: MergeChoice): String? = container.healthConnect.replaceSource(activityId, choice)
 
+    /** Reads this imported workout from Health Connect again; returns an error message or null. */
+    suspend fun reimport(): String? = container.healthConnect.reimport(activityId)
+
     /** Records that the route was asked for, so the activity list can tell "not shared" from "not requested". */
     suspend fun markRouteRequested() = container.healthConnect.markRouteRequested(activityId)
 

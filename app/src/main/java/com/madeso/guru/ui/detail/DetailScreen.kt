@@ -100,6 +100,7 @@ fun DetailScreen(
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var chooseSource by remember { mutableStateOf(false) }
+    var confirmReimport by remember { mutableStateOf(false) }
     var confirmSaveRoute by remember { mutableStateOf(false) }
     var routeName by remember { mutableStateOf("") }
     val healthSync by viewModel.healthSync.collectAsStateWithLifecycle()
@@ -246,6 +247,7 @@ fun DetailScreen(
                     activityType = current.type,
                     onGetRoute = if (canGetRoute) ({ sessionId?.let(routeLauncher::launch) }) else null,
                     onChooseSource = if (healthSync?.direction == HealthSyncEntity.IMPORTED) ({ chooseSource = true }) else null,
+                    onReimport = if (healthSync?.direction == HealthSyncEntity.IMPORTED) ({ confirmReimport = true }) else null,
                     sync = healthSync,
                     canSync = hc.enabled && HealthDataType.SESSION in hc.writeTypes,
                     onSync = {
@@ -340,6 +342,30 @@ fun DetailScreen(
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { confirmSaveRoute = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmReimport) {
+        AlertDialog(
+            onDismissRequest = { confirmReimport = false },
+            title = { Text("Import again?") },
+            text = {
+                Text(
+                    "Reads this workout from Health Connect again, to get data the app that recorded it added since, " +
+                        "such as a route or heart rate. Changes made in Guru, like a different type or trimming, are " +
+                        "replaced; gear and weather are kept.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReimport = false
+                    scope.launch {
+                        val error = viewModel.reimport()
+                        Toast.makeText(context, error ?: "Imported again from Health Connect", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Import again") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReimport = false }) { Text("Cancel") } },
         )
     }
 

@@ -64,6 +64,8 @@ fun HealthConnectCard(
     onGetRoute: (() -> Unit)? = null,
     /** For imported workouts: pick another app's version of the same workout. */
     onChooseSource: (() -> Unit)? = null,
+    /** For imported workouts: read the workout from Health Connect again, to get data added since. */
+    onReimport: (() -> Unit)? = null,
     /** The activity's current type; the fallback-to-Other warning goes away once the user picks another. */
     activityType: ActivityType? = null,
 ) {
@@ -144,6 +146,7 @@ fun HealthConnectCard(
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+            if (onReimport != null) TextButton(onClick = onReimport) { Text("Import again") }
             if (onChooseSource != null) TextButton(onClick = onChooseSource) { Text("Choose source") }
             if (onGetRoute != null) TextButton(onClick = onGetRoute) { Text("Get route") }
             if (synced) TextButton(onClick = onRemove) { Text("Remove") }
