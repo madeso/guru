@@ -61,4 +61,19 @@ class UsageStatsTest {
         assertEquals(4, all.totals.activities)
         assertEquals(LocalDate.of(2026, 10, 25), all.firstDate)
     }
+
+    @Test
+    fun weekStart() {
+        assertEquals(DayOfWeek.SATURDAY, WeekStart.SUNDAY.lastDay)
+        assertEquals(DayOfWeek.SUNDAY, WeekStart.MONDAY.lastDay)
+        assertEquals(WeekStart.SUNDAY, WeekStart.forFirstDay(DayOfWeek.SUNDAY))
+        assertEquals(WeekStart.MONDAY, WeekStart.forFirstDay(DayOfWeek.MONDAY))
+        // Viewed on Wednesday 2026-11-25: a week starting Monday runs Mon 23rd-Sun 29th, one starting Sunday Sun 22nd-Sat 28th.
+        val monday = UsageStatistics.range(StatsPeriod.WEEK, LocalDate.of(2026, 11, 25), 0, WeekStart.MONDAY.firstDay)!!
+        assertEquals(LocalDate.of(2026, 11, 23), monday.start)
+        assertEquals(LocalDate.of(2026, 11, 29), monday.endInclusive)
+        val sunday = UsageStatistics.range(StatsPeriod.WEEK, LocalDate.of(2026, 11, 25), 0, WeekStart.SUNDAY.firstDay)!!
+        assertEquals(LocalDate.of(2026, 11, 22), sunday.start)
+        assertEquals(LocalDate.of(2026, 11, 28), sunday.endInclusive)
+    }
 }

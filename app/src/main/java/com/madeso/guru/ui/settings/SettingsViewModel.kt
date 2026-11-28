@@ -16,6 +16,7 @@ import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.heartrate.FoundSensor
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
@@ -42,6 +43,7 @@ class SettingsViewModel(app: GuruApplication) : ViewModel() {
 
     fun setUnits(value: UnitSystem) = update { repo.setUnits(value) }
     fun setThemeMode(value: ThemeMode) = update { repo.setThemeMode(value) }
+    fun setWeekStart(value: WeekStart) = update { repo.setWeekStart(value) }
     fun setLocationProvider(value: LocationProviderType) = update { repo.setLocationProvider(value) }
     fun setMapStyle(value: MapStyle) = update { repo.setMapStyle(value) }
     fun setMapColors(value: MapColors) = update { repo.setMapColors(value) }

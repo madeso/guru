@@ -21,6 +21,7 @@ import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.TileProvider
 import com.madeso.guru.domain.TileProviders
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.domain.WeekStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -40,6 +41,10 @@ enum class GpsAccuracy(val label: String) { HIGH("High"), BALANCED("Balanced") }
 /** A paired Bluetooth LE heart rate sensor. */
 data class HeartRateSensor(val address: String, val name: String)
 
+/** The chosen week start, or the phone region's when none was chosen. */
+fun AppSettings.effectiveWeekStart(locale: java.util.Locale = java.util.Locale.getDefault()): WeekStart =
+    weekStart ?: WeekStart.forFirstDay(java.time.temporal.WeekFields.of(locale).firstDayOfWeek)
+
 /** Health Connect sharing; everything is off until the user opts in. */
 data class HealthConnectSettings(
     val enabled: Boolean = false,
@@ -55,6 +60,8 @@ data class HealthConnectSettings(
 data class AppSettings(
     val units: UnitSystem = UnitSystem.METRIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** First day of a statistics week; null follows the phone's region. */
+    val weekStart: WeekStart? = null,
     val locationProvider: LocationProviderType = LocationProviderType.PLATFORM,
     val mapStyle: MapStyle = MapStyle.SIMPLE,
     val gpsAccuracy: GpsAccuracy = GpsAccuracy.HIGH,
@@ -105,6 +112,10 @@ class SettingsRepository(context: Context) {
     private object Keys {
         val UNITS = stringPreferencesKey("units")
         val THEME = stringPreferencesKey("theme")
+        val WEEK_START = stringPreferencesKey("week_start")
+
+        /** Replaced by [WEEK_START]; read once so an earlier choice is kept. */
+        val LEGACY_WEEK_END = stringPreferencesKey("week_end")
         val PROVIDER = stringPreferencesKey("location_provider")
         val MAP_STYLE = stringPreferencesKey("map_style")
         val ACCURACY = stringPreferencesKey("gps_accuracy")
@@ -142,6 +153,12 @@ class SettingsRepository(context: Context) {
         AppSettings(
             units = prefs[Keys.UNITS].toEnum(defaults.units),
             themeMode = prefs[Keys.THEME].toEnum(defaults.themeMode),
+            weekStart = prefs[Keys.WEEK_START]?.let { name -> WeekStart.entries.firstOrNull { it.name == name } }
+                ?: when (prefs[Keys.LEGACY_WEEK_END]) {
+                    "SATURDAY" -> WeekStart.SUNDAY
+                    "SUNDAY" -> WeekStart.MONDAY
+                    else -> null
+                },
             locationProvider = prefs[Keys.PROVIDER].toEnum(defaults.locationProvider),
             mapStyle = prefs[Keys.MAP_STYLE].toEnum(defaults.mapStyle),
             gpsAccuracy = prefs[Keys.ACCURACY].toEnum(defaults.gpsAccuracy),
@@ -178,6 +195,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setUnits(value: UnitSystem) = dataStore.edit { it[Keys.UNITS] = value.name }
     suspend fun setThemeMode(value: ThemeMode) = dataStore.edit { it[Keys.THEME] = value.name }
+    suspend fun setWeekStart(value: WeekStart) = dataStore.edit {
+        it[Keys.WEEK_START] = value.name
+        it.remove(Keys.LEGACY_WEEK_END)
+    }
     suspend fun setLocationProvider(value: LocationProviderType) = dataStore.edit { it[Keys.PROVIDER] = value.name }
     suspend fun setMapStyle(value: MapStyle) = dataStore.edit { it[Keys.MAP_STYLE] = value.name }
     suspend fun setMapColors(value: MapColors) = dataStore.edit { it[Keys.MAP_COLORS] = value.name }

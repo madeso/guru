@@ -6,6 +6,20 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
+/** The first day of a statistics week. Persisted by [name]. */
+enum class WeekStart(val label: String, val firstDay: DayOfWeek) {
+    SUNDAY("Sunday", DayOfWeek.SUNDAY),
+    MONDAY("Monday", DayOfWeek.MONDAY),
+    ;
+
+    val lastDay: DayOfWeek get() = firstDay.minus(1)
+
+    companion object {
+        /** The choice closest to a region whose weeks start on [firstDayOfWeek]: Sunday, or Monday for any other day. */
+        fun forFirstDay(firstDayOfWeek: DayOfWeek): WeekStart = if (firstDayOfWeek == DayOfWeek.SUNDAY) SUNDAY else MONDAY
+    }
+}
+
 enum class StatsPeriod(val label: String) { WEEK("Week"), MONTH("Month"), YEAR("Year"), ALL("All time") }
 
 /** The parts of a finished activity that usage statistics are built from. */

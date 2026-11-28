@@ -57,6 +57,7 @@ import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
+import com.madeso.guru.data.settings.effectiveWeekStart
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.HealthDataType
@@ -64,6 +65,7 @@ import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.ui.common.TitleTopBar
@@ -71,6 +73,8 @@ import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.health.HealthConnectDeleteChoice
 import com.madeso.guru.ui.health.removesFromHealthConnect
 import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -123,6 +127,15 @@ fun SettingsScreen(
                 if (it == UnitSystem.METRIC) "Metric" else "Imperial"
             }
             ChoiceSetting("Theme", ThemeMode.entries, settings.themeMode, viewModel::setThemeMode) { it.label }
+            ChoiceSetting("Week starts on", WeekStart.entries, settings.effectiveWeekStart(), viewModel::setWeekStart) { it.label }
+            Description(
+                "Used for weekly statistics. " + if (settings.weekStart == null) {
+                    "Until you choose, it follows your phone's region."
+                } else {
+                    "Weeks run ${settings.effectiveWeekStart().firstDay.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} to " +
+                        "${settings.effectiveWeekStart().lastDay.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}."
+                },
+            )
             ChoiceSetting("Map", MapStyle.entries, settings.mapStyle, viewModel::setMapStyle) { it.label }
             Description(
                 if (settings.mapStyle == MapStyle.SIMPLE) {

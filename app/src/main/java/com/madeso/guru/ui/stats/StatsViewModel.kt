@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.data.settings.effectiveWeekStart
 import com.madeso.guru.domain.DateRange
 import com.madeso.guru.domain.StatsEntry
 import com.madeso.guru.domain.StatsPeriod
@@ -19,8 +20,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.WeekFields
-import java.util.Locale
 
 data class StatsUiState(
     val period: StatsPeriod,
@@ -42,7 +41,7 @@ class StatsViewModel(activities: Flow<List<ActivityEntity>>, settings: Flow<AppS
             period,
             LocalDate.now(zone),
             offset,
-            WeekFields.of(Locale.getDefault()).firstDayOfWeek,
+            appSettings.effectiveWeekStart().firstDay,
         )
         StatsUiState(period, offset, range, UsageStatistics.compute(list.map { it.toStatsEntry() }, range, zone), appSettings.units)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
