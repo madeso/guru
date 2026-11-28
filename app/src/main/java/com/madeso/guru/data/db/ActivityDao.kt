@@ -79,6 +79,23 @@ interface ActivityDao {
     @Query("SELECT COUNT(*) FROM activities WHERE startTime BETWEEN :from AND :to")
     suspend fun countStartingBetween(from: Long, to: Long): Int
 
+    @Query("DELETE FROM track_points WHERE activityId = :activityId AND (time < :from OR time > :to)")
+    suspend fun deletePointsOutside(activityId: Long, from: Long, to: Long)
+
+    @Query("DELETE FROM heart_rate_samples WHERE activityId = :activityId AND (time < :from OR time > :to)")
+    suspend fun deleteHeartRateOutside(activityId: Long, from: Long, to: Long)
+
+    /** Drops GPS points and heart rate samples outside [from]..[to] and stores [trimmed] with the new heart rate summary. */
+    @Transaction
+    suspend fun applyTrim(trimmed: ActivityEntity, from: Long, to: Long): ActivityEntity {
+        deletePointsOutside(trimmed.id, from, to)
+        deleteHeartRateOutside(trimmed.id, from, to)
+        val heartRate = heartRateSummary(trimmed.id)
+        val updated = trimmed.copy(avgHeartRate = heartRate.avg, maxHeartRate = heartRate.max)
+        update(updated)
+        return updated
+    }
+
     /** Inserts a finished activity with its track and heart rate samples and returns its id. */
     @Transaction
     suspend fun insertComplete(

@@ -68,6 +68,7 @@ fun ActivityEditScreen(
     val temperature by viewModel.temperature.collectAsStateWithLifecycle()
     val feelsLike by viewModel.feelsLike.collectAsStateWithLifecycle()
     val windSpeed by viewModel.windSpeed.collectAsStateWithLifecycle()
+    val trim by viewModel.trim.collectAsStateWithLifecycle()
     val units = settings.units
     val type = ActivityType.entries.firstOrNull { it.name == typeName }
     val context = LocalContext.current
@@ -123,6 +124,15 @@ fun ActivityEditScreen(
                     "No gear yet. Add shoes, bikes and other equipment in Settings.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            trim?.let {
+                TrimSection(
+                    preview = it,
+                    units = units,
+                    mapStyle = settings.mapStyle,
+                    onChange = viewModel::setTrim,
+                    onReset = viewModel::resetTrim,
                 )
             }
             Text("Weather", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

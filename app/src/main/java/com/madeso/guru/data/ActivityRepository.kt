@@ -4,11 +4,13 @@ import com.madeso.guru.data.db.ActivityDao
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
+import com.madeso.guru.domain.ActivityTrim
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.domain.TimedPoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -125,6 +127,34 @@ class ActivityRepository(
     }
 
     suspend fun delete(id: Long) = dao.delete(id)
+
+    /**
+     * Trims a finished activity to [from]..[to]: GPS points and heart rate samples outside are deleted, and
+     * duration, distance and steps are scaled to what is kept (see [ActivityTrim]). Calories are estimated
+     * again unless [keepCalories] (values from another app), which scales them instead. Returns false when
+     * the activity isn't finished or the range is too short.
+     */
+    suspend fun trim(id: Long, from: Long, to: Long, keepCalories: Boolean): Boolean {
+        val activity = dao.get(id) ?: return false
+        val end = activity.endTime ?: return false
+        val points = dao.getPoints(id).map { TimedPoint(it.time, it.latitude, it.longitude, it.segment) }
+        val result = ActivityTrim.trim(activity.startTime, end, activity.durationMs, activity.distanceMeters, points, from, to)
+        if (result.end - result.start < ActivityTrim.MIN_LENGTH_MS) return false
+        val trimmed = dao.applyTrim(
+            activity.copy(
+                startTime = result.start,
+                endTime = result.end,
+                durationMs = result.durationMs,
+                distanceMeters = result.distanceMeters,
+                steps = activity.steps?.let { Math.round(it * result.activeFraction).toInt() },
+                calories = if (keepCalories) activity.calories?.times(result.activeFraction) else activity.calories,
+            ),
+            result.start,
+            result.end,
+        )
+        if (!keepCalories) dao.update(trimmed.copy(calories = estimateCalories(trimmed, currentProfile())))
+        return true
+    }
 
     /**
      * Changes the type of a finished activity. Calories are estimated again with the current profile unless
