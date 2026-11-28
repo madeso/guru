@@ -11,6 +11,7 @@ import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.heartrate.SensorDiagnostics
 import com.madeso.guru.domain.EventSchedule
 import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.Occurrence
@@ -28,6 +29,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -42,6 +46,31 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
 
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    /**
+     * The heart rate sensor and phone sensors, live on the start screen. Only connected while nothing is being
+     * tracked, since the tracking service makes its own connection to the sensor.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val sensorReadings: StateFlow<StartSensorReadings> = combine(
+        state.map { it is TrackingState.Idle }.distinctUntilChanged(),
+        // By name: a stored address change mustn't restart the connection that found it.
+        settings.map { it.heartRateSensor }.distinctUntilChanged { a, b -> a?.name == b?.name },
+    ) { idle, sensor -> idle to sensor }
+        .flatMapLatest { (idle, sensor) ->
+            if (!idle) {
+                flowOf(StartSensorReadings())
+            } else {
+                val container = app.container
+                combine(
+                    StartSensors.heartRate(sensor, container.heartRateLink, container.settingsRepository),
+                    StartSensors.environment(container.environmentSensors),
+                ) { heartRate, environment -> environment.copy(heartRate = heartRate) }
+            }
+        }
+        // Kept connected for a while after leaving the app: a band such as the Fitbit Air stops sharing heart
+        // rate once the connection drops, so a quick look at another app would otherwise lose it.
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SENSOR_KEEP_ALIVE_MS), StartSensorReadings())
 
     val routes: StateFlow<List<RouteEntity>> = app.container.routeRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -223,6 +252,13 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     fun setShowGpsDetails(value: Boolean) {
         viewModelScope.launch { app.container.settingsRepository.setShowGpsDetails(value) }
     }
+    fun setShowSensorDetails(value: Boolean) {
+        viewModelScope.launch { app.container.settingsRepository.setShowSensorDetails(value) }
+    }
+
+    /** The heart rate sensor connection, for the sensor details panel. */
+    val sensorDiagnostics: StateFlow<SensorDiagnostics> = app.container.heartRateLink.diagnostics
+
     fun setTrackDataView(value: Boolean) {
         viewModelScope.launch { app.container.settingsRepository.setTrackDataView(value) }
     }
@@ -242,6 +278,9 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         private const val KEY_INTERVAL = "interval"
         private const val KEY_PLAN_EVENT = "plan_event"
         private const val KEY_GEAR = "gear"
+
+        /** How long the start screen's sensor connection outlives the screen, e.g. while in another app. */
+        private const val SENSOR_KEEP_ALIVE_MS = 120_000L
 
         val Factory = guruViewModelFactory { app, handle -> TrackViewModel(app, handle) }
     }

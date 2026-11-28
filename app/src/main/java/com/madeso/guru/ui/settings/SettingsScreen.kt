@@ -2,6 +2,11 @@ package com.madeso.guru.ui.settings
 
 import android.Manifest
 import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.madeso.guru.ui.common.SensorDiagnosticsPanel
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.EventNote
@@ -536,6 +541,17 @@ private fun HeartRateSettings(settings: AppSettings, viewModel: SettingsViewMode
         }
     }
     if (isTracking) Description("Sensor changes apply to the next activity.")
+
+    if (sensor != null) {
+        // Connected while this page is shown, so the details below are live.
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(sensor.name, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watchSensor(sensor) }
+        }
+        val diagnostics by viewModel.sensorDiagnostics.collectAsStateWithLifecycle()
+        HorizontalDivider()
+        SensorDiagnosticsPanel(diagnostics)
+    }
 
     if (showScan) {
         HeartRateScanDialog(

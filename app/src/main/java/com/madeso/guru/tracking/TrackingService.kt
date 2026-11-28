@@ -136,8 +136,11 @@ class TrackingService : LifecycleService() {
             if (gearIds.isNotEmpty()) container.gearRepository.setActivityGear(id, gearIds)
             planEvent?.let { container.planRepository.markDone(it.eventId, it.occurrence, id) }
             val settings = container.settingsRepository.current()
+            // Without the connected device service type the sensor still works while the app is in use, so it
+            // is kept; promoteToConnectedDevice records why it failed.
             val sensor = settings.heartRateSensor
-                ?.takeIf { hasBluetoothConnectPermission() && promoteToConnectedDevice(type) }
+                ?.takeIf { hasBluetoothConnectPermission() }
+                ?.also { promoteToConnectedDevice(type) }
             val countSteps = type.countsSteps && container.stepCounter.isSupported && hasActivityRecognitionPermission()
             holder.value = TrackingState.Active(
                 activityId = id,
@@ -230,11 +233,10 @@ class TrackingService : LifecycleService() {
             var sampleCount = 0
             var sampleSum = 0L
             var sampleMax: Int? = null
-            container.heartRateSensors.connect(sensor.address, sensor.name)
-                .catch {
-                    Log.w(TAG, "Heart rate sensor failed", it)
-                    container.errorLog.record("Heart rate sensor", it)
-                }
+            // Connections are retried all activity long; one report is enough to see why.
+            var problemReported = false
+            // Shared with the start screen, so the connection it made carries over into the activity.
+            container.heartRateLink.events(sensor, user = "tracking")
                 .collect { event ->
                     val s = holder.value as? TrackingState.Active ?: return@collect
                     val status = s.heartRate ?: return@collect
@@ -244,6 +246,16 @@ class TrackingService : LifecycleService() {
                         SensorEvent.Connected -> holder.value = s.copy(heartRate = status.copy(connected = true))
                         // Keep the new address so the next activity finds the sensor straight away.
                         is SensorEvent.AddressChanged -> container.settingsRepository.setHeartRateSensor(sensor.copy(address = event.address))
+                        // Shown in the sensor details through HeartRateLink.diagnostics.
+                        is SensorEvent.Note -> Unit
+                        is SensorEvent.Failed -> {
+                            Log.w(TAG, "Heart rate sensor failed", event.cause)
+                            container.errorLog.record("Heart rate sensor", event.cause)
+                        }
+                        is SensorEvent.Problem -> if (!problemReported) {
+                            problemReported = true
+                            container.errorLog.record("Heart rate sensor", "No heart rate from ${sensor.name}", details = event.details)
+                        }
                         is SensorEvent.Measurement -> {
                             val now = System.currentTimeMillis()
                             val store = !s.paused && now - lastStored >= MIN_HEART_RATE_INTERVAL_MS

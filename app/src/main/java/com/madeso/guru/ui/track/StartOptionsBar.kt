@@ -1,5 +1,13 @@
 package com.madeso.guru.ui.track
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Surface
+import com.madeso.guru.domain.WeatherFormat
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +62,7 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
+import com.madeso.guru.ui.common.SensorDiagnosticsPanel
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.gear.GearSelectionDialog
@@ -239,8 +248,11 @@ fun StartOptionsScreen(
             IntervalPicker(intervals, selectedInterval, onSelect = viewModel::selectInterval, onManage = onOpenIntervals)
             GearPicker(gear, selectedGear, settings.units, onSelect = viewModel::setSelectedGear)
             CountdownOptions(selected = settings.startCountdownSeconds, onSelect = viewModel::setStartCountdownSeconds)
-            settings.heartRateSensor?.let {
-                InfoLine(Icons.Filled.Favorite, "Heart rate from ${it.name}", MaterialTheme.colorScheme.error)
+            val readings by viewModel.sensorReadings.collectAsStateWithLifecycle()
+            SensorSection(readings, settings.units)
+            if (settings.heartRateSensor != null) {
+                val diagnostics by viewModel.sensorDiagnostics.collectAsStateWithLifecycle()
+                SensorDiagnosticsPanel(diagnostics, title = "Heart rate sensor details")
             }
             if (settings.homeAgainEnabled && settings.homeWifis.isNotEmpty()) {
                 InfoLine(
@@ -251,6 +263,78 @@ fun StartOptionsScreen(
                     MaterialTheme.colorScheme.primary,
                 )
             }
+        }
+    }
+}
+
+/** Live sensor readings before starting: the heart rate sensor, then the phone's own sensors it has. */
+@Composable
+private fun SensorSection(readings: StartSensorReadings, units: UnitSystem) {
+    val lines = listOfNotNull(
+        readings.heartRate?.let {
+            Triple(Icons.Filled.Favorite, "${it.name}: ${heartRateText(it)}", MaterialTheme.colorScheme.error)
+        },
+        readings.pressureHpa?.let {
+            Triple(Icons.Filled.Speed, "Air pressure: ${it.roundToInt()} hPa", MaterialTheme.colorScheme.primary)
+        },
+        readings.temperatureC?.let {
+            Triple(Icons.Filled.Thermostat, "Air temperature: ${WeatherFormat.temperature(it, units)}", MaterialTheme.colorScheme.primary)
+        },
+        readings.humidityPercent?.let {
+            Triple(Icons.Filled.WaterDrop, "Humidity: ${it.roundToInt()}%", MaterialTheme.colorScheme.primary)
+        },
+    )
+    if (lines.isEmpty()) return
+    Text("Sensors", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    for ((icon, text, tint) in lines) InfoLine(icon, text, tint)
+    readings.heartRate?.problem?.let {
+        Text(
+            "No heart rate yet. Last attempt: $it. If it asks to pair, accept. On a Fitbit or watch, open Share " +
+                "heart rate in its app and keep it on \"Waiting to connect\", or turn on Always visible.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+/** E.g. "72 bpm", "Connecting…". */
+fun heartRateText(preview: HeartRatePreview): String = when (preview) {
+    is HeartRatePreview.Connecting -> "Connecting…"
+    is HeartRatePreview.Connected -> preview.bpm?.let { "$it bpm" } ?: "Waiting for data…"
+    is HeartRatePreview.Unavailable -> "Not available"
+}
+
+/**
+ * The paired heart rate sensor at the top of the start screen: a heart and the current heart rate. Tapping it
+ * opens the start options, which list all sensor readings.
+ */
+@Composable
+fun HeartRatePill(preview: HeartRatePreview, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                if (preview is HeartRatePreview.Connected) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(20.dp),
+            )
+            val bpm = (preview as? HeartRatePreview.Connected)?.bpm
+            Text(
+                bpm?.toString() ?: heartRateText(preview),
+                style = if (bpm != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                modifier = Modifier.semantics { contentDescription = "Heart rate: ${heartRateText(preview)}. Show sensors" },
+            )
+            if (bpm != null) Text("bpm", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

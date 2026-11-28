@@ -114,6 +114,11 @@ import com.madeso.guru.ui.plans.PlanEventChip
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import com.madeso.guru.ui.common.MenuAction
+import com.madeso.guru.ui.common.SensorDiagnosticsPanel
+import com.madeso.guru.ui.common.rememberNow
+import com.madeso.guru.ui.common.sensorSummary
+import com.madeso.guru.heartrate.SensorDiagnostics
+import androidx.compose.material.icons.filled.MonitorHeart
 
 private val TrackingPermissions = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -148,6 +153,8 @@ fun TrackScreen(
     val selectedPlanEvent by viewModel.selectedPlanEvent.collectAsStateWithLifecycle()
     val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val sensorReadings by viewModel.sensorReadings.collectAsStateWithLifecycle()
+    val sensorDiagnostics by viewModel.sensorDiagnostics.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.applyPendingPresets() }
     // While tracking, a picked type changes the running activity; before starting, the one to start.
     PickedActivityTypeEffect(typePick) { type ->
@@ -180,6 +187,13 @@ fun TrackScreen(
                 if (settings.showGpsDetails) "Hide GPS details" else "Show GPS details",
                 Icons.Filled.SatelliteAlt,
             ) { viewModel.setShowGpsDetails(!settings.showGpsDetails) },
+        ) + listOfNotNull(
+            MenuAction(
+                if (settings.showSensorDetails) "Hide sensor details" else "Show sensor details",
+                Icons.Filled.MonitorHeart,
+            ) { viewModel.setShowSensorDetails(!settings.showSensorDetails) }
+                .takeIf { (state as? TrackingState.Active)?.heartRate != null },
+        ) + listOf(
             MenuAction(
                 if (settings.trackDataView) "Show map" else "Data only",
                 if (settings.trackDataView) Icons.Filled.Map else Icons.Filled.Dashboard,
@@ -229,6 +243,7 @@ fun TrackScreen(
             onGearSelected = viewModel::setSelectedGear,
             onCountdownSelected = viewModel::setStartCountdownSeconds,
             onOpenOptions = onOpenStartOptions,
+            heartRate = sensorReadings.heartRate,
             settings = settings,
             menu = menu,
         )
@@ -240,6 +255,7 @@ fun TrackScreen(
             onResume = viewModel::resume,
             onChangeType = changeType,
             onExpandStats = { viewModel.setTrackStatsCollapsed(false) },
+            sensor = sensorDiagnostics.takeIf { s.heartRate != null },
             onComplete = {
                 viewModel.stop()
                 onFinished(s.activityId)
@@ -287,6 +303,7 @@ private fun StartContent(
     onGearSelected: (Set<Long>) -> Unit,
     onCountdownSelected: (Int) -> Unit,
     onOpenOptions: () -> Unit,
+    heartRate: HeartRatePreview?,
     settings: AppSettings,
     menu: List<MenuAction>,
 ) {
@@ -356,6 +373,11 @@ private fun StartContent(
             overlayPadding = PaddingValues(bottom = controlsHeight),
         )
         FloatingMenuButton(menu, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp))
+        if (countdown == null) {
+            heartRate?.let {
+                HeartRatePill(it, onClick = onOpenOptions, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp))
+            }
+        }
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -463,6 +485,7 @@ private fun ActiveContent(
     onResume: () -> Unit,
     onChangeType: () -> Unit,
     onExpandStats: () -> Unit,
+    sensor: SensorDiagnostics?,
     onComplete: () -> Unit,
 ) {
     val now by produceState(SystemClock.elapsedRealtime()) {
@@ -489,7 +512,7 @@ private fun ActiveContent(
 
     // Stopping only pauses; the activity is completed from the pause screen.
     if (state.paused) {
-        PausedContent(state, settings, menu, elapsed, calories, onResume, onChangeType, onExpandStats, onComplete)
+        PausedContent(state, settings, menu, elapsed, calories, onResume, onChangeType, onExpandStats, sensor, onComplete)
         return
     }
 
@@ -538,7 +561,7 @@ private fun ActiveContent(
                         Modifier.weight(1f),
                         colors = CardDefaults.elevatedCardColors(containerColor = floatingColor()),
                     ) {
-                        LiveStats(state, settings, elapsed, calories, onChangeType)
+                        LiveStats(state, settings, elapsed, calories, onChangeType, sensor)
                     }
                 }
                 if (menu.isNotEmpty()) {
@@ -559,6 +582,7 @@ private fun ActiveContent(
             if (settings.showGpsDetails && !state.paused) {
                 GpsDetailsOverlay(rows = GpsInfo.rows(fix, state.satellites, settings.units, now))
             }
+            if (settings.showSensorDetails && sensor != null) SensorDetailsOverlay(sensor)
         }
         if (mapBearing != null) {
             // Where north is, since the map no longer has it up.
@@ -607,6 +631,7 @@ private fun PausedContent(
     onResume: () -> Unit,
     onChangeType: () -> Unit,
     onExpandStats: () -> Unit,
+    sensor: SensorDiagnostics?,
     onComplete: () -> Unit,
 ) {
     var controlsHeight by remember { mutableStateOf(0.dp) }
@@ -629,7 +654,11 @@ private fun PausedContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
-                    LiveStats(state, settings, elapsed, calories, onChangeType)
+                    LiveStats(state, settings, elapsed, calories, onChangeType, sensor)
+                    // In the data view the card is the whole screen; on the map the details float at the top.
+                    if (dataView && settings.showSensorDetails && sensor != null) {
+                        SensorDiagnosticsPanel(sensor, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+                    }
                 }
             }
         }
@@ -664,6 +693,16 @@ private fun PausedContent(
             overlayPadding = PaddingValues(bottom = controlsHeight),
         )
         if (!dataView) FloatingMenuButton(menu, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp))
+        if (!dataView && settings.showSensorDetails && sensor != null) {
+            SensorDetailsOverlay(
+                sensor,
+                Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    // Clear of the menu button in the top right corner.
+                    .padding(start = 12.dp, top = 12.dp, end = 72.dp),
+            )
+        }
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -753,6 +792,7 @@ private fun LiveStats(
     elapsed: Long,
     calories: Double,
     onChangeType: () -> Unit,
+    sensor: SensorDiagnostics?,
 ) {
     Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -819,6 +859,14 @@ private fun LiveStats(
         )
         // At most three per row so the numbers stay readable.
         sensorStats.chunked(3).forEach { StatRow(it) }
+        sensor?.let {
+            Text(
+                "Heart rate sensor: " + sensorSummary(it, rememberNow()),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+        }
         state.interval?.let { interval ->
             HorizontalDivider(Modifier.padding(horizontal = 12.dp))
             IntervalCard(interval, state.heartRate?.bpm, settings.units)
@@ -826,6 +874,14 @@ private fun LiveStats(
         state.route?.let { route ->
             Box(Modifier.padding(horizontal = 12.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) }
         }
+    }
+}
+
+/** The heart rate sensor connection details, floating over the map like the GPS details. */
+@Composable
+private fun SensorDetailsOverlay(sensor: SensorDiagnostics, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = floatingColor(), shadowElevation = 2.dp) {
+        SensorDiagnosticsPanel(sensor, Modifier.padding(12.dp))
     }
 }
 

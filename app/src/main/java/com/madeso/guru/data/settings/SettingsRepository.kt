@@ -92,6 +92,8 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     /** Overlay with GPS details on the live tracking map. */
     val showGpsDetails: Boolean = false,
+    /** Panel with the heart rate sensor connection details while tracking, for troubleshooting. */
+    val showSensorDetails: Boolean = false,
     /** While tracking or paused: only the numbers, without the map. */
     val trackDataView: Boolean = false,
     /** While tracking or paused on the map: the stats card shrunk to a small pill. */
@@ -179,6 +181,7 @@ class SettingsRepository(context: Context) {
         val INTERVAL = intPreferencesKey("gps_interval_seconds")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SHOW_GPS_DETAILS = booleanPreferencesKey("show_gps_details")
+        val SHOW_SENSOR_DETAILS = booleanPreferencesKey("show_sensor_details")
         val TRACK_DATA_VIEW = booleanPreferencesKey("track_data_view")
         val TRACK_STATS_COLLAPSED = booleanPreferencesKey("track_stats_collapsed")
         val START_COUNTDOWN = intPreferencesKey("start_countdown_seconds")
@@ -252,6 +255,7 @@ class SettingsRepository(context: Context) {
             gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             showGpsDetails = prefs[Keys.SHOW_GPS_DETAILS] ?: defaults.showGpsDetails,
+            showSensorDetails = prefs[Keys.SHOW_SENSOR_DETAILS] ?: defaults.showSensorDetails,
             trackDataView = prefs[Keys.TRACK_DATA_VIEW] ?: defaults.trackDataView,
             trackStatsCollapsed = prefs[Keys.TRACK_STATS_COLLAPSED] ?: defaults.trackStatsCollapsed,
             startCountdownSeconds = prefs[Keys.START_COUNTDOWN] ?: defaults.startCountdownSeconds,
@@ -325,6 +329,7 @@ class SettingsRepository(context: Context) {
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
     suspend fun setShowGpsDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_GPS_DETAILS] = value }
+    suspend fun setShowSensorDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_SENSOR_DETAILS] = value }
     suspend fun setTrackDataView(value: Boolean) = dataStore.edit { it[Keys.TRACK_DATA_VIEW] = value }
     suspend fun setTrackStatsCollapsed(value: Boolean) = dataStore.edit { it[Keys.TRACK_STATS_COLLAPSED] = value }
     suspend fun setStartCountdownSeconds(value: Int) = dataStore.edit { it[Keys.START_COUNTDOWN] = value }

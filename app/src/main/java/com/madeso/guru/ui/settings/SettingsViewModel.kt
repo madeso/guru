@@ -23,6 +23,7 @@ import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.heartrate.FoundSensor
+import com.madeso.guru.heartrate.SensorDiagnostics
 import com.madeso.guru.location.currentWifiNetworkName
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
@@ -127,6 +128,14 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun isBluetoothEnabled(): Boolean = container.heartRateSensors.isEnabled
 
     fun scanHeartRateSensors(): Flow<List<FoundSensor>> = container.heartRateSensors.scan()
+
+    /** The heart rate sensor connection, shown on the heart rate page. */
+    val sensorDiagnostics: StateFlow<SensorDiagnostics> = container.heartRateLink.diagnostics
+
+    /** Keeps the sensor connected while the heart rate page is shown, so its details are live. */
+    suspend fun watchSensor(sensor: HeartRateSensor) {
+        container.heartRateLink.events(sensor, user = "heart rate settings").collect {}
+    }
 
     suspend fun exportAll(uri: Uri): Int? = container.gpxExporter.exportAll(uri)
 

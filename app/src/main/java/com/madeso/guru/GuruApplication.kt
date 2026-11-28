@@ -18,6 +18,7 @@ import com.madeso.guru.domain.TileProvider
 import com.madeso.guru.export.GpxExporter
 import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.healthconnect.HealthConnectManager
+import com.madeso.guru.heartrate.HeartRateLink
 import com.madeso.guru.heartrate.HeartRateSensors
 import com.madeso.guru.location.LocationSourceFactory
 import com.madeso.guru.location.onWifi
@@ -73,6 +74,9 @@ class AppContainer(context: Context) {
     )
     val locationSourceFactory = LocationSourceFactory(context)
     val heartRateSensors = HeartRateSensors(context)
+
+    /** The one sensor connection, shared by the start screen and tracking so starting doesn't drop it. */
+    val heartRateLink = HeartRateLink(heartRateSensors, appScope)
     val stepCounter = StepCounter(context)
     val environmentSensors = EnvironmentSensors(context)
     val trackingState = TrackingStateHolder()
