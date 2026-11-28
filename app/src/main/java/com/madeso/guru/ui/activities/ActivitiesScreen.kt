@@ -16,8 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +60,7 @@ import com.madeso.guru.ui.common.ImportActivitiesDialog
 import com.madeso.guru.ui.common.ImportEventEffect
 import com.madeso.guru.ui.common.MenuAction
 import com.madeso.guru.ui.common.WeatherBadge
+import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
@@ -87,6 +90,8 @@ fun ActivitiesScreen(
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val view by viewModel.view.collectAsStateWithLifecycle()
     val mapLines by viewModel.mapLines.collectAsStateWithLifecycle()
+    val calendar by viewModel.calendar.collectAsStateWithLifecycle()
+    var ghost by remember { mutableStateOf<ActivityEntity?>(null) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var showFilter by rememberSaveable { mutableStateOf(false) }
     val pendingImport by viewModel.pendingImport.collectAsStateWithLifecycle()
@@ -110,11 +115,16 @@ fun ActivitiesScreen(
             "Activities",
             menu = listOf(
                 filterAction,
-                if (view == CollectionView.MAP) {
-                    MenuAction("Show as list", Icons.AutoMirrored.Filled.List, onClick = viewModel::toggleView)
-                } else {
-                    MenuAction("Show as map", Icons.Filled.Map, onClick = viewModel::toggleView)
-                },
+            ) + CollectionView.entries.filter { it != view }.map { other ->
+                MenuAction(
+                    "Show as ${other.label.lowercase()}",
+                    when (other) {
+                        CollectionView.LIST -> Icons.AutoMirrored.Filled.List
+                        CollectionView.MAP -> Icons.Filled.Map
+                        CollectionView.CALENDAR -> Icons.Filled.CalendarMonth
+                    },
+                ) { viewModel.setView(other) }
+            } + listOf(
                 MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats),
                 importGpx,
             ),
@@ -156,6 +166,22 @@ fun ActivitiesScreen(
                         )
                         TextButton(onClick = { viewModel.setFilter(ActivityFilter()) }) { Text("Clear filters") }
                     }
+                } else if (view == CollectionView.CALENDAR) {
+                    val state = calendar
+                    if (state == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else {
+                        ActivityCalendarView(
+                            state = state,
+                            units = settings.units,
+                            onModeChange = viewModel::setCalendarMode,
+                            onMove = viewModel::moveCalendar,
+                            onToday = viewModel::calendarToday,
+                            onOpenActivity = onOpenActivity,
+                            onGhost = { ghost = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 } else if (view == CollectionView.MAP) {
                     val lines = mapLines
                     if (lines == null) {
@@ -190,6 +216,37 @@ fun ActivitiesScreen(
                 }
             }
         }
+    }
+
+    ghost?.let { original ->
+        AlertDialog(
+            onDismissRequest = { ghost = null },
+            title = { Text("${original.type.label} last week") },
+            text = {
+                Text(
+                    "A reminder of your routine: you did this ${formatDateTime(original.startTime)} " +
+                        "(${Formatters.distance(original.distanceMeters, settings.units)}).",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    ghost = null
+                    onOpenActivity(original.id)
+                }) { Text("Open activity") }
+            },
+            dismissButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        viewModel.hideGhostsFor(original.type)
+                        ghost = null
+                    }) { Text("Hide ${original.type.label} ghosts") }
+                    TextButton(onClick = {
+                        viewModel.hideAllGhosts()
+                        ghost = null
+                    }) { Text("Hide all ghosts") }
+                }
+            },
+        )
     }
 
     if (showFilter) {

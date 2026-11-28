@@ -7,10 +7,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,8 +64,10 @@ import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
 import com.madeso.guru.data.settings.effectiveWeekStart
+import com.madeso.guru.domain.ActivityCalendar
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
@@ -74,6 +80,7 @@ import com.madeso.guru.heartrate.BluetoothPermissions
 import com.madeso.guru.heartrate.hasBluetoothPermissions
 import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.ui.common.TitleTopBar
+import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.health.HealthConnectDeleteChoice
 import com.madeso.guru.ui.health.removesFromHealthConnect
@@ -82,6 +89,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onOpenGear: () -> Unit,
@@ -179,8 +187,52 @@ fun SettingsScreen(
                 },
             )
             ChoiceSetting("Activities open as", CollectionView.entries, settings.activitiesView, viewModel::setActivitiesView) { it.label }
-            ChoiceSetting("Routes open as", CollectionView.entries, settings.routesView, viewModel::setRoutesView) { it.label }
-            Description("Switch between list and map any time from the menu on those tabs.")
+            ChoiceSetting(
+                "Routes open as",
+                listOf(CollectionView.LIST, CollectionView.MAP),
+                settings.routesView,
+                viewModel::setRoutesView,
+            ) { it.label }
+            Description("Switch views any time from the menu on those tabs.")
+
+            HorizontalDivider()
+            SectionTitle("Activity calendar")
+            DropdownSetting(
+                "Recent weeks: weeks before this one",
+                ActivityCalendar.PAST_WEEK_OPTIONS,
+                settings.calendarPastWeeks,
+                viewModel::setCalendarPastWeeks,
+            ) { plural(it, "week", "weeks") }
+            DropdownSetting(
+                "Recent weeks: weeks after this one",
+                ActivityCalendar.FUTURE_WEEK_OPTIONS,
+                settings.calendarFutureWeeks,
+                viewModel::setCalendarFutureWeeks,
+            ) { plural(it, "week", "weeks") }
+            ChoiceSetting("Ghost activities", GhostMode.entries, settings.ghostMode, viewModel::setGhostMode) { it.label }
+            Description(
+                "Ghosts are last week's activities shown faded on the same weekday of this and upcoming weeks, as a " +
+                    "reminder of your routine. " + when (settings.ghostMode) {
+                        GhostMode.ALL -> "All activities get ghosts."
+                        GhostMode.SOME -> "Only the types chosen below get ghosts."
+                        GhostMode.NONE -> "No ghosts are shown."
+                    },
+            )
+            if (settings.ghostMode == GhostMode.SOME) {
+                val types by viewModel.activityTypes.collectAsStateWithLifecycle()
+                if (types.isEmpty()) Description("Types appear here once you have activities.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (type in types) {
+                        val shown = type !in settings.ghostHiddenTypes
+                        FilterChip(
+                            selected = shown,
+                            onClick = { viewModel.setGhostShown(type, !shown) },
+                            label = { Text(type.label) },
+                            leadingIcon = { Icon(type.icon, contentDescription = null, Modifier.size(18.dp)) },
+                        )
+                    }
+                }
+            }
             DropdownSetting("Start screen", StartScreen.entries, settings.startScreen, viewModel::setStartScreen) { it.label }
             SwitchSetting("Open Track while recording", settings.trackWhileRecording, viewModel::setTrackWhileRecording)
             Description(

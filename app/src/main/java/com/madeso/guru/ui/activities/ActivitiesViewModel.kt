@@ -12,15 +12,23 @@ import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.CollectionView
+import com.madeso.guru.data.settings.SettingsRepository
+import com.madeso.guru.data.settings.effectiveWeekStart
+import com.madeso.guru.domain.ActivityCalendar
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.ActivityWeather
+import com.madeso.guru.domain.CalendarMode
+import com.madeso.guru.domain.CalendarWeek
 import com.madeso.guru.domain.FilterPeriod
 import com.madeso.guru.domain.Geo
+import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.TriFilter
+import com.madeso.guru.domain.WeekStart
+import com.madeso.guru.domain.shows
 import com.madeso.guru.export.GpxDocument
 import com.madeso.guru.export.GpxImporter
 import com.madeso.guru.ui.common.ImportEvent
@@ -51,6 +59,7 @@ class ActivitiesViewModel(
     idsWithPoints: Flow<Set<Long>>,
     syncStatus: Flow<Map<Long, HealthSyncEntity>>,
     private val loadPoints: suspend (Long) -> List<LatLon>,
+    private val settingsRepository: SettingsRepository,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
     /** Weather by activity id, for the list rows. */
@@ -159,8 +168,67 @@ class ActivitiesViewModel(
         CollectionView.entries.firstOrNull { it.name == override } ?: appSettings.activitiesView
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CollectionView.LIST)
 
-    fun toggleView() {
-        handle[KEY_VIEW] = (if (view.value == CollectionView.MAP) CollectionView.LIST else CollectionView.MAP).name
+    fun setView(view: CollectionView) {
+        handle[KEY_VIEW] = view.name
+    }
+
+    /** Weeks (months in month view) away from the current one. */
+    private val calendarOffset = handle.getStateFlow(KEY_CALENDAR_OFFSET, 0)
+
+    /** The matching activities laid out on the calendar, with last week's ghosts. */
+    val calendar: StateFlow<CalendarState?> = combine(filtered, this.settings, calendarOffset) { list, appSettings, offset ->
+        list ?: return@combine null
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val weekStart = appSettings.effectiveWeekStart()
+        val (weeks, range) = ActivityCalendar.period(
+            appSettings.calendarMode,
+            today,
+            offset,
+            weekStart,
+            appSettings.calendarPastWeeks,
+            appSettings.calendarFutureWeeks,
+        )
+        CalendarState(
+            mode = appSettings.calendarMode,
+            offset = offset,
+            range = range,
+            weekStart = weekStart,
+            weeks = ActivityCalendar.build(
+                list,
+                weeks,
+                range,
+                today,
+                weekStart,
+                zone,
+                type = { it.type },
+                startTime = { it.startTime },
+                distanceMeters = { it.distanceMeters },
+                durationMs = { it.durationMs },
+                showGhost = { type -> appSettings.ghostMode.shows(type, appSettings.ghostHiddenTypes) },
+            ),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setCalendarMode(mode: CalendarMode) {
+        handle[KEY_CALENDAR_OFFSET] = 0
+        viewModelScope.launch { settingsRepository.setCalendarMode(mode) }
+    }
+
+    fun moveCalendar(steps: Int) {
+        handle[KEY_CALENDAR_OFFSET] = calendarOffset.value + steps
+    }
+
+    fun calendarToday() {
+        handle[KEY_CALENDAR_OFFSET] = 0
+    }
+
+    fun hideGhostsFor(type: ActivityType) {
+        viewModelScope.launch { settingsRepository.hideGhostsFor(type) }
+    }
+
+    fun hideAllGhosts() {
+        viewModelScope.launch { settingsRepository.setGhostMode(GhostMode.NONE) }
     }
 
     /** Simplified lines, loaded once per activity. */
@@ -248,6 +316,7 @@ class ActivitiesViewModel(
         private const val KEY_SOURCES = "filter_sources"
         private const val EXCLUDE_SUFFIX = "_exclude"
         private const val KEY_VIEW = "view"
+        private const val KEY_CALENDAR_OFFSET = "calendar_offset"
 
         /** Plenty for a map of many activities, and much lighter than every GPS point. */
         private const val LINE_TOLERANCE_METERS = 10.0
@@ -264,8 +333,18 @@ class ActivitiesViewModel(
                 app.container.activityRepository.observeIdsWithPoints(),
                 app.container.healthConnect.observeAllStatus(),
                 { id -> app.container.activityRepository.getPoints(id).map { LatLon(it.latitude, it.longitude) } },
+                app.container.settingsRepository,
                 handle,
             )
         }
     }
 }
+
+/** What the activity calendar shows: [weeks] of the period [range] in [mode], [offset] steps from now. */
+data class CalendarState(
+    val mode: CalendarMode,
+    val offset: Int,
+    val range: ClosedRange<LocalDate>,
+    val weekStart: WeekStart,
+    val weeks: List<CalendarWeek<ActivityEntity>>,
+)

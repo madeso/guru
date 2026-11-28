@@ -12,7 +12,9 @@ import com.madeso.guru.data.settings.LocationProviderType
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.ThemeMode
+import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
@@ -60,6 +62,20 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setRotateMap(value: Boolean) = update { repo.setRotateMap(value) }
     fun setActivitiesView(value: CollectionView) = update { repo.setActivitiesView(value) }
     fun setRoutesView(value: CollectionView) = update { repo.setRoutesView(value) }
+    fun setCalendarPastWeeks(value: Int) = update { repo.setCalendarPastWeeks(value) }
+    fun setCalendarFutureWeeks(value: Int) = update { repo.setCalendarFutureWeeks(value) }
+    fun setGhostMode(value: GhostMode) = update { repo.setGhostMode(value) }
+
+    /** Shows or hides ghosts of [type] when only some ghosts are shown. */
+    fun setGhostShown(type: ActivityType, shown: Boolean) = update {
+        val hidden = repo.current().ghostHiddenTypes
+        repo.setGhostHiddenTypes(if (shown) hidden - type else hidden + type)
+    }
+
+    /** Types the user has activities of, to choose which get ghosts. */
+    val activityTypes: StateFlow<List<ActivityType>> = container.activityRepository.observeFinished()
+        .map { list -> list.map { it.type }.distinct().sortedBy { it.label } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun setHomeAgainEnabled(value: Boolean) = update { repo.setHomeAgainEnabled(value) }
     fun setHomeWifi(value: String?) = update { repo.setHomeWifi(value) }
     fun setHomeAgainMinutes(value: Int) = update { repo.setHomeAgainMinutes(value) }

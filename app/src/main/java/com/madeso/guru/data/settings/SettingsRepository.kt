@@ -12,7 +12,11 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.madeso.guru.domain.ActivityCalendar
+import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
+import com.madeso.guru.domain.CalendarMode
+import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
@@ -49,7 +53,13 @@ fun AppSettings.effectiveWeekStart(locale: java.util.Locale = java.util.Locale.g
     weekStart ?: WeekStart.forFirstDay(java.time.temporal.WeekFields.of(locale).firstDayOfWeek)
 
 /** How a list of activities or routes is shown. Persisted by [name]. */
-enum class CollectionView(val label: String) { LIST("List"), MAP("Map") }
+enum class CollectionView(val label: String) {
+    LIST("List"),
+    MAP("Map"),
+
+    /** Activities only. */
+    CALENDAR("Calendar"),
+}
 
 /** Health Connect sharing; everything is off until the user opts in. */
 data class HealthConnectSettings(
@@ -90,6 +100,13 @@ data class AppSettings(
     /** How the Activities and Routes tabs open; the menu switches between list and map. */
     val activitiesView: CollectionView = CollectionView.LIST,
     val routesView: CollectionView = CollectionView.LIST,
+    /** Activity calendar: layout, weeks before and after this one in the recent view, and ghost activities. */
+    val calendarMode: CalendarMode = CalendarMode.RECENT,
+    val calendarPastWeeks: Int = ActivityCalendar.DEFAULT_PAST_WEEKS,
+    val calendarFutureWeeks: Int = ActivityCalendar.DEFAULT_FUTURE_WEEKS,
+    val ghostMode: GhostMode = GhostMode.ALL,
+    /** Types without ghosts when [ghostMode] is [GhostMode.SOME]. */
+    val ghostHiddenTypes: Set<ActivityType> = emptySet(),
     /** "Home again": finish the activity when the phone joins [homeWifi], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
     val homeWifi: String? = null,
@@ -151,6 +168,11 @@ class SettingsRepository(context: Context) {
         val MAP_DATA_MODE = stringPreferencesKey("map_data_mode")
         val ACTIVITIES_VIEW = stringPreferencesKey("activities_view")
         val ROUTES_VIEW = stringPreferencesKey("routes_view")
+        val CALENDAR_MODE = stringPreferencesKey("calendar_mode")
+        val CALENDAR_PAST = intPreferencesKey("calendar_past_weeks")
+        val CALENDAR_FUTURE = intPreferencesKey("calendar_future_weeks")
+        val GHOST_MODE = stringPreferencesKey("ghost_mode")
+        val GHOST_HIDDEN = stringSetPreferencesKey("ghost_hidden_types")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
         val HOME_WIFI = stringPreferencesKey("home_again_wifi")
         val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
@@ -204,6 +226,11 @@ class SettingsRepository(context: Context) {
             mapDataMode = prefs[Keys.MAP_DATA_MODE].toEnum(defaults.mapDataMode),
             activitiesView = prefs[Keys.ACTIVITIES_VIEW].toEnum(defaults.activitiesView),
             routesView = prefs[Keys.ROUTES_VIEW].toEnum(defaults.routesView),
+            calendarMode = prefs[Keys.CALENDAR_MODE].toEnum(defaults.calendarMode),
+            calendarPastWeeks = prefs[Keys.CALENDAR_PAST] ?: defaults.calendarPastWeeks,
+            calendarFutureWeeks = prefs[Keys.CALENDAR_FUTURE] ?: defaults.calendarFutureWeeks,
+            ghostMode = prefs[Keys.GHOST_MODE].toEnum(defaults.ghostMode),
+            ghostHiddenTypes = prefs[Keys.GHOST_HIDDEN].orEmpty().mapNotNull { ActivityType.fromName(it) }.toSet(),
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifi = prefs[Keys.HOME_WIFI],
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
@@ -255,6 +282,19 @@ class SettingsRepository(context: Context) {
     suspend fun setMapDataMode(value: MapDataMode) = dataStore.edit { it[Keys.MAP_DATA_MODE] = value.name }
     suspend fun setActivitiesView(value: CollectionView) = dataStore.edit { it[Keys.ACTIVITIES_VIEW] = value.name }
     suspend fun setRoutesView(value: CollectionView) = dataStore.edit { it[Keys.ROUTES_VIEW] = value.name }
+    suspend fun setCalendarMode(value: CalendarMode) = dataStore.edit { it[Keys.CALENDAR_MODE] = value.name }
+    suspend fun setCalendarPastWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_PAST] = value }
+    suspend fun setCalendarFutureWeeks(value: Int) = dataStore.edit { it[Keys.CALENDAR_FUTURE] = value }
+    suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
+    suspend fun setGhostHiddenTypes(value: Set<ActivityType>) = dataStore.edit { it[Keys.GHOST_HIDDEN] = value.map { t -> t.name }.toSet() }
+
+    /** Stops showing ghosts of [type]: from all ghosts this switches to some, without that type. */
+    suspend fun hideGhostsFor(type: ActivityType) = dataStore.edit {
+        // A hidden list left from an earlier "some" only counts while that mode is still on.
+        val hidden = if (it[Keys.GHOST_MODE] == GhostMode.SOME.name) it[Keys.GHOST_HIDDEN].orEmpty() else emptySet()
+        it[Keys.GHOST_MODE] = GhostMode.SOME.name
+        it[Keys.GHOST_HIDDEN] = hidden + type.name
+    }
     suspend fun setHomeAgainEnabled(value: Boolean) = dataStore.edit { it[Keys.HOME_AGAIN] = value }
     suspend fun setHomeWifi(value: String?) = dataStore.edit {
         val name = HomeAgain.normalizeSsid(value)
