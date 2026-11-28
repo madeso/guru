@@ -71,5 +71,32 @@ enum class ActivityType(
     companion object {
         fun inCategory(category: ActivityCategory): List<ActivityType> =
             entries.filter { it.category == category }
+
+        private val COMBINING_MARKS = Regex("\\p{Mn}+")
+        private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+
+        fun fromName(name: String?): ActivityType? = entries.firstOrNull { it.name == name }
+
+        /**
+         * Types matching [query] grouped by category, in declaration order; categories without matches are
+         * left out. A type matches when every word of the query starts a word of its label or its category
+         * ("tab ten", "bike"); case and accents are ignored. A blank query matches everything.
+         */
+        fun search(query: String): List<Pair<ActivityCategory, List<ActivityType>>> {
+            val words = words(query)
+            return ActivityCategory.entries.mapNotNull { category ->
+                val matches = inCategory(category).filter { type ->
+                    val haystack = words(type.label) + words(category.label)
+                    words.all { word -> haystack.any { it.startsWith(word) } }
+                }
+                matches.takeIf { it.isNotEmpty() }?.let { category to it }
+            }
+        }
+
+        private fun words(text: String): List<String> =
+            java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+                .replace(COMBINING_MARKS, "")
+                .split(NON_WORD)
+                .filter { it.isNotEmpty() }
     }
 }

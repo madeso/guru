@@ -1,5 +1,6 @@
 package com.madeso.guru.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import com.madeso.guru.data.settings.StartScreen
 import com.madeso.guru.data.settings.StartTarget
 import androidx.compose.runtime.getValue
@@ -52,7 +53,10 @@ import com.madeso.guru.ui.sync.SyncRunScreen
 import com.madeso.guru.ui.sync.SyncRunViewModel
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.StartPresets
+import com.madeso.guru.ui.track.ActivityTypePickerScreen
 import com.madeso.guru.ui.track.TrackScreen
+import com.madeso.guru.ui.track.rememberActivityTypePick
+import com.madeso.guru.ui.track.returnPickedActivityType
 import com.madeso.guru.ui.troubleshooting.TroubleshootingScreen
 
 object Routes {
@@ -78,6 +82,8 @@ object Routes {
     const val ACTIVITY_MAP = "activity/{${DetailViewModel.ARG_ID}}/map"
     const val ACTIVITY_EDIT = "activity/{${DetailViewModel.ARG_ID}}/edit"
     const val ROUTE_PREVIEW = "route-preview/{${RoutePreviewViewModel.ARG_ID}}"
+    const val ACTIVITY_TYPE_PICKER = "activity-type?selected={selected}"
+    const val ARG_SELECTED_TYPE = "selected"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
 
     fun detail(id: Long) = "activity/$id"
@@ -92,6 +98,7 @@ object Routes {
     fun activityMap(id: Long) = "activity/$id/map"
     fun editActivity(id: Long) = "activity/$id/edit"
     fun routePreview(id: Long) = "route-preview/$id"
+    fun activityTypePicker(selected: ActivityType) = "activity-type?$ARG_SELECTED_TYPE=${selected.name}"
     fun syncRun(id: Long) = "health-connect/history/$id"
     fun editPreset(id: Long) = "preset/edit?${PresetEditorViewModel.ARG_ID}=$id"
 
@@ -177,17 +184,41 @@ fun GuruApp(
     ) { padding ->
         // Screens have their own Scaffolds; consume the outer insets so they aren't applied twice.
         // The fullscreen map draws under the system bars and handles the insets itself.
-        val edgeToEdge = currentDestination?.route == Routes.ACTIVITY_MAP
+        // Track draws its map behind the status bar too, but stays above the bottom bar.
+        val navHostModifier = when (currentDestination?.route) {
+            Routes.ACTIVITY_MAP -> Modifier
+            Routes.TRACK -> PaddingValues(bottom = padding.calculateBottomPadding()).let {
+                Modifier.padding(it).consumeWindowInsets(it)
+            }
+            else -> Modifier.padding(padding).consumeWindowInsets(padding)
+        }
         NavHost(
             navController = navController,
             startDestination = Routes.forStartScreen(startTarget.tab),
-            modifier = if (edgeToEdge) Modifier else Modifier.padding(padding).consumeWindowInsets(padding),
+            modifier = navHostModifier,
         ) {
-            composable(Routes.TRACK) {
+            composable(Routes.TRACK) { entry ->
                 TrackScreen(
                     onFinished = { id -> navController.navigate(Routes.detail(id)) },
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onSavePreset = { type, routeId, gearIds -> navController.navigate(Routes.newPreset(type, routeId, gearIds)) },
+                    typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
+                )
+            }
+            composable(
+                Routes.ACTIVITY_TYPE_PICKER,
+                arguments = listOf(
+                    navArgument(Routes.ARG_SELECTED_TYPE) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                ActivityTypePickerScreen(
+                    selected = ActivityType.fromName(entry.arguments?.getString(Routes.ARG_SELECTED_TYPE)),
+                    onBack = { navController.popBackStack() },
+                    onPicked = { navController.returnPickedActivityType(it) },
                 )
             }
             composable(Routes.ACTIVITIES) {
@@ -226,7 +257,10 @@ fun GuruApp(
                     navArgument(PresetEditorViewModel.ARG_GEAR) { type = NavType.StringType; nullable = true; defaultValue = null },
                 ),
             ) {
-                PresetEditorScreen(onDone = { navController.popBackStack() })
+                PresetEditorScreen(
+                    onDone = { navController.popBackStack() },
+                    typePick = rememberActivityTypePick(it, navController, Routes::activityTypePicker),
+                )
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
@@ -280,7 +314,10 @@ fun GuruApp(
                 Routes.ACTIVITY_EDIT,
                 arguments = listOf(navArgument(DetailViewModel.ARG_ID) { type = NavType.LongType }),
             ) {
-                ActivityEditScreen(onDone = { navController.popBackStack() })
+                ActivityEditScreen(
+                    onDone = { navController.popBackStack() },
+                    typePick = rememberActivityTypePick(it, navController, Routes::activityTypePicker),
+                )
             }
             composable(
                 Routes.ROUTE_PREVIEW,

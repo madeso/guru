@@ -36,7 +36,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.PresetIcon
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.gear.GearPicker
-import com.madeso.guru.ui.track.ActivityTypePicker
+import com.madeso.guru.ui.track.ActivityTypeField
+import com.madeso.guru.ui.track.ActivityTypePick
+import com.madeso.guru.ui.track.PickedActivityTypeEffect
 import com.madeso.guru.ui.track.RoutePicker
 import kotlinx.coroutines.launch
 
@@ -44,9 +46,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun PresetEditorScreen(
     onDone: () -> Unit,
+    typePick: ActivityTypePick = ActivityTypePick.None,
     viewModel: PresetEditorViewModel = viewModel(factory = PresetEditorViewModel.Factory),
 ) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
+    PickedActivityTypeEffect(typePick) { type -> viewModel.update { it.copy(type = type) } }
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val routes by viewModel.routes.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
@@ -105,8 +109,7 @@ fun PresetEditorScreen(
                     }
                 }
             }
-            Text("Activity type", style = MaterialTheme.typography.titleMedium)
-            ActivityTypePicker(selected = draft.type, onSelect = { type -> viewModel.update { it.copy(type = type) } })
+            ActivityTypeField(selected = draft.type, onClick = { typePick.open(draft.type) })
             RoutePicker(
                 routes,
                 routes.firstOrNull { it.id == draft.routeId },

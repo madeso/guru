@@ -1,11 +1,14 @@
 package com.madeso.guru.ui.track
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.SatelliteAlt
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -25,8 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
@@ -41,23 +42,28 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.db.GearUsage
@@ -74,10 +80,11 @@ import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.location.hasLocationPermission
+import com.madeso.guru.location.lastKnownLocation
 import com.madeso.guru.tracking.TrackingState
-import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
+import com.madeso.guru.ui.common.TopBarMenu
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.map.AccuracyCircle
@@ -91,11 +98,16 @@ private val TrackingPermissions = arrayOf(
     Manifest.permission.POST_NOTIFICATIONS,
 )
 
+/**
+ * Start and live tracking screen. The map fills the whole tab, drawn behind the status bar, and every
+ * control floats above it.
+ */
 @Composable
 fun TrackScreen(
     onFinished: (activityId: Long) -> Unit,
     onOpenPresets: () -> Unit,
     onSavePreset: (ActivityType, routeId: Long?, gearIds: Set<Long>) -> Unit,
+    typePick: ActivityTypePick = ActivityTypePick.None,
     viewModel: TrackViewModel = viewModel(factory = TrackViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -104,9 +116,11 @@ fun TrackScreen(
     val gear by viewModel.gear.collectAsStateWithLifecycle()
     val selectedType by viewModel.selectedType.collectAsStateWithLifecycle()
     val selectedRouteId by viewModel.selectedRouteId.collectAsStateWithLifecycle()
+    val selectedRoute by viewModel.selectedRoute.collectAsStateWithLifecycle()
     val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.applyPendingPresets() }
+    PickedActivityTypeEffect(typePick, viewModel::selectType)
     val context = LocalContext.current
     LaunchedEffect(message) {
         message?.let {
@@ -114,57 +128,67 @@ fun TrackScreen(
             viewModel.messageShown()
         }
     }
-    Scaffold(
-        topBar = {
-            TitleTopBar(
-                "Track",
-                menu = if (state == TrackingState.Idle) {
-                    listOf(
-                        MenuAction("Save as preset", Icons.Filled.BookmarkAdd) {
-                            onSavePreset(selectedType, selectedRouteId, selectedGear)
-                        },
-                        MenuAction("Start presets", Icons.Filled.Bookmarks, onClick = onOpenPresets),
-                    )
-                } else {
-                    listOf(
-                        MenuAction(
-                            if (settings.showGpsDetails) "Hide GPS details" else "Show GPS details",
-                            Icons.Filled.SatelliteAlt,
-                        ) { viewModel.setShowGpsDetails(!settings.showGpsDetails) },
-                    )
-                },
-            )
-        },
-    ) { padding ->
-        val contentModifier = Modifier.padding(padding).fillMaxSize().padding(16.dp)
-        when (val s = state) {
-            TrackingState.Idle -> StartContent(
-                onStart = viewModel::start,
-                heartRateSensor = settings.heartRateSensor,
-                routes = routes,
-                gear = gear,
-                selectedType = selectedType,
-                selectedRouteId = selectedRouteId,
-                selectedGear = selectedGear,
-                onTypeSelected = viewModel::selectType,
-                onRouteSelected = viewModel::selectRoute,
-                onGearSelected = viewModel::setSelectedGear,
-                units = settings.units,
-                modifier = contentModifier,
-            )
-            is TrackingState.Active -> ActiveContent(
-                state = s,
-                settings = settings,
-                onPause = viewModel::pause,
-                onResume = viewModel::resume,
-                onStop = {
-                    viewModel.stop()
-                    onFinished(s.activityId)
-                },
-                modifier = contentModifier,
-            )
-        }
+    val menu = if (state == TrackingState.Idle) {
+        listOf(
+            MenuAction("Save as preset", Icons.Filled.BookmarkAdd) {
+                onSavePreset(selectedType, selectedRouteId, selectedGear)
+            },
+            MenuAction("Start presets", Icons.Filled.Bookmarks, onClick = onOpenPresets),
+        )
+    } else {
+        listOf(
+            MenuAction(
+                if (settings.showGpsDetails) "Hide GPS details" else "Show GPS details",
+                Icons.Filled.SatelliteAlt,
+            ) { viewModel.setShowGpsDetails(!settings.showGpsDetails) },
+        )
     }
+    when (val s = state) {
+        TrackingState.Idle -> StartContent(
+            onStart = viewModel::start,
+            heartRateSensor = settings.heartRateSensor,
+            routes = routes,
+            gear = gear,
+            selectedType = selectedType,
+            selectedRoute = selectedRoute,
+            selectedRouteId = selectedRouteId,
+            selectedGear = selectedGear,
+            onPickType = { typePick.open(selectedType) },
+            onRouteSelected = viewModel::selectRoute,
+            onGearSelected = viewModel::setSelectedGear,
+            settings = settings,
+            menu = menu,
+        )
+        is TrackingState.Active -> ActiveContent(
+            state = s,
+            settings = settings,
+            menu = menu,
+            onPause = viewModel::pause,
+            onResume = viewModel::resume,
+            onStop = {
+                viewModel.stop()
+                onFinished(s.activityId)
+            },
+        )
+    }
+}
+
+/** Background of the cards floating over the map: the surface, slightly see-through. */
+@Composable
+private fun floatingColor() = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+
+/** The screen's menu as a round button floating over the map. */
+@Composable
+private fun FloatingMenuButton(menu: List<MenuAction>, modifier: Modifier = Modifier) {
+    if (menu.isEmpty()) return
+    Surface(modifier, shape = CircleShape, color = floatingColor(), shadowElevation = 4.dp) { TopBarMenu(menu) }
+}
+
+/** Measures floating controls so the map can keep its attribution clear of them. */
+@Composable
+private fun Modifier.measureHeight(onHeight: (Dp) -> Unit): Modifier {
+    val density = LocalDensity.current
+    return onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
 }
 
 @Composable
@@ -174,76 +198,109 @@ private fun StartContent(
     routes: List<RouteEntity>,
     gear: List<GearUsage>,
     selectedType: ActivityType,
+    selectedRoute: PlannedRoute?,
     selectedRouteId: Long?,
     selectedGear: Set<Long>,
-    onTypeSelected: (ActivityType) -> Unit,
+    onPickType: () -> Unit,
     onRouteSelected: (Long?) -> Unit,
     onGearSelected: (Set<Long>) -> Unit,
-    units: UnitSystem,
-    modifier: Modifier = Modifier,
+    settings: AppSettings,
+    menu: List<MenuAction>,
 ) {
     val context = LocalContext.current
-    val selectedRoute = routes.firstOrNull { it.id == selectedRouteId }
     var permissionDenied by remember { mutableStateOf(false) }
+    // Where the user is, so the map shows the surroundings before starting; refreshed on return.
+    var lastKnown by remember { mutableStateOf(context.lastKnownLocation()) }
+    LifecycleResumeEffect(Unit) {
+        lastKnown = context.lastKnownLocation()
+        onPauseOrDispose {}
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.hasLocationPermission()) {
             permissionDenied = false
+            lastKnown = context.lastKnownLocation()
             onStart()
         } else {
             permissionDenied = true
         }
     }
+    var controlsHeight by remember { mutableStateOf(0.dp) }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Activity type", style = MaterialTheme.typography.titleMedium)
-        ActivityTypePicker(
-            selected = selectedType,
-            onSelect = onTypeSelected,
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-        )
-        if (permissionDenied) {
-            Text(
-                "Location permission is required to track activities.",
-                color = MaterialTheme.colorScheme.error,
-            )
-            TextButton(onClick = { context.openAppSettings() }) { Text("Open app settings") }
-        }
-        RoutePicker(routes, selectedRoute, units, onSelect = { onRouteSelected(it?.id) })
-        GearPicker(gear, selectedGear, units, onSelect = onGearSelected)
-        if (heartRateSensor != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.Favorite,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    "Heart rate from ${heartRateSensor.name}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Button(
-            onClick = {
-                val required = buildList {
-                    addAll(TrackingPermissions)
-                    if (heartRateSensor != null) add(Manifest.permission.BLUETOOTH_CONNECT)
-                    // Optional: tracking starts without it, just without steps.
-                    if (selectedType.countsSteps) add(Manifest.permission.ACTIVITY_RECOGNITION)
-                }
-                val missing = required.filter {
-                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-                }
-                if (missing.isEmpty()) onStart() else launcher.launch(missing.toTypedArray())
+    Box(Modifier.fillMaxSize()) {
+        RouteMap(
+            points = emptyList(),
+            style = settings.mapStyle,
+            // Show the whole route when one is picked, otherwise where the user is.
+            followLatest = selectedRoute == null,
+            modifier = Modifier.fillMaxSize(),
+            plannedRoute = selectedRoute?.points.orEmpty(),
+            edgeToEdge = true,
+            fitRequest = selectedRoute?.id?.hashCode() ?: 0,
+            position = lastKnown?.let {
+                AccuracyCircle(LatLon(it.latitude, it.longitude), if (it.hasAccuracy()) it.accuracy.toDouble() else 0.0)
             },
-            modifier = Modifier.fillMaxWidth().height(64.dp),
+            emptyText = "Pick a route to see it here. Your track is drawn once you start.",
+            overlayPadding = PaddingValues(bottom = controlsHeight),
+        )
+        FloatingMenuButton(menu, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp))
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .measureHeight { controlsHeight = it }
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-            Spacer(Modifier.size(8.dp))
-            Text("Start ${selectedType.label}", style = MaterialTheme.typography.titleMedium)
+            ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = floatingColor())) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActivityTypeField(selected = selectedType, onClick = onPickType)
+                    RoutePicker(routes, routes.firstOrNull { it.id == selectedRouteId }, settings.units, onSelect = { onRouteSelected(it?.id) })
+                    GearPicker(gear, selectedGear, settings.units, onSelect = onGearSelected)
+                    if (heartRateSensor != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.Favorite,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                "Heart rate from ${heartRateSensor.name}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (permissionDenied) {
+                        Text(
+                            "Location permission is required to track activities.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = { context.openAppSettings() }) { Text("Open app settings") }
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    val required = buildList {
+                        addAll(TrackingPermissions)
+                        if (heartRateSensor != null) add(Manifest.permission.BLUETOOTH_CONNECT)
+                        // Optional: tracking starts without it, just without steps.
+                        if (selectedType.countsSteps) add(Manifest.permission.ACTIVITY_RECOGNITION)
+                    }
+                    val missing = required.filter {
+                        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missing.isEmpty()) onStart() else launcher.launch(missing.toTypedArray())
+                },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Start ${selectedType.label}", style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }
@@ -252,10 +309,10 @@ private fun StartContent(
 private fun ActiveContent(
     state: TrackingState.Active,
     settings: AppSettings,
+    menu: List<MenuAction>,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val now by produceState(SystemClock.elapsedRealtime()) {
         while (true) {
@@ -266,6 +323,7 @@ private fun ActiveContent(
     val elapsed = state.elapsedMs(now)
     val calories = state.calories(now)
     var confirmStop by remember { mutableStateOf(false) }
+    var controlsHeight by remember { mutableStateOf(0.dp) }
 
     val view = LocalView.current
     DisposableEffect(settings.keepScreenOn) {
@@ -273,11 +331,101 @@ private fun ActiveContent(
         onDispose { view.keepScreenOn = false }
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(state.type.icon, contentDescription = null)
+    Box(Modifier.fillMaxSize()) {
+        val fix = state.fix
+        RouteMap(
+            points = state.points,
+            style = settings.mapStyle,
+            followLatest = true,
+            modifier = Modifier.fillMaxSize(),
+            plannedRoute = state.route?.points.orEmpty(),
+            edgeToEdge = true,
+            position = fix?.let { AccuracyCircle(LatLon(it.latitude, it.longitude), (it.accuracyMeters ?: 0f).toDouble()) },
+            emptyText = if (state.paused) "Paused" else "Waiting for GPS…",
+            overlayPadding = PaddingValues(bottom = controlsHeight),
+        )
+        Column(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                ElevatedCard(
+                    Modifier.weight(1f),
+                    colors = CardDefaults.elevatedCardColors(containerColor = floatingColor()),
+                ) {
+                    LiveStats(state, settings, elapsed, calories)
+                }
+                if (menu.isNotEmpty()) {
+                    Spacer(Modifier.size(8.dp))
+                    FloatingMenuButton(menu)
+                }
+            }
+            if (settings.showGpsDetails && !state.paused) {
+                GpsDetailsOverlay(rows = GpsInfo.rows(fix, state.satellites, settings.units, now))
+            }
+        }
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .measureHeight { controlsHeight = it }
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val tonalElevation = ButtonDefaults.filledTonalButtonElevation(defaultElevation = 6.dp)
+            if (state.paused) {
+                FilledTonalButton(onClick = onResume, modifier = Modifier.weight(1f).height(56.dp), elevation = tonalElevation) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Resume")
+                }
+            } else {
+                FilledTonalButton(onClick = onPause, modifier = Modifier.weight(1f).height(56.dp), elevation = tonalElevation) {
+                    Icon(Icons.Filled.Pause, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Pause")
+                }
+            }
+            Button(
+                onClick = { confirmStop = true },
+                modifier = Modifier.weight(1f).height(56.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+            ) {
+                Icon(Icons.Filled.Stop, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Finish")
+            }
+        }
+    }
+
+    if (confirmStop) {
+        AlertDialog(
+            onDismissRequest = { confirmStop = false },
+            title = { Text("Finish activity?") },
+            text = { Text("The activity will be saved and tracking stops.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmStop = false
+                    onStop()
+                }) { Text("Finish") }
+            },
+            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Time, distance and the other live numbers, in the card floating at the top of the map. */
+@Composable
+private fun LiveStats(state: TrackingState.Active, settings: AppSettings, elapsed: Long, calories: Double) {
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(state.type.icon, contentDescription = null, Modifier.size(20.dp))
             Spacer(Modifier.size(8.dp))
-            Text(state.type.label, style = MaterialTheme.typography.titleMedium)
+            Text(state.type.label, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.weight(1f))
             val accuracy = state.lastAccuracy
             Text(
@@ -293,7 +441,7 @@ private fun ActiveContent(
         }
         Text(
             Formatters.duration(elapsed),
-            style = MaterialTheme.typography.displayLarge,
+            style = MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
@@ -320,66 +468,9 @@ private fun ActiveContent(
                 Stat("Water loss", Formatters.water(Energy.waterMl(calories), settings.units)),
             ),
         )
-        state.route?.let { route -> RouteProgressLine(route, state.points.lastOrNull(), settings.units) }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            val fix = state.fix
-            RouteMap(
-                points = state.points,
-                style = settings.mapStyle,
-                followLatest = true,
-                modifier = Modifier.fillMaxSize(),
-                plannedRoute = state.route?.points.orEmpty(),
-                position = fix?.let { AccuracyCircle(LatLon(it.latitude, it.longitude), (it.accuracyMeters ?: 0f).toDouble()) },
-            )
-            if (settings.showGpsDetails && !state.paused) {
-                GpsDetailsOverlay(
-                    rows = GpsInfo.rows(fix, state.satellites, settings.units, now),
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                )
-            }
+        state.route?.let { route ->
+            Box(Modifier.padding(horizontal = 12.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.paused) {
-                FilledTonalButton(onClick = onResume, modifier = Modifier.weight(1f).height(56.dp)) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("Resume")
-                }
-            } else {
-                FilledTonalButton(onClick = onPause, modifier = Modifier.weight(1f).height(56.dp)) {
-                    Icon(Icons.Filled.Pause, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("Pause")
-                }
-            }
-            Button(
-                onClick = { confirmStop = true },
-                modifier = Modifier.weight(1f).height(56.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            ) {
-                Icon(Icons.Filled.Stop, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
-                Text("Finish")
-            }
-        }
-    }
-
-    if (confirmStop) {
-        AlertDialog(
-            onDismissRequest = { confirmStop = false },
-            title = { Text("Finish activity?") },
-            text = { Text("The activity will be saved and tracking stops.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmStop = false
-                    onStop()
-                }) { Text("Finish") }
-            },
-            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
-        )
     }
 }
 

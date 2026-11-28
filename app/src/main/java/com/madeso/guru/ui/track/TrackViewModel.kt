@@ -8,10 +8,12 @@ import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -45,6 +48,12 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     val selectedGear: StateFlow<Set<Long>> = handle.getStateFlow(KEY_GEAR, LongArray(0))
         .map { it.toSet() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty())
+
+    /** The route to follow, for showing it on the map before starting. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val selectedRoute: StateFlow<PlannedRoute?> = selectedRouteId
+        .mapLatest { id -> id?.let { app.container.routeRepository.get(it) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _message = MutableStateFlow<String?>(null)
 

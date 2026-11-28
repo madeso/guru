@@ -4,6 +4,7 @@ import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,7 +76,8 @@ internal val PlannedRouteColor = Color(0xB3EF6C00)
  * A non-[interactive] map can't be panned or zoomed. [edgeToEdge] maps are drawn without rounded
  * corners and keep their content clear of the system bars. Changing [fitRequest] zooms the map back
  * to the whole route. [position] draws the current position with its accuracy circle; a following map
- * centers on it.
+ * centers on it. [emptyText] is shown by the simple map when there is nothing to draw, and
+ * [overlayPadding] keeps the tile attribution clear of controls floating over the map.
  */
 @Composable
 fun RouteMap(
@@ -87,10 +90,22 @@ fun RouteMap(
     edgeToEdge: Boolean = false,
     fitRequest: Int = 0,
     position: AccuracyCircle? = null,
+    emptyText: String = "No GPS points yet",
+    overlayPadding: PaddingValues = PaddingValues(),
 ) {
     when (style) {
-        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position)
-        MapStyle.OSM -> OsmRouteMap(points, followLatest, modifier, plannedRoute, interactive, edgeToEdge, fitRequest, position)
+        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position, emptyText)
+        MapStyle.OSM -> OsmRouteMap(
+            points,
+            followLatest,
+            modifier,
+            plannedRoute,
+            interactive,
+            edgeToEdge,
+            fitRequest,
+            position,
+            overlayPadding,
+        )
     }
 }
 
@@ -106,6 +121,7 @@ fun CanvasRouteMap(
     plannedRoute: List<LatLon> = emptyList(),
     edgeToEdge: Boolean = false,
     position: AccuracyCircle? = null,
+    emptyText: String = "No GPS points yet",
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
     val positionColor = MaterialTheme.colorScheme.primary
@@ -115,8 +131,9 @@ fun CanvasRouteMap(
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (points.isEmpty() && plannedRoute.isEmpty() && position == null) {
             Text(
-                "No GPS points yet",
-                Modifier.align(Alignment.Center),
+                emptyText,
+                Modifier.align(Alignment.Center).padding(24.dp),
+                textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             return@Box
@@ -236,12 +253,16 @@ internal fun AttributedMap(
     mapView: MapView,
     modifier: Modifier,
     edgeToEdge: Boolean = false,
+    overlayPadding: PaddingValues = PaddingValues(),
     update: (MapView) -> Unit,
 ) {
     Box(modifier.clip(if (edgeToEdge) RectangleShape else MapShape)) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize(), update = update)
         MapAttribution(
-            Modifier.align(Alignment.BottomEnd).then(if (edgeToEdge) Modifier.navigationBarsPadding() else Modifier),
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(overlayPadding)
+                .then(if (edgeToEdge) Modifier.navigationBarsPadding() else Modifier),
         )
     }
 }
@@ -303,6 +324,7 @@ fun OsmRouteMap(
     edgeToEdge: Boolean = false,
     fitRequest: Int = 0,
     position: AccuracyCircle? = null,
+    overlayPadding: PaddingValues = PaddingValues(),
 ) {
     val mapView = rememberMapView()
     val positionColor = MaterialTheme.colorScheme.primary.toArgb()
@@ -314,7 +336,7 @@ fun OsmRouteMap(
         mapView.isClickable = interactive
     }
 
-    AttributedMap(mapView, modifier, edgeToEdge) { view ->
+    AttributedMap(mapView, modifier, edgeToEdge, overlayPadding) { view ->
         view.overlays.clear()
         if (plannedRoute.isNotEmpty()) {
             view.overlays.add(

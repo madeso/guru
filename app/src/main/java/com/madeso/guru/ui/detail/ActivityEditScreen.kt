@@ -29,15 +29,19 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.gear.GearPicker
-import com.madeso.guru.ui.track.ActivityTypePicker
+import com.madeso.guru.ui.track.ActivityTypeField
+import com.madeso.guru.ui.track.ActivityTypePick
+import com.madeso.guru.ui.track.PickedActivityTypeEffect
 import kotlinx.coroutines.launch
 
 /** Edits a finished activity's type and gear; opened from the activity detail menu. */
 @Composable
 fun ActivityEditScreen(
     onDone: () -> Unit,
+    typePick: ActivityTypePick = ActivityTypePick.None,
     viewModel: ActivityEditViewModel = viewModel(factory = ActivityEditViewModel.Factory),
 ) {
+    PickedActivityTypeEffect(typePick, viewModel::selectType)
     val activity by viewModel.activity.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val gear by viewModel.selectableGear.collectAsStateWithLifecycle()
@@ -77,8 +81,7 @@ fun ActivityEditScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(formatDateTime(current.startTime), style = MaterialTheme.typography.titleMedium)
-            Text("Activity type", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            ActivityTypePicker(selected = type, onSelect = viewModel::selectType)
+            ActivityTypeField(selected = type, onClick = { typePick.open(type) })
             if (type != current.type) {
                 Text(
                     "Calories are estimated again for the new type.",
