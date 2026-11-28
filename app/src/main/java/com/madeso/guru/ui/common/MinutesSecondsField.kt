@@ -39,53 +39,86 @@ fun MinutesSecondsField(
     modifier: Modifier = Modifier,
     error: String? = null,
     lastField: Boolean = false,
+) = TwoUnitField(label, value, onChange, modifier, error, lastField, TimePart("m", "minutes", digits = 4), TimePart("s", "seconds", max = 59))
+
+/** A time of day entered as "[ ] h [ ] m", like [MinutesSecondsField]; [value] and [onChange] use "h:mm" text. */
+@Composable
+fun HoursMinutesField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    lastField: Boolean = false,
+) = TwoUnitField(label, value, onChange, modifier, error, lastField, TimePart("h", "hours", max = 23), TimePart("m", "minutes", max = 59))
+
+private class TimePart(val symbol: String, val name: String, val digits: Int = 2, val max: Int? = null) {
+    fun tooHigh(text: String) = max != null && text.isNotEmpty() && (text.toIntOrNull() ?: Int.MAX_VALUE) > max
+    val tooHighMessage get() = "${name.replaceFirstChar(Char::uppercase)} go up to $max"
+}
+
+@Composable
+private fun TwoUnitField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier,
+    error: String?,
+    lastField: Boolean,
+    first: TimePart,
+    second: TimePart,
 ) {
-    // The boxes keep what was typed (an empty seconds box stays empty); outside changes, such as stepping to
+    // The boxes keep what was typed (an empty second box stays empty); outside changes, such as stepping to
     // another section, replace it.
-    var minutes by remember { mutableStateOf(MinutesSeconds.split(value).first) }
-    var seconds by remember { mutableStateOf(MinutesSeconds.split(value).second) }
+    var a by remember { mutableStateOf(MinutesSeconds.split(value).first) }
+    var b by remember { mutableStateOf(MinutesSeconds.split(value).second) }
     LaunchedEffect(value) {
-        if (value != MinutesSeconds.join(minutes, seconds)) {
-            val (m, s) = MinutesSeconds.split(value)
-            minutes = m
-            seconds = s
+        if (value != MinutesSeconds.join(a, b)) {
+            val (x, y) = MinutesSeconds.split(value)
+            a = x
+            b = y
         }
     }
-    val secondsError = !MinutesSeconds.secondsValid(seconds)
+    val firstError = first.tooHigh(a)
+    val secondError = second.tooHigh(b)
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 4.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(
-                minutes,
+                a,
                 { text ->
-                    minutes = text.filter(Char::isDigit).take(4)
-                    onChange(MinutesSeconds.join(minutes, seconds))
+                    a = text.filter(Char::isDigit).take(first.digits)
+                    onChange(MinutesSeconds.join(a, b))
                 },
-                isError = error != null,
+                isError = error != null || firstError,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "$label, minutes" },
+                modifier = Modifier.weight(1f).semantics { contentDescription = "$label, ${first.name}" },
             )
-            Text("m", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 8.dp))
+            Text(first.symbol, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 8.dp))
             OutlinedTextField(
-                seconds,
+                b,
                 { text ->
-                    seconds = text.filter(Char::isDigit).take(2)
-                    onChange(MinutesSeconds.join(minutes, seconds))
+                    b = text.filter(Char::isDigit).take(second.digits)
+                    onChange(MinutesSeconds.join(a, b))
                 },
-                isError = error != null || secondsError,
+                isError = error != null || secondError,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.NumberPassword,
                     imeAction = if (lastField) ImeAction.Done else ImeAction.Next,
                 ),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "$label, seconds" },
+                modifier = Modifier.weight(1f).semantics { contentDescription = "$label, ${second.name}" },
             )
-            Text("s", style = MaterialTheme.typography.titleMedium)
+            Text(second.symbol, style = MaterialTheme.typography.titleMedium)
         }
-        val message = if (secondsError) "Seconds go up to 59" else error
+        val message = when {
+            firstError -> first.tooHighMessage
+            secondError -> second.tooHighMessage
+            else -> error
+        }
         if (message != null) {
             Text(
                 message,
@@ -104,6 +137,7 @@ private fun MinutesSecondsFieldPreview() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             MinutesSecondsField("Time", "1:30", {})
             MinutesSecondsField("Fastest pace (/km)", "4:75", {})
+            HoursMinutesField("Time (optional)", "7:30", {}, lastField = true)
         }
     }
 }

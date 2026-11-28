@@ -47,6 +47,7 @@ import com.madeso.guru.domain.EventSchedule
 import com.madeso.guru.domain.PlanEvent
 import com.madeso.guru.domain.Plans
 import com.madeso.guru.ui.common.BackTopBar
+import com.madeso.guru.ui.common.HoursMinutesField
 import com.madeso.guru.ui.common.MenuAction
 import com.madeso.guru.ui.intervals.IntervalBar
 import com.madeso.guru.ui.track.ActivityTypeField
@@ -111,7 +112,7 @@ fun PlanEventEditorScreen(
                 TextButton(
                     onClick = {
                         scope.launch {
-                            if (viewModel.save()) onDone() else Toast.makeText(context, "Enter the time as hh:mm", Toast.LENGTH_SHORT).show()
+                            if (viewModel.save()) onDone() else Toast.makeText(context, "Enter a valid time of day", Toast.LENGTH_SHORT).show()
                         }
                     },
                     enabled = !onDay || viewModel.timeValid(),
@@ -147,14 +148,13 @@ fun PlanEventEditorScreen(
                         FilterChip(selected = day == d.value, onClick = { viewModel.setDay(d.value) }, label = { Text(d.getDisplayName(TextStyle.SHORT, locale)) })
                     }
                 }
-                OutlinedTextField(
+                HoursMinutesField(
+                    "Time (optional)",
                     time,
                     viewModel::setTime,
-                    label = { Text("Time (optional)") },
-                    placeholder = { Text("07:30") },
-                    isError = !viewModel.timeValid(),
-                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    error = if (viewModel.timeValid()) null else "Enter a time of day such as 7 h 30 m",
+                    lastField = true,
                 )
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
