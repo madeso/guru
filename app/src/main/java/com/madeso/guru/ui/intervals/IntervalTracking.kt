@@ -60,30 +60,42 @@ fun IntervalPicker(plans: List<IntervalPlan>, selected: IntervalPlan?, onSelect:
                 }
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("None") }, onClick = {
-                onSelect(null)
-                expanded = false
-            })
-            for (plan in plans) {
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(plan.name)
-                            IntervalBar(plan.sections.map { it.color to it.goal }, Modifier.padding(top = 4.dp).size(width = 200.dp, height = 6.dp))
-                        }
-                    },
-                    onClick = {
-                        onSelect(plan.id)
-                        expanded = false
-                    },
-                )
-            }
-            DropdownMenuItem(text = { Text("Manage intervals…") }, onClick = {
-                expanded = false
-                onManage()
-            })
+        IntervalMenu(expanded, { expanded = false }, plans, onSelect, onManage)
+    }
+}
+
+/** Dropdown of interval [plans] with None first and Manage intervals last. */
+@Composable
+fun IntervalMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    plans: List<IntervalPlan>,
+    onSelect: (Long?) -> Unit,
+    onManage: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text("None") }, onClick = {
+            onSelect(null)
+            onDismiss()
+        })
+        for (plan in plans) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(plan.name)
+                        IntervalBar(plan.sections.map { it.color to it.goal }, Modifier.padding(top = 4.dp).size(width = 200.dp, height = 6.dp))
+                    }
+                },
+                onClick = {
+                    onSelect(plan.id)
+                    onDismiss()
+                },
+            )
         }
+        DropdownMenuItem(text = { Text("Manage intervals…") }, onClick = {
+            onDismiss()
+            onManage()
+        })
     }
 }
 

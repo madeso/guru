@@ -80,13 +80,18 @@ import com.madeso.guru.ui.sync.SyncRunViewModel
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.ui.track.ActivityTypePickerScreen
+import com.madeso.guru.ui.track.StartOptionsScreen
 import com.madeso.guru.ui.track.TrackScreen
+import com.madeso.guru.ui.track.TrackViewModel
 import com.madeso.guru.ui.track.rememberActivityTypePick
 import com.madeso.guru.ui.track.returnPickedActivityType
 import com.madeso.guru.ui.troubleshooting.TroubleshootingScreen
 
 object Routes {
     const val TRACK = "track"
+
+    /** Every start option, editing the view model of the [TRACK] entry below it. */
+    const val START_OPTIONS = "track/options"
     const val ACTIVITIES = "activities"
     const val SETTINGS = "settings"
     const val ARG_SECTION = "section"
@@ -262,6 +267,17 @@ fun GuruApp(
                     typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
                     onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
                     onOpenPlans = { navController.navigate(Routes.PLANS) },
+                    onOpenStartOptions = { navController.navigate(Routes.START_OPTIONS) },
+                )
+            }
+            composable(Routes.START_OPTIONS) { entry ->
+                // Track's entry holds the selections being made.
+                val track = remember(entry) { navController.getBackStackEntry(Routes.TRACK) }
+                StartOptionsScreen(
+                    viewModel = viewModel(track, factory = TrackViewModel.Factory),
+                    onBack = { navController.popBackStack() },
+                    onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
+                    typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
                 )
             }
             composable(Routes.INTERVAL_SECTION, arguments = listOf(navArgument("key") { type = NavType.LongType; defaultValue = 0L })) { entry ->

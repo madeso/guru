@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Route
@@ -100,9 +99,7 @@ import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 import com.madeso.guru.ui.common.TopBarMenu
 import com.madeso.guru.ui.common.icon
-import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.intervals.IntervalCard
-import com.madeso.guru.ui.intervals.IntervalPicker
 import com.madeso.guru.ui.map.AccuracyCircle
 import com.madeso.guru.ui.map.RouteMap
 import com.madeso.guru.ui.plans.PlanEventChip
@@ -127,6 +124,7 @@ fun TrackScreen(
     onSavePreset: (ActivityType, routeId: Long?, gearIds: Set<Long>) -> Unit,
     onOpenIntervals: () -> Unit = {},
     onOpenPlans: () -> Unit = {},
+    onOpenStartOptions: () -> Unit = {},
     typePick: ActivityTypePick = ActivityTypePick.None,
     viewModel: TrackViewModel = viewModel(factory = TrackViewModel.Factory),
 ) {
@@ -194,6 +192,7 @@ fun TrackScreen(
             onOpenIntervals = onOpenIntervals,
             onGearSelected = viewModel::setSelectedGear,
             onCountdownSelected = viewModel::setStartCountdownSeconds,
+            onOpenOptions = onOpenStartOptions,
             settings = settings,
             menu = menu,
         )
@@ -250,6 +249,7 @@ private fun StartContent(
     onClearPlanEvent: () -> Unit,
     onGearSelected: (Set<Long>) -> Unit,
     onCountdownSelected: (Int) -> Unit,
+    onOpenOptions: () -> Unit,
     settings: AppSettings,
     menu: List<MenuAction>,
 ) {
@@ -339,45 +339,34 @@ private fun StartContent(
                 return@Column
             }
             ElevatedCard(Modifier.fillMaxWidth(), colors = CardDefaults.elevatedCardColors(containerColor = floatingColor())) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActivityTypeField(selected = selectedType, onClick = onPickType)
-                    RoutePicker(routes, routes.firstOrNull { it.id == selectedRouteId }, settings.units, onSelect = { onRouteSelected(it?.id) })
-                    planEvent?.let { PlanEventChip(it, onClear = onClearPlanEvent) }
-                    IntervalPicker(intervals, selectedInterval, onSelect = onIntervalSelected, onManage = onOpenIntervals)
-                    GearPicker(gear, selectedGear, settings.units, onSelect = onGearSelected)
-                    CountdownOptions(selected = countdownTotal, onSelect = onCountdownSelected)
-                    val homeWifis = settings.homeWifis
-                    if (settings.homeAgainEnabled && homeWifis.isNotEmpty()) {
-                        Text(
-                            "Home again: ${settings.homeAgainAction.label.lowercase()} on joining " +
-                                homeWifis.joinToString(" or ") { "\"$it\"" } + " " +
-                                "after ${settings.homeAgainMinutes} min",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (heartRateSensor != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Filled.Favorite,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.size(8.dp))
-                            Text(
-                                "Heart rate from ${heartRateSensor.name}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    planEvent?.let { PlanEventChip(it, onClear = onClearPlanEvent, modifier = Modifier.padding(horizontal = 4.dp)) }
+                    StartOptionsBar(
+                        type = selectedType,
+                        onPickType = onPickType,
+                        routes = routes,
+                        selectedRouteId = selectedRouteId,
+                        onRouteSelected = onRouteSelected,
+                        intervals = intervals,
+                        selectedInterval = selectedInterval,
+                        onIntervalSelected = onIntervalSelected,
+                        onOpenIntervals = onOpenIntervals,
+                        gear = gear,
+                        selectedGear = selectedGear,
+                        onGearSelected = onGearSelected,
+                        countdownSeconds = countdownTotal,
+                        onCountdownSelected = onCountdownSelected,
+                        units = settings.units,
+                        onMore = onOpenOptions,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
                     if (!notificationsAllowed) {
                         Text(
                             "Notifications are off, so there is no tracking notification to pause or stop from " +
                                 "outside the app.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
                         if (notificationsRefused) {
                             TextButton(onClick = { context.openAppSettings() }) { Text("Allow in app settings") }
@@ -391,6 +380,7 @@ private fun StartContent(
                         Text(
                             "Location permission is required to track activities.",
                             color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
                         TextButton(onClick = { context.openAppSettings() }) { Text("Open app settings") }
                     }
@@ -410,12 +400,18 @@ private fun StartContent(
                     }
                     if (missing.isEmpty()) begin() else launcher.launch(missing.toTypedArray())
                 },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
-                Text("Start ${selectedType.label}", style = MaterialTheme.typography.titleMedium)
+                val route = routes.firstOrNull { it.id == selectedRouteId }
+                Text(
+                    if (route == null) "Start ${selectedType.label}" else "Start ${selectedType.label} following ${route.name}",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -95,23 +95,35 @@ fun RoutePicker(
                 }
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        RouteMenu(expanded, { expanded = false }, routes, units, onSelect)
+    }
+}
+
+/** Dropdown of [routes] to follow, with None first. */
+@Composable
+fun RouteMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    routes: List<RouteEntity>,
+    units: UnitSystem,
+    onSelect: (RouteEntity?) -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text("None") },
+            onClick = {
+                onSelect(null)
+                onDismiss()
+            },
+        )
+        for (route in routes) {
             DropdownMenuItem(
-                text = { Text("None") },
+                text = { Text("${route.name} • ${Formatters.distance(route.distanceMeters, units)}") },
                 onClick = {
-                    onSelect(null)
-                    expanded = false
+                    onSelect(route)
+                    onDismiss()
                 },
             )
-            for (route in routes) {
-                DropdownMenuItem(
-                    text = { Text("${route.name} • ${Formatters.distance(route.distanceMeters, units)}") },
-                    onClick = {
-                        onSelect(route)
-                        expanded = false
-                    },
-                )
-            }
         }
     }
 }
