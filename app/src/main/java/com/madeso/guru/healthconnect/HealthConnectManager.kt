@@ -1,5 +1,6 @@
 package com.madeso.guru.healthconnect
 
+import com.madeso.guru.data.db.ActivityDuplicateEntity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -79,6 +80,7 @@ class HealthConnectManager(
     private val activityDao = database.activityDao()
     private val syncDao = database.healthSyncDao()
     private val runDao = database.syncRunDao()
+    private val duplicateDao = database.duplicateDao()
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
 
     /** Serializes exports, removals and imports so they never race on the same activity. */
@@ -337,12 +339,13 @@ class HealthConnectManager(
     private suspend fun importLocked(allHistory: Boolean, only: Set<String>?, run: RunRecorder): ImportResult {
         val granted = grantedPermissions()
         val (source, records) = readImportSource(allHistory, granted)
+        val hc = settings.current().healthConnect
+        val plan = HealthImport.plan(source, hc.duplicateRules, hc.preferredSourceApp, hc.skippedApps, hc.existingMatch)
+            .associateBy { it.session.id }
         val chosen = if (only != null) {
             source.sessions.filter { it.id in only && it.id !in source.knownIds && it.end > it.start }.map { it.id }.toSet()
         } else {
-            val hc = settings.current().healthConnect
-            HealthImport.plan(source, hc.duplicateRules, hc.preferredSourceApp, hc.skippedApps)
-                .filter { it.decision.imports }.map { it.session.id }.toSet()
+            plan.values.filter { it.decision.imports }.map { it.session.id }.toSet()
         }
         var imported = 0
         var routesNeedingConsent = 0
@@ -350,12 +353,23 @@ class HealthConnectManager(
             if (session.id !in chosen) continue
             val record = records.getValue(session.id)
             val result = storeSession(readSession(record, granted))
+            val duplicate = HealthImport.duplicateOf(plan.getValue(session.id), source, hc.duplicateRules)
+            if (duplicate != null) {
+                try {
+                    duplicateDao.insert(
+                        ActivityDuplicateEntity(result.activity.id, duplicate.activity.id, duplicate.overlapPercent, System.currentTimeMillis()),
+                    )
+                } catch (e: Exception) {
+                    // E.g. the other activity was deleted meanwhile; the import itself is fine.
+                    errorLog.record(SOURCE_IMPORT, e, details = "Marking activity  as a potential duplicate")
+                }
+            }
             run.add(
                 result.activity.id,
                 result.activity,
                 SyncAction.IMPORTED,
                 result.types,
-                result.note,
+                if (duplicate == null) result.note else " • potential duplicate (% overlap)",
                 warning = HealthSync.importWarning(record.exerciseType),
             )
             if (result.routeNeedsConsent) routesNeedingConsent++

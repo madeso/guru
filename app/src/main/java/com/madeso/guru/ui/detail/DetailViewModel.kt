@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.detail
 
+import com.madeso.guru.data.db.ActivityDuplicateEntity
 import android.net.Uri
 import androidx.health.connect.client.records.ExerciseRoute
 import androidx.lifecycle.SavedStateHandle
@@ -106,6 +107,16 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
         return container.routeRepository.save(null, name, listOf(track))
     }
 
+    /** Activities this one may duplicate, each with the other activity (null while loading or once gone). */
+    val duplicates: StateFlow<List<DuplicateLink>> = container.duplicates.observeFor(activityId)
+        .mapLatest { pairs ->
+            pairs.map { pair ->
+                val otherId = if (pair.activityId == activityId) pair.otherActivityId else pair.activityId
+                DuplicateLink(pair, container.activityRepository.get(otherId))
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val healthConnectAvailable: Boolean = container.healthConnect.isAvailable
 
     val healthSync: StateFlow<HealthSyncEntity?> = container.healthConnect.observeStatus(activityId)
@@ -157,3 +168,6 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
         val Factory = guruViewModelFactory { app, handle -> DetailViewModel(app, handle) }
     }
 }
+
+/** A potential duplicate pair seen from one of its activities, with the other one. */
+data class DuplicateLink(val pair: ActivityDuplicateEntity, val other: ActivityEntity?)

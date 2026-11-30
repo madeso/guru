@@ -156,6 +156,7 @@ fun HealthConnectScreen(
                     onSelect = viewModel::setPreferredSourceApp,
                 )
                 DuplicateRulesSetting(hc.duplicateRules, viewModel::setDuplicateRules)
+                if (hc.duplicateRules.enabled) ExistingMatchSetting(hc.existingMatch, viewModel::setExistingMatch)
                 if (hc.skippedApps.isNotEmpty()) {
                     Text("Skipped apps", style = MaterialTheme.typography.bodyLarge)
                     for (pkg in hc.skippedApps.sortedBy { viewModel.appLabel(it).lowercase() }) {

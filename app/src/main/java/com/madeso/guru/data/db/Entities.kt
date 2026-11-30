@@ -550,3 +550,56 @@ data class PlanWithDetails(
     @Relation(parentColumn = "id", entityColumn = "planId") val events: List<PlanEventEntity>,
     @Relation(parentColumn = "id", entityColumn = "planId") val logs: List<PlanEventLogEntity>,
 )
+
+/**
+ * Activity [activityId], imported from Health Connect, may be the same workout as [otherActivityId], which was
+ * already in Guru. Nothing is merged until the user compares them; dismissing deletes the row.
+ */
+@Entity(
+    tableName = "activity_duplicates",
+    primaryKeys = ["activityId", "otherActivityId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["activityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["otherActivityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("otherActivityId")],
+)
+data class ActivityDuplicateEntity(
+    val activityId: Long,
+    val otherActivityId: Long,
+    val overlapPercent: Int,
+    val foundAt: Long,
+)
+
+/**
+ * Health Connect workout [hcSessionId] that was merged into activity [activityId], so an import doesn't bring
+ * it back. Deleting the activity deletes the row, like the sync row of an imported activity.
+ */
+@Entity(
+    tableName = "merged_sessions",
+    foreignKeys = [
+        ForeignKey(
+            entity = ActivityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["activityId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("activityId")],
+)
+data class MergedSessionEntity(
+    @PrimaryKey val hcSessionId: String,
+    val activityId: Long,
+    val app: String?,
+    val mergedAt: Long,
+)

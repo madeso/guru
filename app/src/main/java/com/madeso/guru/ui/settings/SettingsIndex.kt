@@ -109,7 +109,7 @@ internal object SettingsIndex {
         ) + listOf(
             screen("Training plans", "Training", SettingsTarget.Plans, "plan", "5k", "weeks", "schedule"),
             screen("Start presets", "Training", SettingsTarget.Presets, "preset", "quick start"),
-            screen("Health Connect", "Sharing and data", SettingsTarget.HealthConnect, "sync", "import", "export", "google", "fitbit", "sync history"),
+            screen("Health Connect", "Sharing and data", SettingsTarget.HealthConnect, "sync", "import", "export", "google", "fitbit", "sync history", "duplicate", "merge", "potential duplicate", "already in guru"),
         ) + section(
             SettingsSection.DATA, "Sharing and data",
             s("Export all activities (GPX)", "backup", "gpx"),

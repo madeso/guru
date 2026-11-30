@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.health
 
+import com.madeso.guru.domain.ExistingMatch
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -128,6 +129,7 @@ fun HealthImportScreen(onBack: () -> Unit, viewModel: HealthImportViewModel = vi
                         RulesCard(
                             preview = preview,
                             onRules = viewModel::setDuplicateRules,
+                            onExistingMatch = viewModel::setExistingMatch,
                             onPreferred = viewModel::setPreferredSourceApp,
                             onSkip = viewModel::setAppSkipped,
                         )
@@ -164,9 +166,17 @@ fun HealthImportScreen(onBack: () -> Unit, viewModel: HealthImportViewModel = vi
 @Composable
 private fun Summary(plan: List<ImportPlanItem>) {
     val imported = plan.count { it.decision.imports }
+    val marked = plan.count { it.decision is ImportDecision.ImportAsDuplicate }
     val reasons = plan.filterNot { it.decision.imports }.groupingBy { skipReason(it.decision) }.eachCount()
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("${plan.size} workouts found, $imported will be imported", style = MaterialTheme.typography.titleMedium)
+        if (marked > 0) {
+            Text(
+                "$marked of them marked as potential duplicates of activities in Guru",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         for ((reason, count) in reasons) {
             Text("$count $reason", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -174,7 +184,7 @@ private fun Summary(plan: List<ImportPlanItem>) {
 }
 
 private fun skipReason(decision: ImportDecision): String = when (decision) {
-    ImportDecision.Import -> "imported"
+    ImportDecision.Import, is ImportDecision.ImportAsDuplicate -> "imported"
     ImportDecision.AlreadyInGuru -> "already in Guru"
     ImportDecision.Invalid -> "without a duration"
     ImportDecision.SkippedApp -> "from skipped apps"
@@ -186,6 +196,7 @@ private fun skipReason(decision: ImportDecision): String = when (decision) {
 private fun RulesCard(
     preview: ImportPreview,
     onRules: (DuplicateRules) -> Unit,
+    onExistingMatch: (ExistingMatch) -> Unit,
     onPreferred: (String?) -> Unit,
     onSkip: (packageName: String, skipped: Boolean) -> Unit,
 ) {
@@ -198,6 +209,7 @@ private fun RulesCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             DuplicateRulesSetting(preview.settings.duplicateRules, onRules)
+            if (preview.settings.duplicateRules.enabled) ExistingMatchSetting(preview.settings.existingMatch, onExistingMatch)
             if (preview.settings.duplicateRules.enabled) {
                 PreferredSourceSetting(preview.settings.preferredSourceApp, preview.apps.map { it.app }.distinct(), onPreferred)
             }
@@ -249,6 +261,12 @@ private fun SessionRow(item: ImportPlanItem) {
 
 private fun decisionText(decision: ImportDecision): String = when (decision) {
     ImportDecision.Import -> "Will be imported"
+    is ImportDecision.ImportAsDuplicate -> {
+        val activity = decision.activity
+        val from = if (activity.app == HealthImport.GURU_APP) "recorded in Guru" else "imported from ${activity.app}"
+        "Will be imported, marked as a potential duplicate of the ${activity.type.label.lowercase()} ${formatDateTime(activity.start)}, " +
+            "$from (${decision.overlapPercent}% overlap)"
+    }
     ImportDecision.AlreadyInGuru -> "Skipped: already in Guru"
     ImportDecision.Invalid -> "Skipped: it ends when it starts"
     ImportDecision.SkippedApp -> "Skipped: you skip this app"

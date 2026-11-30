@@ -38,6 +38,12 @@ data class DuplicateRules(
     }
 }
 
+/** What an import does with a workout that is the same as an activity already in Guru. Persisted by [name]. */
+enum class ExistingMatch(val label: String, val description: String) {
+    FLAG("Import and mark it", "Imported and marked as a potential duplicate, so you can compare and merge them"),
+    SKIP("Skip it", "Not imported"),
+}
+
 /** A Health Connect exercise session found by an import, before anything is stored. */
 data class ImportSession(
     val id: String,
@@ -83,6 +89,11 @@ sealed interface ImportDecision {
     /** Same workout as activity [activity] already in Guru. */
     data class SameAsActivity(val activity: ExistingActivity, val overlapPercent: Int) : ImportDecision
 
+    /** Imported, but marked as a potential duplicate of [activity] already in Guru, for the user to compare. */
+    data class ImportAsDuplicate(val activity: ExistingActivity, val overlapPercent: Int) : ImportDecision {
+        override val imports = true
+    }
+
     /** Same workout as session [sessionId] of another app, which is imported instead. */
     data class SameAsSession(val sessionId: String, val app: String, val overlapPercent: Int) : ImportDecision
 }
@@ -101,28 +112,39 @@ object HealthImport {
      * activity in Guru from another app is skipped; of the rest, sessions that are the same workout are grouped
      * and only the best of each group ([HealthSync.candidateOrder]) is imported. Sessions of the same app are
      * never the same workout, except Guru's own, which are copies of Guru's activities.
+     *
+     * With [existingMatch] [ExistingMatch.FLAG] a session that is the same as an activity in Guru is imported
+     * anyway (unless it is Guru's own copy) and marked as a potential duplicate of that activity.
      */
     fun plan(
         source: ImportSource,
         rules: DuplicateRules,
         preferredApp: String?,
         skippedPackages: Set<String>,
+        existingMatch: ExistingMatch = ExistingMatch.SKIP,
     ): List<ImportPlanItem> {
         val decisions = mutableMapOf<String, ImportDecision>()
         val candidates = mutableListOf<ImportSession>()
+        val matches = mutableMapOf<String, ImportDecision.ImportAsDuplicate>()
         for (session in source.sessions) {
             val own = session.packageName == source.ownPackage
-            val sameActivity = source.existing.firstOrNull {
-                (own || it.app != session.app) && rules.matches(session.start, session.end, it.start, it.end)
-            }
+            val sameActivity = matchingActivity(session, source, rules)
             decisions[session.id] = when {
                 session.id in source.knownIds -> ImportDecision.AlreadyInGuru
                 session.end <= session.start -> ImportDecision.Invalid
                 session.packageName in skippedPackages -> ImportDecision.SkippedApp
-                sameActivity != null -> ImportDecision.SameAsActivity(
+                sameActivity != null && (own || existingMatch == ExistingMatch.SKIP) -> ImportDecision.SameAsActivity(
                     sameActivity,
                     percent(rules.overlap(session.start, session.end, sameActivity.start, sameActivity.end)),
                 )
+                sameActivity != null -> {
+                    matches[session.id] = ImportDecision.ImportAsDuplicate(
+                        sameActivity,
+                        percent(rules.overlap(session.start, session.end, sameActivity.start, sameActivity.end)),
+                    )
+                    candidates += session
+                    continue
+                }
                 else -> {
                     candidates += session
                     continue
@@ -140,15 +162,41 @@ object HealthImport {
         val order = HealthSync.candidateOrder(preferredApp)
         for (group in groups) {
             val best = group.minWith { a, b -> order.compare(a.toCandidate(), b.toCandidate()) }
+            // The imported one stands for the whole group, so it is marked if any of them matched.
+            val match = (matches[best.id] ?: group.firstNotNullOfOrNull { matches[it.id] })
+                ?.let { it.copy(overlapPercent = percent(rules.overlap(best.start, best.end, it.activity.start, it.activity.end))) }
             for (session in group) {
                 decisions[session.id] = if (session === best) {
-                    ImportDecision.Import
+                    match ?: ImportDecision.Import
                 } else {
                     ImportDecision.SameAsSession(best.id, best.app, percent(rules.overlap(session.start, session.end, best.start, best.end)))
                 }
             }
         }
         return source.sessions.sortedBy { it.start }.map { ImportPlanItem(it, decisions.getValue(it.id)) }
+    }
+
+    /**
+     * The activity in Guru that [session] is the same workout as ([rules]), if any; activities imported from the
+     * session's own app never are, except for Guru's own sessions.
+     */
+    fun matchingActivity(session: ImportSession, source: ImportSource, rules: DuplicateRules): ExistingActivity? {
+        val own = session.packageName == source.ownPackage
+        return source.existing
+            .filter { (own || it.app != session.app) && rules.matches(session.start, session.end, it.start, it.end) }
+            .maxByOrNull { rules.overlap(session.start, session.end, it.start, it.end) }
+    }
+
+    /**
+     * The potential duplicate mark for an imported [session]: what [plan] decided, or else (for a session the
+     * user chose to import anyway) the activity it matches. Guru's own sessions are never marked.
+     */
+    fun duplicateOf(item: ImportPlanItem, source: ImportSource, rules: DuplicateRules): ImportDecision.ImportAsDuplicate? {
+        (item.decision as? ImportDecision.ImportAsDuplicate)?.let { return it }
+        val session = item.session
+        if (session.packageName == source.ownPackage) return null
+        val match = matchingActivity(session, source, rules) ?: return null
+        return ImportDecision.ImportAsDuplicate(match, percent(rules.overlap(session.start, session.end, match.start, match.end)))
     }
 
     /** Apps of [sessions] (Guru's own left out), with the skipped ones marked, by name. */

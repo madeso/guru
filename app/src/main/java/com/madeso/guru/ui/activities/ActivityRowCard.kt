@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.activities
 
+import com.madeso.guru.ui.duplicates.PotentialDuplicateChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,6 +99,7 @@ fun ActivityRowCard(
     units: UnitSystem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onDuplicate: (() -> Unit)? = null,
 ) {
     Card(modifier = modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -122,6 +124,7 @@ fun ActivityRowCard(
                         WeatherBadge(weather, units)
                     }
                 }
+                onDuplicate?.let { PotentialDuplicateChip(it) }
             }
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
                 display.topRight?.let { Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1) }

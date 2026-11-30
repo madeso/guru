@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.detail
 
+import com.madeso.guru.ui.duplicates.DuplicateCard
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -83,6 +84,7 @@ fun DetailScreen(
     onEdit: () -> Unit,
     onExport: () -> Unit = {},
     onOpenPlan: (Long) -> Unit = {},
+    onOpenDuplicate: (first: Long, second: Long) -> Unit = { _, _ -> },
     viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
 ) {
     val activity by viewModel.activity.collectAsStateWithLifecycle()
@@ -94,6 +96,7 @@ fun DetailScreen(
     val intervals by viewModel.intervals.collectAsStateWithLifecycle()
     val plan by viewModel.plan.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
+    val duplicates by viewModel.duplicates.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Health Connect asks the user before sharing another app's route; null means nothing was shared.
@@ -227,6 +230,9 @@ fun DetailScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             plan?.let { info -> ActivityPlanCard(info, onOpenPlan = { onOpenPlan(info.planId) }) }
+            for (link in duplicates) {
+                DuplicateCard(link, onCompare = { onOpenDuplicate(link.pair.otherActivityId, link.pair.activityId) })
+            }
             if (intervals.isNotEmpty()) IntervalTable(intervals, settings.units)
             WeatherCard(
                 weather = weather,

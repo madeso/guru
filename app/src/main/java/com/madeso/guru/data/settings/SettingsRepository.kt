@@ -1,5 +1,7 @@
 package com.madeso.guru.data.settings
 
+import com.madeso.guru.domain.ActivityMerge
+import com.madeso.guru.domain.ExistingMatch
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
@@ -89,6 +91,10 @@ data class HealthConnectSettings(
     val duplicateRules: DuplicateRules = DuplicateRules(),
     /** Package names of apps whose workouts are never imported. */
     val skippedApps: Set<String> = emptySet(),
+    /** What an import does with a workout that is the same as an activity already in Guru. */
+    val existingMatch: ExistingMatch = ExistingMatch.FLAG,
+    /** Line colours (ARGB) of the first and second activity on the duplicate compare screen. */
+    val compareColors: Pair<Int, Int> = ActivityMerge.DEFAULT_COLORS,
 )
 
 data class AppSettings(
@@ -287,6 +293,9 @@ class SettingsRepository(context: Context) {
         val HC_OVERLAP_BASIS = stringPreferencesKey("health_connect_overlap_basis")
         val HC_OVERLAP_PERCENT = intPreferencesKey("health_connect_overlap_percent")
         val HC_SKIPPED_APPS = stringSetPreferencesKey("health_connect_skipped_apps")
+        val HC_EXISTING_MATCH = stringPreferencesKey("health_connect_existing_match")
+        val COMPARE_COLOR_FIRST = intPreferencesKey("compare_color_first")
+        val COMPARE_COLOR_SECOND = intPreferencesKey("compare_color_second")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -385,6 +394,9 @@ class SettingsRepository(context: Context) {
                         .coerceIn(DuplicateRules.MIN_OVERLAP_PERCENT, 100),
                 ),
                 skippedApps = prefs[Keys.HC_SKIPPED_APPS].orEmpty(),
+                existingMatch = prefs[Keys.HC_EXISTING_MATCH].toEnum(ExistingMatch.FLAG),
+                compareColors = (prefs[Keys.COMPARE_COLOR_FIRST] ?: ActivityMerge.DEFAULT_COLORS.first) to
+                    (prefs[Keys.COMPARE_COLOR_SECOND] ?: ActivityMerge.DEFAULT_COLORS.second),
             ),
         )
     }
@@ -535,6 +547,12 @@ class SettingsRepository(context: Context) {
         it[Keys.HC_DUPLICATES] = value.enabled
         it[Keys.HC_OVERLAP_BASIS] = value.basis.name
         it[Keys.HC_OVERLAP_PERCENT] = value.minOverlapPercent
+    }
+    suspend fun setHealthConnectExistingMatch(value: ExistingMatch) =
+        dataStore.edit { it[Keys.HC_EXISTING_MATCH] = value.name }
+    suspend fun setCompareColors(first: Int, second: Int) = dataStore.edit {
+        it[Keys.COMPARE_COLOR_FIRST] = first
+        it[Keys.COMPARE_COLOR_SECOND] = second
     }
     suspend fun setHealthConnectAppSkipped(packageName: String, skipped: Boolean) = dataStore.edit {
         val current = it[Keys.HC_SKIPPED_APPS].orEmpty()

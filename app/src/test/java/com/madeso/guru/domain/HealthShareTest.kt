@@ -71,8 +71,9 @@ class HealthShareTest {
         rules: DuplicateRules = DuplicateRules(),
         preferredApp: String? = null,
         skipped: Set<String> = emptySet(),
+        existingMatch: ExistingMatch = ExistingMatch.SKIP,
     ): Map<String, ImportDecision> =
-        HealthImport.plan(ImportSource(sessions.toList(), existing, known, "pkg.Guru"), rules, preferredApp, skipped)
+        HealthImport.plan(ImportSource(sessions.toList(), existing, known, "pkg.Guru"), rules, preferredApp, skipped, existingMatch)
             .associate { it.session.id to it.decision }
 
     private fun imported(decisions: Map<String, ImportDecision>) = decisions.filterValues { it.imports }.keys
@@ -128,6 +129,39 @@ class HealthShareTest {
         assertEquals(setOf("long", "short"), imported(plan(long, short)))
         assertEquals(setOf("long"), imported(plan(long, short, rules = DuplicateRules(basis = OverlapBasis.SHORTER))))
         assertEquals(setOf("a", "b"), imported(plan(session("a", "A"), session("b", "B"), rules = DuplicateRules(enabled = false))))
+    }
+
+    @Test
+    fun flaggedMatchesAreImportedAndMarkedButGuruOwnSessionsAreNot() {
+        val recorded = ExistingActivity(1, ActivityType.RUN, 0, 3_600_000, HealthImport.GURU_APP)
+        val watch = session("watch", "Fitbit", start = 60_000)
+        val own = ImportSession("own", "pkg.Guru", "Guru", null, 0, null, 0, 3_600_000, RouteAvailability.NONE)
+        val decisions = plan(watch, own, existing = listOf(recorded), existingMatch = ExistingMatch.FLAG)
+        val marked = decisions["watch"] as ImportDecision.ImportAsDuplicate
+        assertEquals(1L, marked.activity.id)
+        assertEquals(98, marked.overlapPercent)
+        assertTrue(decisions["own"] is ImportDecision.SameAsActivity)
+    }
+
+    @Test
+    fun theImportedSessionOfAGroupInheritsAnotherMembersMatch() {
+        // Only the watch session overlaps the activity enough, but the phone one with the route is imported.
+        val recorded = ExistingActivity(1, ActivityType.RUN, 0, 1_500_000, HealthImport.GURU_APP)
+        val watch = session("watch", "Fitbit", end = 2_400_000)
+        val phone = session("phone", "Strava", RouteAvailability.POINTS, end = 3_000_000)
+        val decisions = plan(watch, phone, existing = listOf(recorded), existingMatch = ExistingMatch.FLAG)
+        assertEquals(setOf("phone"), imported(decisions))
+        assertEquals(50, (decisions["phone"] as ImportDecision.ImportAsDuplicate).overlapPercent)
+    }
+
+    @Test
+    fun duplicateOfFallsBackToADirectMatch() {
+        val recorded = ExistingActivity(1, ActivityType.RUN, 0, 3_600_000, HealthImport.GURU_APP)
+        val source = ImportSource(listOf(session("watch", "Fitbit")), listOf(recorded), emptySet(), "pkg.Guru")
+        val item = ImportPlanItem(source.sessions.single(), ImportDecision.Import)
+        assertEquals(1L, HealthImport.duplicateOf(item, source, DuplicateRules())?.activity?.id)
+        val own = ImportPlanItem(ImportSession("own", "pkg.Guru", "Guru", null, 0, null, 0, 3_600_000, RouteAvailability.NONE), ImportDecision.Import)
+        assertEquals(null, HealthImport.duplicateOf(own, source, DuplicateRules()))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.madeso.guru
 
+import com.madeso.guru.data.DuplicateRepository
 import android.app.Application
 import android.content.Context
 import com.madeso.guru.data.ActivityRepository
@@ -101,6 +102,7 @@ class AppContainer(context: Context) {
     val gpxImporter = GpxImporter(context.contentResolver, activityRepository, routeRepository, settingsRepository)
     val activityTransfer = ActivityTransferRepository(database, routeRepository)
     val healthConnect = HealthConnectManager(context, database, settingsRepository, errorLog)
+    val duplicates = DuplicateRepository(database, healthConnect, errorLog)
 }
 
 class GuruApplication : Application() {

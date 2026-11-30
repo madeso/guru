@@ -35,8 +35,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-/** One activity's track or one planned route on a [CollectionMap]. */
-data class MapLine(val id: Long, val points: List<LatLon>)
+/** One activity's track or one planned route on a [CollectionMap]; [color] overrides the map's colour. */
+data class MapLine(val id: Long, val points: List<LatLon>, val color: Color? = null)
 
 /**
  * Many tracks or routes on one map; tapping a line calls [onOpen] with its id. The map zooms to all lines
@@ -77,7 +77,7 @@ private fun OsmCollectionMap(lines: List<MapLine>, color: Color, onOpen: (Long) 
             view.overlays.add(
                 Polyline(view).apply {
                     setPoints(line.points.map { GeoPoint(it.latitude, it.longitude) })
-                    outlinePaint.color = color.toArgb()
+                    outlinePaint.color = (line.color ?: color).toArgb()
                     outlinePaint.strokeWidth = 12f
                     outlinePaint.strokeCap = Paint.Cap.ROUND
                     outlinePaint.strokeJoin = Paint.Join.ROUND
@@ -145,7 +145,7 @@ private fun CanvasCollectionMap(lines: List<MapLine>, color: Color, onOpen: (Lon
                     val o = project(p)
                     if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
                 }
-                drawPath(path, color.copy(alpha = 0.8f), style = stroke)
+                drawPath(path, (line.color ?: color).copy(alpha = 0.8f), style = stroke)
             }
         }
     }

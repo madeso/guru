@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.madeso.guru.domain.DuplicateRules
+import com.madeso.guru.domain.ExistingMatch
 import com.madeso.guru.domain.OverlapBasis
 import com.madeso.guru.ui.theme.GuruTheme
 import kotlin.math.roundToInt
@@ -72,6 +73,28 @@ fun DuplicateRulesSetting(rules: DuplicateRules, onChange: (DuplicateRules) -> U
             onValueChangeFinished = { onChange(rules.copy(minOverlapPercent = percent.roundToInt())) },
             valueRange = DuplicateRules.MIN_OVERLAP_PERCENT.toFloat()..100f,
             steps = (100 - DuplicateRules.MIN_OVERLAP_PERCENT) / 5 - 1,
+        )
+    }
+}
+
+/** What an import does with a workout that is the same as an activity already in Guru. */
+@Composable
+fun ExistingMatchSetting(selected: ExistingMatch, onSelect: (ExistingMatch) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("When it matches an activity already in Guru", style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            ExistingMatch.entries.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, ExistingMatch.entries.size),
+                ) { Text(option.label, maxLines = 1) }
+            }
+        }
+        Text(
+            selected.description + ". Guru's own copies in Health Connect are always skipped.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

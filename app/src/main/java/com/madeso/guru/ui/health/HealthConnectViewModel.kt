@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.health
 
+import com.madeso.guru.domain.ExistingMatch
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
@@ -58,6 +59,8 @@ class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
     fun setPreferredSourceApp(app: String?) = update { repo.setHealthConnectPreferredApp(app) }
 
     fun setDuplicateRules(rules: DuplicateRules) = update { repo.setHealthConnectDuplicateRules(rules) }
+
+    fun setExistingMatch(value: ExistingMatch) = update { repo.setHealthConnectExistingMatch(value) }
 
     fun setAppSkipped(packageName: String, skipped: Boolean) = update { repo.setHealthConnectAppSkipped(packageName, skipped) }
 

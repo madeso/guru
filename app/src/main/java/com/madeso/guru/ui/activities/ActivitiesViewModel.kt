@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.activities
 
+import com.madeso.guru.data.db.ActivityDuplicateEntity
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -71,7 +72,21 @@ class ActivitiesViewModel(
     routes: Flow<List<RouteEntity>>,
     private val handle: SavedStateHandle,
     plans: Flow<List<PlanWithDetails>> = flowOf(emptyList()),
+    duplicates: Flow<List<ActivityDuplicateEntity>> = flowOf(emptyList()),
 ) : ViewModel() {
+    /** Activity id to the (already in Guru, imported) pair it's marked as a potential duplicate in. */
+    val duplicates: StateFlow<Map<Long, Pair<Long, Long>>> = duplicates
+        .map { pairs ->
+            buildMap {
+                for (pair in pairs) {
+                    val ids = pair.otherActivityId to pair.activityId
+                    putIfAbsent(pair.activityId, ids)
+                    putIfAbsent(pair.otherActivityId, ids)
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Weather by activity id, for the list rows. */
     val weather: StateFlow<Map<Long, ActivityWeather>> = weatherRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -366,6 +381,7 @@ class ActivitiesViewModel(
                 app.container.routeRepository.observeAll(),
                 handle,
                 app.container.planRepository.observePlans(),
+                app.container.duplicates.observeAll(),
             )
         }
     }

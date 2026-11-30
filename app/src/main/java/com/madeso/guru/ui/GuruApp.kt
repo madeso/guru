@@ -1,5 +1,7 @@
 package com.madeso.guru.ui
 
+import com.madeso.guru.ui.duplicates.DuplicateCompareScreen
+import com.madeso.guru.ui.duplicates.DuplicateCompareViewModel
 import android.net.Uri
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.remember
@@ -156,6 +158,8 @@ object Routes {
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
 
     fun detail(id: Long) = "activity/$id"
+    const val DUPLICATE_COMPARE = "duplicates/{${DuplicateCompareViewModel.ARG_FIRST}}/{${DuplicateCompareViewModel.ARG_SECOND}}"
+    fun compareDuplicates(first: Long, second: Long) = "duplicates/$first/$second"
     fun forStartScreen(screen: StartScreen): String = when (screen) {
         StartScreen.TRACK, StartScreen.LAST_USED -> TRACK
         StartScreen.ROUTES -> ROUTES
@@ -398,6 +402,7 @@ fun GuruApp(
                     onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
                     onOpenDisplay = { navController.navigate(Routes.ACTIVITY_DISPLAY) },
                     onImportActivity = { navController.navigate(Routes.ACTIVITY_IMPORT) },
+                    onOpenDuplicate = { a, b -> navController.navigate(Routes.compareDuplicates(a, b)) },
                 )
             }
             composable(
@@ -536,6 +541,24 @@ fun GuruApp(
                     onEdit = { navController.navigate(Routes.editActivity(activityId)) },
                     onExport = { navController.navigate(Routes.exportActivity(activityId)) },
                     onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
+                    onOpenDuplicate = { a, b -> navController.navigate(Routes.compareDuplicates(a, b)) },
+                )
+            }
+            composable(
+                Routes.DUPLICATE_COMPARE,
+                arguments = listOf(
+                    navArgument(DuplicateCompareViewModel.ARG_FIRST) { type = NavType.LongType },
+                    navArgument(DuplicateCompareViewModel.ARG_SECOND) { type = NavType.LongType },
+                ),
+            ) {
+                DuplicateCompareScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
+                    onMerged = { kept ->
+                        navController.popBackStack()
+                        while (navController.currentDestination?.route == Routes.DETAIL) navController.popBackStack()
+                        navController.navigate(Routes.detail(kept))
+                    },
                 )
             }
             composable(

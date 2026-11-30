@@ -47,8 +47,10 @@ class Converters {
         PlanEntity::class,
         PlanEventEntity::class,
         PlanEventLogEntity::class,
+        ActivityDuplicateEntity::class,
+        MergedSessionEntity::class,
     ],
-    version = 23,
+    version = 24,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -71,6 +73,7 @@ class Converters {
         AutoMigration(from = 20, to = 21),
         AutoMigration(from = 21, to = 22),
         AutoMigration(from = 22, to = 23),
+        AutoMigration(from = 23, to = 24),
     ],
 )
 @TypeConverters(Converters::class)
@@ -86,6 +89,7 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun offlineAreaDao(): OfflineAreaDao
     abstract fun intervalDao(): IntervalDao
     abstract fun planDao(): PlanDao
+    abstract fun duplicateDao(): DuplicateDao
 
     companion object {
         fun create(context: Context): GuruDatabase =

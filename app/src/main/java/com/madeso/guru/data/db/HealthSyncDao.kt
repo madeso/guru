@@ -37,7 +37,7 @@ interface HealthSyncDao {
     @Query("SELECT COUNT(*) FROM health_connect_sync WHERE direction = 'IMPORTED'")
     fun observeImportedCount(): Flow<Int>
 
-    @Query("SELECT hcSessionId FROM health_connect_sync WHERE hcSessionId IS NOT NULL")
+    @Query("SELECT hcSessionId FROM health_connect_sync WHERE hcSessionId IS NOT NULL UNION SELECT hcSessionId FROM merged_sessions")
     suspend fun knownSessionIds(): List<String>
 
     /** Finished activities that have never been exported, or whose export failed. Imported ones are excluded. */

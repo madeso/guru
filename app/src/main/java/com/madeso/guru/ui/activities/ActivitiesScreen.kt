@@ -82,6 +82,7 @@ fun ActivitiesScreen(
     onOpenPlan: (Long) -> Unit = {},
     onOpenDisplay: () -> Unit = {},
     onImportActivity: () -> Unit = {},
+    onOpenDuplicate: (first: Long, second: Long) -> Unit = { _, _ -> },
     viewModel: ActivitiesViewModel = viewModel(factory = ActivitiesViewModel.Factory),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
@@ -97,6 +98,7 @@ fun ActivitiesScreen(
     val routeNames by viewModel.routeNames.collectAsStateWithLifecycle()
     val gearNames by viewModel.gearNames.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val duplicates by viewModel.duplicates.collectAsStateWithLifecycle()
     // Each row as configured in Settings → Activity list.
     val display: (ActivityEntity) -> RowDisplay = { activity ->
         rowDisplay(
@@ -235,6 +237,8 @@ fun ActivitiesScreen(
                         units = settings.units,
                         onOpenActivity = onOpenActivity,
                         modifier = Modifier.fillMaxSize(),
+                        duplicates = duplicates,
+                        onOpenDuplicate = onOpenDuplicate,
                     )
                 }
             }
@@ -297,6 +301,8 @@ private fun GroupedActivityList(
     units: UnitSystem,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    duplicates: Map<Long, Pair<Long, Long>> = emptyMap(),
+    onOpenDuplicate: (Long, Long) -> Unit = { _, _ -> },
 ) {
     val rows = remember(activities) {
         ActivityGroups.group(activities, ZoneId.systemDefault(), { it.startTime }, { it.distanceMeters })
@@ -338,6 +344,7 @@ private fun GroupedActivityList(
                         weather[row.item.id],
                         units,
                         onClick = { onOpenActivity(row.item.id) },
+                        onDuplicate = duplicates[row.item.id]?.let { (a, b) -> { onOpenDuplicate(a, b) } },
                     )
                 }
             }

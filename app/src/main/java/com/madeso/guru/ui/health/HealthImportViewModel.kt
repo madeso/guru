@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.health
 
+import com.madeso.guru.domain.ExistingMatch
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -53,7 +54,7 @@ class HealthImportViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
                 val data = result.getOrThrow()
                 ImportPreview(
                     loading = false,
-                    plan = HealthImport.plan(data, hc.duplicateRules, hc.preferredSourceApp, hc.skippedApps),
+                    plan = HealthImport.plan(data, hc.duplicateRules, hc.preferredSourceApp, hc.skippedApps, hc.existingMatch),
                     apps = HealthImport.apps(data, hc.skippedApps),
                     settings = hc,
                 )
@@ -73,6 +74,8 @@ class HealthImportViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
     fun setDuplicateRules(rules: DuplicateRules) = update { repo.setHealthConnectDuplicateRules(rules) }
 
     fun setPreferredSourceApp(app: String?) = update { repo.setHealthConnectPreferredApp(app) }
+
+    fun setExistingMatch(value: ExistingMatch) = update { repo.setHealthConnectExistingMatch(value) }
 
     fun setAppSkipped(packageName: String, skipped: Boolean) = update { repo.setHealthConnectAppSkipped(packageName, skipped) }
 
