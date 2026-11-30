@@ -153,4 +153,45 @@ class PlansTest {
         // Week 1: 8 × (60 s run + 90 s walk) between the warm-up and cool-down.
         assertEquals(18, template.weeks[0].single().sections.size)
     }
+
+    @Test
+    fun movedDay_showsSuggestion() {
+        val moved = EventSchedule.OnDay(DayOfWeek.TUESDAY, 7 * 60 + 30, suggested = DayOfWeek.MONDAY)
+        assertEquals("Tuesday 07:30 (suggested Monday)", Plans.scheduleText(moved, Locale.ENGLISH))
+        assertFalse(EventSchedule.OnDay(DayOfWeek.MONDAY).moved)
+    }
+
+    @Test
+    fun planDays_codecAndHelpers() {
+        val choices = mapOf(DayOfWeek.MONDAY to DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY to DayOfWeek.WEDNESDAY)
+        assertEquals("1=2", PlanDays.encode(choices))
+        assertNull(PlanDays.encode(mapOf(DayOfWeek.MONDAY to DayOfWeek.MONDAY)))
+        assertEquals(mapOf(DayOfWeek.MONDAY to DayOfWeek.TUESDAY, DayOfWeek.SUNDAY to DayOfWeek.SATURDAY), PlanDays.decode("1=2, 7=6,x=1,9=1"))
+        assertTrue(PlanDays.decode(null).isEmpty())
+        assertEquals(DayOfWeek.TUESDAY, PlanDays.dayFor(DayOfWeek.MONDAY, choices))
+        assertEquals(DayOfWeek.FRIDAY, PlanDays.dayFor(DayOfWeek.FRIDAY, choices))
+        val days = listOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY, DayOfWeek.MONDAY)
+        assertEquals(listOf(DayOfWeek.SUNDAY to 1, DayOfWeek.MONDAY to 2), PlanDays.suggested(days, DayOfWeek.SUNDAY))
+        assertEquals(listOf(DayOfWeek.MONDAY to 2, DayOfWeek.SUNDAY to 1), PlanDays.suggested(days, DayOfWeek.MONDAY))
+        val both = listOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.FRIDAY)
+        assertEquals(setOf(DayOfWeek.TUESDAY), PlanDays.sharedDays(both, choices))
+        assertTrue(PlanDays.sharedDays(both, emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun timesAWeek_groupedOnce() {
+        val today = start.plusDays(3)
+        val logs = listOf(EventLog(3, 0, PlanEventStatus.DONE, activityId = 1))
+        val groups = Plans.byEvent(Plans.occurrences(events, logs, start, today))
+        assertEquals(listOf(1L, 2L, 3L, 4L), groups.map { it.first().event.id })
+        val twiceGroup = groups[2]
+        assertEquals(listOf(0, 1), twiceGroup.map { it.index })
+        assertEquals(OccurrenceState.DUE, Plans.groupState(twiceGroup))
+        assertEquals(1, Plans.nextInGroup(twiceGroup).index)
+        val allDone = listOf(EventLog(3, 0, PlanEventStatus.DONE), EventLog(3, 1, PlanEventStatus.SKIPPED))
+        val doneGroup = Plans.byEvent(Plans.occurrences(events, allDone, start, today))[2]
+        assertEquals(OccurrenceState.DONE, Plans.groupState(doneGroup))
+        assertEquals(0, Plans.nextInGroup(doneGroup).index)
+        assertNull(Plans.groupState(Plans.byEvent(Plans.occurrences(events, emptyList(), null, today))[2]))
+    }
 }

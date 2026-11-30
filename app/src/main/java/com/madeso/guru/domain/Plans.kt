@@ -27,8 +27,13 @@ enum class OccurrenceState(val label: String) {
 
 /** When an event happens within its week. */
 sealed interface EventSchedule {
-    /** On [day], optionally at [timeMinutes] after midnight. */
-    data class OnDay(val day: DayOfWeek, val timeMinutes: Int? = null) : EventSchedule
+    /**
+     * On [day], optionally at [timeMinutes] after midnight. [suggested] is the plan's suggested day; [day] differs
+     * when the user picked another day for it on starting to follow the plan.
+     */
+    data class OnDay(val day: DayOfWeek, val timeMinutes: Int? = null, val suggested: DayOfWeek = day) : EventSchedule {
+        val moved: Boolean get() = day != suggested
+    }
 
     /** [times] times on any days of the week. */
     data class PerWeek(val times: Int) : EventSchedule
@@ -79,16 +84,19 @@ object Plans {
     fun occurrenceTitle(occurrence: Occurrence, locale: Locale): String =
         eventTitle(occurrence.event, locale) + if (occurrence.count > 1) " ${occurrence.index + 1}/${occurrence.count}" else ""
 
-    /** E.g. "Monday", "Monday 07:30", "Once a week" or "3 times a week". */
+    /** E.g. "Monday", "Tuesday 07:30 (suggested Monday)", "Once a week" or "3 times a week". */
     fun scheduleText(schedule: EventSchedule, locale: Locale): String = when (schedule) {
-        is EventSchedule.OnDay -> schedule.day.getDisplayName(TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) } +
-            (schedule.timeMinutes?.let { " " + formatTime(it) } ?: "")
+        is EventSchedule.OnDay -> dayName(schedule.day, locale) +
+            (schedule.timeMinutes?.let { " " + formatTime(it) } ?: "") +
+            (if (schedule.moved) " (suggested ${dayName(schedule.suggested, locale)})" else "")
         is EventSchedule.PerWeek -> when (schedule.times) {
             1 -> "Once a week"
             2 -> "Twice a week"
             else -> "${schedule.times} times a week"
         }
     }
+
+    fun dayName(day: DayOfWeek, locale: Locale): String = day.getDisplayName(TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
 
     fun formatTime(minutes: Int): String = String.format(Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60)
 
@@ -210,11 +218,66 @@ object Plans {
         )
     }
 
+    /**
+     * [occurrences] (as sorted by [occurrences]) with the ones of an event done N times a week together, so each
+     * event is shown once.
+     */
+    fun byEvent(occurrences: List<Occurrence>): List<List<Occurrence>> {
+        val groups = LinkedHashMap<Long, MutableList<Occurrence>>()
+        for (occurrence in occurrences) groups.getOrPut(occurrence.event.id) { mutableListOf() }.add(occurrence)
+        return groups.values.map { list -> list.sortedBy { it.index } }
+    }
+
+    /**
+     * The state to show for an event's [group] of occurrences: that of the first one still to do (or missed),
+     * otherwise done when any was done, otherwise skipped. Null when the plan isn't followed.
+     */
+    fun groupState(group: List<Occurrence>): OccurrenceState? {
+        if (group.isEmpty() || group.any { it.state == null }) return null
+        group.firstOrNull { it.state != OccurrenceState.DONE && it.state != OccurrenceState.SKIPPED }?.let { return it.state }
+        return if (group.any { it.state == OccurrenceState.DONE }) OccurrenceState.DONE else OccurrenceState.SKIPPED
+    }
+
+    /** The occurrence of [group] to act on first: the first open one, then the first missed, then the first. */
+    fun nextInGroup(group: List<Occurrence>): Occurrence =
+        group.firstOrNull { it.isOpen } ?: group.firstOrNull { it.state == OccurrenceState.MISSED } ?: group.first()
+
     /** Done and total occurrences of [week]. */
     fun weekProgress(occurrences: List<Occurrence>, week: Int): Pair<Int, Int> {
         val list = occurrences.filter { it.event.week == week }
         return list.count { it.state == OccurrenceState.DONE } to list.size
     }
+}
+
+/**
+ * The days a plan's events are done on: the plan suggests a weekday for each event on a day, and on starting to
+ * follow the user confirms each suggested weekday or moves it to another (all Monday events to Tuesday, say).
+ * Stored on the plan as e.g. "1=2,3=4", leaving out days that stay.
+ */
+object PlanDays {
+    fun encode(choices: Map<DayOfWeek, DayOfWeek>): String? =
+        choices.filter { (from, to) -> from != to }.entries.sortedBy { it.key }
+            .joinToString(",") { "${it.key.value}=${it.value.value}" }.ifEmpty { null }
+
+    fun decode(text: String?): Map<DayOfWeek, DayOfWeek> = text.orEmpty().split(',').mapNotNull { part ->
+        val numbers = part.split('=').takeIf { it.size == 2 }?.map { it.trim().toIntOrNull() } ?: return@mapNotNull null
+        val from = numbers[0]
+        val to = numbers[1]
+        if (from == null || to == null || from !in 1..7 || to !in 1..7) null else DayOfWeek.of(from) to DayOfWeek.of(to)
+    }.toMap()
+
+    /** The distinct [suggestedDays] (one per event on a day) with their number of events, in week order from [firstDay]. */
+    fun suggested(suggestedDays: List<DayOfWeek>, firstDay: DayOfWeek): List<Pair<DayOfWeek, Int>> =
+        suggestedDays.groupingBy { it }.eachCount().entries
+            .sortedBy { (it.key.value - firstDay.value + 7) % 7 }
+            .map { it.key to it.value }
+
+    /** The day [suggested] is done on with [choices]. */
+    fun dayFor(suggested: DayOfWeek, choices: Map<DayOfWeek, DayOfWeek>): DayOfWeek = choices[suggested] ?: suggested
+
+    /** Days more than one of the [suggested] days ends up on, so they get several workouts. */
+    fun sharedDays(suggested: Collection<DayOfWeek>, choices: Map<DayOfWeek, DayOfWeek>): Set<DayOfWeek> =
+        suggested.distinct().groupingBy { dayFor(it, choices) }.eachCount().filterValues { it > 1 }.keys
 }
 
 /** A followed plan, for the calendar. */

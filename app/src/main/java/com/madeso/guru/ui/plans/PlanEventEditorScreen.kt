@@ -136,7 +136,7 @@ fun PlanEventEditorScreen(
 
             Text("When", style = MaterialTheme.typography.titleSmall)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(true to "On a day", false to "Times a week").forEachIndexed { i, (value, label) ->
+                listOf(true to "Suggested day", false to "Times a week").forEachIndexed { i, (value, label) ->
                     SegmentedButton(selected = onDay == value, onClick = { viewModel.setOnDay(value) }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
                 }
             }
@@ -155,6 +155,11 @@ fun PlanEventEditorScreen(
                     modifier = Modifier.fillMaxWidth(),
                     error = if (viewModel.timeValid()) null else "Enter a time of day such as 7 h 30 m",
                     lastField = true,
+                )
+                Text(
+                    "A suggestion: when you start following the plan, you keep this day or move it, together with the plan's other workouts on this day.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

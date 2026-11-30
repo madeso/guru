@@ -482,6 +482,8 @@ data class PlanEntity(
     val startEpochDay: Long? = null,
     /** Offer today's events as start presets while following. */
     @ColumnInfo(defaultValue = "1") val autoPresets: Boolean = true,
+    /** Where suggested weekdays were moved when following, [com.madeso.guru.domain.PlanDays] encoded; null keeps them. */
+    val dayChoices: String? = null,
 )
 
 /**

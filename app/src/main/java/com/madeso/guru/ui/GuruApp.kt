@@ -56,6 +56,9 @@ import com.madeso.guru.ui.offline.DownloadAreaScreen
 import com.madeso.guru.ui.offline.OfflineMapsScreen
 import com.madeso.guru.ui.plans.PlanEventEditorScreen
 import com.madeso.guru.ui.plans.PlanEventEditorViewModel
+import com.madeso.guru.ui.plans.PlanExportScreen
+import com.madeso.guru.ui.plans.PlanExportViewModel
+import com.madeso.guru.ui.plans.PlanImportScreen
 import com.madeso.guru.ui.plans.PlanScreen
 import com.madeso.guru.ui.plans.PlanViewModel
 import com.madeso.guru.ui.plans.PlansScreen
@@ -124,6 +127,8 @@ object Routes {
     const val INTERVAL_SECTION = "intervals/section?key={key}"
     const val ACTIVITY_DISPLAY = "activities/display"
     const val PLAN = "plan/{${PlanViewModel.ARG_ID}}"
+    const val PLAN_EXPORT = "plan/{${PlanExportViewModel.ARG_ID}}/export"
+    const val PLAN_IMPORT = "plan-import"
     const val PLAN_EVENT = "plan-event?${PlanEventEditorViewModel.ARG_PLAN}={${PlanEventEditorViewModel.ARG_PLAN}}&" +
         "${PlanEventEditorViewModel.ARG_EVENT}={${PlanEventEditorViewModel.ARG_EVENT}}&" +
         "${PlanEventEditorViewModel.ARG_WEEK}={${PlanEventEditorViewModel.ARG_WEEK}}"
@@ -168,6 +173,7 @@ object Routes {
         "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id&${IntervalEditorViewModel.ARG_HIDDEN}=$hidden" +
             (name?.let { "&${IntervalEditorViewModel.ARG_NAME}=${Uri.encode(it)}" } ?: "")
     fun plan(id: Long) = "plan/$id"
+    fun exportPlan(id: Long) = "plan/$id/export"
     fun planEvent(planId: Long, eventId: Long, week: Int) =
         "plan-event?${PlanEventEditorViewModel.ARG_PLAN}=$planId&${PlanEventEditorViewModel.ARG_EVENT}=$eventId&${PlanEventEditorViewModel.ARG_WEEK}=$week"
     fun activityTypePicker(selected: ActivityType) = "activity-type?$ARG_SELECTED_TYPE=${selected.name}"
@@ -300,7 +306,20 @@ fun GuruApp(
                 )
             }
             composable(Routes.PLANS) {
-                PlansScreen(onBack = { navController.popBackStack() }, onOpen = { id -> navController.navigate(Routes.plan(id)) })
+                PlansScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpen = { id -> navController.navigate(Routes.plan(id)) },
+                    onImport = { navController.navigate(Routes.PLAN_IMPORT) },
+                )
+            }
+            composable(Routes.PLAN_IMPORT) {
+                PlanImportScreen(
+                    onBack = { navController.popBackStack() },
+                    onImported = { id -> navController.navigate(Routes.plan(id)) { popUpTo(Routes.PLAN_IMPORT) { inclusive = true } } },
+                )
+            }
+            composable(Routes.PLAN_EXPORT, arguments = listOf(navArgument(PlanExportViewModel.ARG_ID) { type = NavType.LongType })) {
+                PlanExportScreen(onBack = { navController.popBackStack() })
             }
             composable(Routes.PLAN, arguments = listOf(navArgument(PlanViewModel.ARG_ID) { type = NavType.LongType })) {
                 PlanScreen(
@@ -308,6 +327,7 @@ fun GuruApp(
                     onEditEvent = { planId, eventId, week -> navController.navigate(Routes.planEvent(planId, eventId, week)) },
                     onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
                     onStarted = { navController.goToTrack() },
+                    onExport = { id -> navController.navigate(Routes.exportPlan(id)) },
                 )
             }
             composable(

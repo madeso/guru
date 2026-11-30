@@ -105,7 +105,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         val repository = app.container.planRepository
         val event = repository.getEvent(ref.eventId) ?: return null
         val plan = repository.getPlan(event.planId)?.plan ?: return null
-        val domain = PlanRepository.toDomain(event)
+        val domain = PlanRepository.toDomain(event, PlanRepository.daysOf(plan))
         val count = (domain.schedule as? EventSchedule.PerWeek)?.times ?: 1
         val title = Plans.occurrenceTitle(Occurrence(domain, ref.occurrence, count, null, null, null, null), Locale.getDefault())
         return ref to "${plan.name} · Week ${event.week} · $title"

@@ -1,6 +1,14 @@
 package com.madeso.guru.ui.plans
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +76,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.data.settings.effectiveWeekStart
+import com.madeso.guru.domain.EventSchedule
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.PlanDays
 import com.madeso.guru.domain.Occurrence
 import com.madeso.guru.domain.OccurrenceState
 import com.madeso.guru.domain.PlanEventStatus
@@ -78,7 +89,9 @@ import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.MenuAction
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.intervals.IntervalBar
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.format.TextStyle
 import java.time.ZoneId
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
@@ -92,6 +105,7 @@ private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(
 fun PlansScreen(
     onBack: () -> Unit,
     onOpen: (Long) -> Unit,
+    onImport: () -> Unit = {},
     viewModel: PlansViewModel = viewModel(factory = PlansViewModel.Factory),
 ) {
     val plans by viewModel.plans.collectAsStateWithLifecycle()
@@ -102,7 +116,7 @@ fun PlansScreen(
             BackTopBar(
                 "Training plans",
                 onBack,
-                menu = PlanTemplates.ALL.map { template ->
+                menu = listOf(MenuAction("Import plan", Icons.Filled.FileOpen, onClick = onImport)) + PlanTemplates.ALL.map { template ->
                     MenuAction("Add example: ${template.name}", Icons.Filled.Add) {
                         scope.launch { onOpen(viewModel.createFromTemplate(template)) }
                     }
@@ -137,6 +151,7 @@ fun PlansScreen(
                         Text("Add example: ${template.name}")
                     }
                 }
+                TextButton(onClick = onImport) { Text("Import a plan") }
             }
             else -> LazyColumn(
                 Modifier.padding(padding).fillMaxSize(),
@@ -196,7 +211,7 @@ private fun PlanDetailsDialog(
  * One plan: follow it, see each week's events and what was done, skipped or missed, and edit weeks and events.
  * Changes are stored right away.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlanScreen(
     onBack: () -> Unit,
@@ -204,15 +219,19 @@ fun PlanScreen(
     onOpenActivity: (Long) -> Unit,
     /** Called after an event was handed to the Track screen. */
     onStarted: () -> Unit,
+    onExport: (Long) -> Unit = {},
     viewModel: PlanViewModel = viewModel(factory = PlanViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]
-    var selected by remember { mutableStateOf<Occurrence?>(null) }
+    var selected by remember { mutableStateOf<List<Occurrence>?>(null) }
     var linking by remember { mutableStateOf<Occurrence?>(null) }
     var editingDetails by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    /** Choosing days: to follow from this week (false) or the next (true), or to change them while following (null). */
+    var choosingDays by remember { mutableStateOf<DaysRequest?>(null) }
     var everLoaded by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
         if (state != null) everLoaded = true else if (everLoaded) onBack()
@@ -230,6 +249,12 @@ fun PlanScreen(
                     listOfNotNull(
                         MenuAction("Edit name and description", Icons.Filled.Edit) { editingDetails = true },
                         MenuAction("Add week", Icons.Filled.Add, onClick = viewModel::addWeek),
+                        if (s.start != null && s.suggestedDays.isNotEmpty()) {
+                            MenuAction("Change days", Icons.Filled.CalendarMonth) { choosingDays = DaysRequest.Change }
+                        } else {
+                            null
+                        },
+                        MenuAction("Export plan", Icons.Filled.Share) { onExport(s.plan.id) },
                         if (s.start != null) MenuAction("Stop following", Icons.Filled.Stop) { confirm = Confirm.StopFollowing } else null,
                         MenuAction("Delete plan", Icons.Filled.Delete, destructive = true) { confirm = Confirm.DeletePlan },
                     )
@@ -246,7 +271,11 @@ fun PlanScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "follow") { FollowCard(s, viewModel) }
+            item(key = "follow") {
+                FollowCard(s, viewModel) { nextWeek ->
+                    if (s.suggestedDays.isEmpty()) viewModel.follow(nextWeek) else choosingDays = DaysRequest.Follow(nextWeek)
+                }
+            }
             for (week in 1..s.plan.weeks) {
                 val occurrences = s.occurrences.filter { it.event.week == week }
                 item(key = "week-$week") {
@@ -268,18 +297,36 @@ fun PlanScreen(
                         }
                     }
                 }
-                items(occurrences, key = { "occ-${it.event.id}-${it.index}" }) { occurrence ->
-                    OccurrenceRow(occurrence, s.intervals[occurrence.event.intervalId], locale) { selected = occurrence }
+                items(Plans.byEvent(occurrences), key = { "event-${it.first().event.id}" }) { group ->
+                    EventRow(group, s.intervals[group.first().event.intervalId], following = s.start != null, locale) { selected = group }
                 }
             }
         }
     }
 
-    selected?.let { occurrence ->
+    selected?.let { group ->
         val following = state?.start != null
+        var index by remember(group) { mutableStateOf(Plans.nextInGroup(group).index) }
+        val occurrence = group.firstOrNull { it.index == index } ?: group.first()
         ModalBottomSheet(onDismissRequest = { selected = null }) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-                Text(Plans.occurrenceTitle(occurrence, locale), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                Text(
+                    if (group.size > 1) Plans.eventTitle(occurrence.event, locale) else Plans.occurrenceTitle(occurrence, locale),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+                if (group.size > 1) {
+                    FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (item in group) {
+                            FilterChip(
+                                selected = item.index == occurrence.index,
+                                onClick = { index = item.index },
+                                label = { Text("${item.index + 1}/${item.count}" + (item.state?.let { " · ${it.label}" } ?: "")) },
+                                leadingIcon = item.state?.let { st -> { Icon(st.image, contentDescription = null, tint = st.color()) } },
+                            )
+                        }
+                    }
+                }
                 fun act(block: () -> Unit) {
                     selected = null
                     block()
@@ -330,6 +377,26 @@ fun PlanScreen(
                 viewModel.link(occurrence, id)
             },
         )
+    }
+
+    choosingDays?.let { request ->
+        state?.let { s ->
+            FollowDaysDialog(
+                request = request,
+                suggested = s.suggestedDays,
+                initial = if (request is DaysRequest.Change) s.days else emptyMap(),
+                firstDay = settings.effectiveWeekStart(locale).firstDay,
+                locale = locale,
+                onDismiss = { choosingDays = null },
+                onConfirm = { days ->
+                    choosingDays = null
+                    when (request) {
+                        is DaysRequest.Follow -> viewModel.follow(request.nextWeek, days)
+                        DaysRequest.Change -> viewModel.setDays(days)
+                    }
+                },
+            )
+        }
     }
 
     if (editingDetails) {
@@ -447,17 +514,99 @@ private sealed interface Confirm {
     data class DeleteEvent(val id: Long) : Confirm
 }
 
+private sealed interface DaysRequest {
+    data class Follow(val nextWeek: Boolean) : DaysRequest
+    data object Change : DaysRequest
+}
+
+/**
+ * Confirms the plan's suggested weekdays, or moves each to another day; all events suggested for a weekday move
+ * together.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FollowCard(state: PlanState, viewModel: PlanViewModel) {
+private fun FollowDaysDialog(
+    request: DaysRequest,
+    suggested: List<DayOfWeek>,
+    initial: Map<DayOfWeek, DayOfWeek>,
+    firstDay: DayOfWeek,
+    locale: Locale,
+    onDismiss: () -> Unit,
+    onConfirm: (Map<DayOfWeek, DayOfWeek>) -> Unit,
+) {
+    val rows = remember(suggested, firstDay) { PlanDays.suggested(suggested, firstDay) }
+    var choices by remember(initial) { mutableStateOf(initial) }
+    val weekDays = (0L..6L).map { firstDay.plus(it) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (request is DaysRequest.Follow) "Choose your days" else "Change days") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "The plan suggests these days. Keep them or pick the days that suit you; every week's workouts on a suggested day move together." +
+                        if (request is DaysRequest.Change) " What you marked done or skipped is kept." else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                for ((day, count) in rows) {
+                    val chosen = PlanDays.dayFor(day, choices)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "Suggested ${Plans.dayName(day, locale)} · $count workout${if (count == 1) "" else "s"}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (d in weekDays) {
+                                FilterChip(
+                                    selected = chosen == d,
+                                    onClick = { choices = choices + (day to d) },
+                                    label = { Text(d.getDisplayName(TextStyle.SHORT, locale)) },
+                                )
+                            }
+                        }
+                    }
+                }
+                val shared = PlanDays.sharedDays(rows.map { it.first }, choices)
+                if (shared.isNotEmpty()) {
+                    Text(
+                        shared.sortedBy { (it.value - firstDay.value + 7) % 7 }.joinToString { Plans.dayName(it, locale) } +
+                            " will have the workouts of several suggested days.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(choices) }) {
+                Text(
+                    when (request) {
+                        is DaysRequest.Follow -> if (request.nextWeek) "Start next week" else "Start this week"
+                        DaysRequest.Change -> "Save"
+                    },
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun FollowCard(state: PlanState, viewModel: PlanViewModel, onFollow: (nextWeek: Boolean) -> Unit) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.plan.description.isNotBlank()) Text(state.plan.description, style = MaterialTheme.typography.bodyMedium)
             val start = state.start
             if (start == null) {
-                Text("Not following. Start to see the plan on the calendar and get each day's workout as a start preset.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Not following. Start to see the plan on the calendar and get each day's workout as a start preset." +
+                        if (state.suggestedDays.isNotEmpty()) " You can keep the suggested days or pick your own." else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { viewModel.follow(nextWeek = false) }) { Text("Start this week") }
-                    OutlinedButton(onClick = { viewModel.follow(nextWeek = true) }) { Text("Start next week") }
+                    FilledTonalButton(onClick = { onFollow(false) }) { Text("Start this week") }
+                    OutlinedButton(onClick = { onFollow(true) }) { Text("Start next week") }
                 }
             } else {
                 val week = state.currentWeek ?: 1
@@ -529,21 +678,37 @@ private fun WeekHeader(
     }
 }
 
+/** One event: a day event's occurrence, or all occurrences of an event done N times a week, with their progress. */
 @Composable
-private fun OccurrenceRow(occurrence: Occurrence, interval: com.madeso.guru.domain.IntervalPlan?, locale: Locale, onClick: () -> Unit) {
-    val state = occurrence.state
+private fun EventRow(group: List<Occurrence>, interval: com.madeso.guru.domain.IntervalPlan?, following: Boolean, locale: Locale, onClick: () -> Unit) {
+    val first = group.first()
+    val event = first.event
+    val state = Plans.groupState(group)
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         ListItem(
-            leadingContent = { Icon(occurrence.event.type.icon, contentDescription = occurrence.event.type.label) },
-            headlineContent = { Text(Plans.occurrenceTitle(occurrence, locale)) },
+            leadingContent = { Icon(event.type.icon, contentDescription = event.type.label) },
+            headlineContent = { Text(Plans.eventTitle(event, locale)) },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val parts = buildList {
-                        add(Plans.scheduleText(occurrence.event.schedule, locale))
-                        occurrence.date?.let { add(dayFormatter.format(it)) }
+                        val schedule = event.schedule
+                        add(
+                            if (!following && schedule is EventSchedule.OnDay) "Suggested " + Plans.scheduleText(schedule, locale)
+                            else Plans.scheduleText(schedule, locale),
+                        )
+                        first.date?.let { add(dayFormatter.format(it)) }
+                        if (group.size > 1 && following) add("${group.count { it.state == OccurrenceState.DONE }}/${group.size} done")
                         interval?.let { add(it.name) }
                     }
                     Text(parts.joinToString(" · "))
+                    if (group.size > 1 && following) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (item in group) {
+                                val st = item.state ?: continue
+                                Icon(st.image, contentDescription = "${item.index + 1}: ${st.label}", tint = st.color(), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                     interval?.let { IntervalBar(it.sections.map { s -> s.color to s.goal }) }
                 }
             },

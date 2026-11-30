@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 /** A plan in the list with where the user is in it. */
@@ -74,6 +75,12 @@ data class PlanState(
     val plan: PlanEntity get() = details.plan
     val start: LocalDate? get() = PlanRepository.startOf(plan)
     val currentWeek: Int? get() = start?.let { Plans.weekOf(it, today) }
+
+    /** The suggested weekday of each event on a day. */
+    val suggestedDays: List<DayOfWeek> get() = details.events.mapNotNull { e -> e.dayOfWeek?.takeIf { it in 1..7 }?.let(DayOfWeek::of) }
+
+    /** Where suggested weekdays were moved while following. */
+    val days: Map<DayOfWeek, DayOfWeek> get() = PlanRepository.daysOf(plan)
 }
 
 class PlanViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel() {
@@ -110,9 +117,13 @@ class PlanViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel(
         viewModelScope.launch { block() }
     }
 
-    fun follow(nextWeek: Boolean) = launch {
-        repository.follow(planId, Plans.followStart(LocalDate.now(), settings.value.effectiveWeekStart(), nextWeek))
+    /** Starts following; [days] moves suggested weekdays to the ones the user picked. */
+    fun follow(nextWeek: Boolean, days: Map<DayOfWeek, DayOfWeek> = emptyMap()) = launch {
+        repository.follow(planId, Plans.followStart(LocalDate.now(), settings.value.effectiveWeekStart(), nextWeek), days)
     }
+
+    /** Moves the suggested weekdays while following; marks are kept. */
+    fun setDays(days: Map<DayOfWeek, DayOfWeek>) = launch { repository.setDays(planId, days) }
 
     fun stopFollowing() = launch { repository.follow(planId, null) }
 

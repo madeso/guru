@@ -3,6 +3,7 @@ package com.madeso.guru.data
 import com.madeso.guru.data.db.IntervalDao
 import com.madeso.guru.data.db.IntervalProgramEntity
 import com.madeso.guru.data.db.IntervalSectionEntity
+import com.madeso.guru.data.db.IntervalTypeEntity
 import com.madeso.guru.data.db.PlanDao
 import com.madeso.guru.data.db.PlanEntity
 import com.madeso.guru.data.db.PlanEventEntity
@@ -11,7 +12,15 @@ import com.madeso.guru.data.db.PlanWithDetails
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.EventLog
 import com.madeso.guru.domain.EventSchedule
+import com.madeso.guru.domain.IntervalData
 import com.madeso.guru.domain.Occurrence
+import com.madeso.guru.domain.PlanEventData
+import com.madeso.guru.domain.PlanPackage
+import com.madeso.guru.domain.PlanTransfer
+import com.madeso.guru.domain.SectionData
+import com.madeso.guru.domain.SectionTypeData
+import com.madeso.guru.domain.SectionTypeMatch
+import com.madeso.guru.domain.PlanDays
 import com.madeso.guru.domain.PlanEvent
 import com.madeso.guru.domain.PlanEventStatus
 import com.madeso.guru.domain.PlanTemplate
@@ -19,6 +28,7 @@ import com.madeso.guru.domain.Plans
 import kotlinx.coroutines.flow.Flow
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Training plans: weeks of events, each with its own hidden interval program, and what was done or skipped while
@@ -46,11 +56,20 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
         cleanupIntervals()
     }
 
-    /** Starts following [planId] with week 1 beginning on [start], or stops when null; earlier marks are cleared. */
-    suspend fun follow(planId: Long, start: LocalDate?) {
+    /**
+     * Starts following [planId] with week 1 beginning on [start] and suggested days moved as in [days], or stops
+     * when [start] is null; earlier marks are cleared.
+     */
+    suspend fun follow(planId: Long, start: LocalDate?, days: Map<DayOfWeek, DayOfWeek> = emptyMap()) {
         val plan = dao.getPlan(planId)?.plan ?: return
         dao.deleteAllLogs(planId)
-        dao.updatePlan(plan.copy(startEpochDay = start?.toEpochDay()))
+        dao.updatePlan(plan.copy(startEpochDay = start?.toEpochDay(), dayChoices = if (start == null) null else PlanDays.encode(days)))
+    }
+
+    /** Moves the suggested days while following, keeping the marks. */
+    suspend fun setDays(planId: Long, days: Map<DayOfWeek, DayOfWeek>) {
+        val plan = dao.getPlan(planId)?.plan ?: return
+        dao.updatePlan(plan.copy(dayChoices = PlanDays.encode(days)))
     }
 
     /** Clears the marks of [week] and moves the plan so that week 1 begins on [newStart]. */
@@ -147,6 +166,94 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
         if (orphans.isNotEmpty()) dao.deleteIntervals(orphans)
     }
 
+    /** The plan as a [PlanPackage] for exporting, or null when it doesn't exist. */
+    suspend fun export(planId: Long, now: Long = System.currentTimeMillis()): PlanPackage? {
+        val details = dao.getPlan(planId) ?: return null
+        val types = intervalDao.getTypes().associateBy { it.id }
+        val events = details.events.sortedWith(compareBy({ it.week }, { it.position })).map { event ->
+            val interval = event.intervalProgramId?.let { intervalDao.getProgram(it) }?.let { program ->
+                IntervalData(
+                    name = program.program.name,
+                    description = program.program.description,
+                    sections = program.sections.sortedBy { it.position }.map { s ->
+                        SectionData(
+                            type = s.typeId?.let(types::get)?.let { SectionTypeData(it.name, it.color, it.icon, it.prompt) },
+                            durationMs = s.durationMs,
+                            distanceMeters = s.distanceMeters,
+                            minHeartRate = s.minHeartRate,
+                            maxHeartRate = s.maxHeartRate,
+                            minPace = s.minPace,
+                            maxPace = s.maxPace,
+                        )
+                    },
+                )
+            }
+            PlanEventData(
+                week = event.week,
+                position = event.position,
+                title = event.title,
+                type = event.activityType,
+                dayOfWeek = event.dayOfWeek,
+                timeMinutes = event.timeMinutes,
+                timesPerWeek = event.timesPerWeek,
+                notes = event.notes,
+                interval = interval,
+            )
+        }
+        return PlanPackage(details.plan.name, details.plan.description, details.plan.weeks, events, now)
+    }
+
+    /** How the package's section types match the ones on this device. */
+    suspend fun matchTypes(pkg: PlanPackage): List<SectionTypeMatch> =
+        PlanTransfer.matchTypes(pkg, intervalDao.getTypes().map { it.id to it.name })
+
+    /**
+     * Adds [pkg] as a new plan that isn't followed. Each event gets its own hidden interval; section types are
+     * reused by name, and missing ones are added.
+     */
+    suspend fun import(pkg: PlanPackage): Long {
+        val typeIds = HashMap<String, Long>()
+        for (match in matchTypes(pkg)) {
+            val key = match.type.name.trim().lowercase(Locale.ROOT)
+            typeIds[key] = match.existingId ?: intervalDao.upsertType(
+                IntervalTypeEntity(name = match.type.name.trim(), color = match.type.color, icon = match.type.icon, prompt = match.type.prompt),
+            )
+        }
+        val planId = dao.insertPlan(PlanEntity(name = pkg.name, description = pkg.description, weeks = pkg.weeks.coerceAtLeast(1)))
+        for (event in pkg.events) {
+            val intervalId = event.interval?.let { interval ->
+                val sections = interval.sections.mapIndexed { i, s ->
+                    IntervalSectionEntity(
+                        position = i,
+                        typeId = s.type?.let { typeIds[it.name.trim().lowercase(Locale.ROOT)] },
+                        durationMs = s.durationMs,
+                        distanceMeters = s.distanceMeters,
+                        minHeartRate = s.minHeartRate,
+                        maxHeartRate = s.maxHeartRate,
+                        minPace = s.minPace,
+                        maxPace = s.maxPace,
+                    )
+                }
+                intervalDao.saveProgram(IntervalProgramEntity(name = interval.name, description = interval.description, hidden = true), sections)
+            }
+            dao.insertEvent(
+                PlanEventEntity(
+                    planId = planId,
+                    week = event.week,
+                    position = event.position,
+                    title = event.title,
+                    activityType = event.type,
+                    dayOfWeek = event.dayOfWeek,
+                    timeMinutes = event.timeMinutes,
+                    timesPerWeek = event.timesPerWeek,
+                    intervalProgramId = intervalId,
+                    notes = event.notes,
+                ),
+            )
+        }
+        return planId
+    }
+
     /** Creates a plan from [template], with section types looked up by name (missing ones show as "Section"). */
     suspend fun createFromTemplate(template: PlanTemplate): Long {
         intervals.seedDefaults()
@@ -176,14 +283,17 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
     }
 
     companion object {
-        fun toDomain(event: PlanEventEntity): PlanEvent = PlanEvent(
+        /** [event] with its suggested day moved as in [days]. */
+        fun toDomain(event: PlanEventEntity, days: Map<DayOfWeek, DayOfWeek> = emptyMap()): PlanEvent = PlanEvent(
             id = event.id,
             week = event.week,
             position = event.position,
             title = event.title,
             type = ActivityType.fromName(event.activityType) ?: ActivityType.OTHER,
-            schedule = event.dayOfWeek?.takeIf { it in 1..7 }?.let { EventSchedule.OnDay(DayOfWeek.of(it), event.timeMinutes) }
-                ?: EventSchedule.PerWeek(event.timesPerWeek.coerceIn(1, Plans.MAX_TIMES_PER_WEEK)),
+            schedule = event.dayOfWeek?.takeIf { it in 1..7 }?.let {
+                val suggested = DayOfWeek.of(it)
+                EventSchedule.OnDay(PlanDays.dayFor(suggested, days), event.timeMinutes, suggested)
+            } ?: EventSchedule.PerWeek(event.timesPerWeek.coerceIn(1, Plans.MAX_TIMES_PER_WEEK)),
             intervalId = event.intervalProgramId,
         )
 
@@ -192,12 +302,18 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
 
         fun startOf(plan: PlanEntity): LocalDate? = plan.startEpochDay?.let(LocalDate::ofEpochDay)
 
+        /** Where the plan's suggested days were moved; empty when not followed. */
+        fun daysOf(plan: PlanEntity): Map<DayOfWeek, DayOfWeek> = if (plan.startEpochDay == null) emptyMap() else PlanDays.decode(plan.dayChoices)
+
         /** The plan's occurrences as of [today]. */
-        fun occurrences(details: PlanWithDetails, today: LocalDate): List<Occurrence> = Plans.occurrences(
-            details.events.map(::toDomain),
-            details.logs.mapNotNull(::toDomain),
-            startOf(details.plan),
-            today,
-        )
+        fun occurrences(details: PlanWithDetails, today: LocalDate): List<Occurrence> {
+            val days = daysOf(details.plan)
+            return Plans.occurrences(
+                details.events.map { toDomain(it, days) },
+                details.logs.mapNotNull(::toDomain),
+                startOf(details.plan),
+                today,
+            )
+        }
     }
 }
