@@ -178,7 +178,7 @@ class PlanEventEditorViewModel(app: GuruApplication, private val handle: SavedSt
     val settings: StateFlow<AppSettings> = container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
-    val type: StateFlow<String> = handle.getStateFlow(KEY_TYPE, ActivityType.RUN.name)
+    val type: StateFlow<String> = handle.getStateFlow(KEY_TYPE, ActivityType.defaultFor().name)
     val title: StateFlow<String> = handle.getStateFlow(KEY_TITLE, "")
     val onDay: StateFlow<Boolean> = handle.getStateFlow(KEY_ON_DAY, true)
     val day: StateFlow<Int> = handle.getStateFlow(KEY_DAY, 1)

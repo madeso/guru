@@ -120,6 +120,7 @@ import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.common.plural
+import androidx.compose.material.icons.filled.Category
 import com.madeso.guru.ui.health.HealthConnectDeleteChoice
 import com.madeso.guru.ui.health.removesFromHealthConnect
 import java.time.LocalDate
@@ -152,6 +153,8 @@ enum class SettingsSection(val id: String, val title: String) {
 fun SettingsScreen(
     onOpenSection: (SettingsSection) -> Unit,
     onOpenGear: () -> Unit,
+    onOpenActivityTypes: () -> Unit,
+    onOpenTypeMapping: () -> Unit,
     onOpenPresets: () -> Unit,
     onOpenIntervals: () -> Unit,
     onOpenPlans: () -> Unit,
@@ -167,6 +170,8 @@ fun SettingsScreen(
     fun open(target: SettingsTarget) = when (target) {
         is SettingsTarget.Section -> onOpenSection(target.section)
         SettingsTarget.Gear -> onOpenGear()
+        SettingsTarget.ActivityTypes -> onOpenActivityTypes()
+        SettingsTarget.TypeMapping -> onOpenTypeMapping()
         SettingsTarget.Intervals -> onOpenIntervals()
         SettingsTarget.Plans -> onOpenPlans()
         SettingsTarget.Presets -> onOpenPresets()
@@ -269,6 +274,13 @@ fun SettingsScreen(
             ) { onOpenSection(SettingsSection.WEATHER) }
 
             SettingsGroup("Training")
+            val types = com.madeso.guru.domain.ActivityTypes.catalog
+            SettingsEntry(
+                Icons.Filled.Category,
+                "Activity types",
+                plural(types.types.size, "type", "types") + " in " + plural(types.categories.size, "category", "categories"),
+                onOpenActivityTypes,
+            )
             SettingsEntry(Icons.AutoMirrored.Filled.DirectionsBike, "Gear", "Shoes, bikes and other equipment", onOpenGear)
             SettingsEntry(Icons.Filled.Timer, "Intervals", "Programs such as run 4 minutes, walk 90 seconds", onOpenIntervals)
             SettingsEntry(

@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.track
 
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -52,12 +53,22 @@ fun ActivityTypePickerScreen(
     selected: ActivityType?,
     onBack: () -> Unit,
     onPicked: (ActivityType) -> Unit,
+    onEditTypes: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val groups = remember(query) { ActivityType.search(query) }
+    val catalog = com.madeso.guru.domain.ActivityTypes.catalog
+    val groups = remember(query, catalog) { ActivityType.search(query) }
     val focusManager = LocalFocusManager.current
 
-    Scaffold(topBar = { BackTopBar("Activity type", onBack) }) { padding ->
+    Scaffold(
+        topBar = {
+            BackTopBar(
+                "Activity type",
+                onBack,
+                menu = listOfNotNull(onEditTypes?.let { com.madeso.guru.ui.common.MenuAction("Edit activity types", Icons.Filled.Edit, onClick = it) }),
+            )
+        },
+    ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             OutlinedTextField(
                 value = query,
@@ -82,7 +93,7 @@ fun ActivityTypePickerScreen(
             }
             LazyColumn(Modifier.fillMaxSize()) {
                 for ((category, types) in groups) {
-                    stickyHeader(key = "header-${category.name}") {
+                    stickyHeader(key = "header-${category.key}") {
                         Text(
                             category.label,
                             style = MaterialTheme.typography.titleSmall,

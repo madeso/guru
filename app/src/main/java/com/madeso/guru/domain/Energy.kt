@@ -45,12 +45,12 @@ object Energy {
         if (seconds >= 60 && distanceMeters > 0) {
             val speed = distanceMeters / seconds
             val metersPerMinute = speed * 60
-            when (type) {
-                ActivityType.RUN, ActivityType.TRAIL_RUN ->
+            when (type.info.formula) {
+                EnergyFormula.RUNNING ->
                     if (speed in 1.8..7.0) return (0.2 * metersPerMinute + 3.5) / 3.5
-                ActivityType.WALK ->
+                EnergyFormula.WALKING ->
                     if (speed in 0.5..2.2) return (0.1 * metersPerMinute + 3.5) / 3.5
-                else -> Unit
+                EnergyFormula.MET -> Unit
             }
         }
         return type.met

@@ -84,7 +84,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     val gear: StateFlow<List<GearUsage>> = availableGear
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val selectedType: StateFlow<ActivityType> = handle.getStateFlow(KEY_TYPE, ActivityType.RUN)
+    val selectedType: StateFlow<ActivityType> = handle.getStateFlow(KEY_TYPE, ActivityType.defaultFor())
     val selectedRouteId: StateFlow<Long?> = handle.getStateFlow(KEY_ROUTE, null)
     val selectedIntervalId: StateFlow<Long?> = handle.getStateFlow(KEY_INTERVAL, null)
 
@@ -218,7 +218,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
             _message.value = "The plan event no longer exists"
             return
         }
-        val type = ActivityType.fromName(event.activityType) ?: ActivityType.OTHER
+        val type = ActivityType.fromName(event.activityType) ?: ActivityType.fallback
         if (type != selectedType.value) {
             handle[KEY_TYPE] = type
             loadDefaultGear(type)

@@ -165,7 +165,7 @@ object PlanTransfer {
             val typeName = e["type"] as? String ?: ""
             val type = ActivityType.fromName(typeName)?.name ?: run {
                 unknownTypes += typeName.ifEmpty { "(none)" }
-                ActivityType.OTHER.name
+                ActivityType.fallback.name
             }
             val day = (e["dayOfWeek"] as? Number)?.toInt()?.takeIf { it in 1..7 }
             PlanEventData(
@@ -181,7 +181,7 @@ object PlanTransfer {
             )
         }
         if (outside > 0) warnings += "$outside event${if (outside == 1) " is" else "s are"} outside the plan's weeks and won't be imported"
-        if (unknownTypes.isNotEmpty()) warnings += "Unknown activity type ${unknownTypes.sorted().joinToString()}, imported as ${ActivityType.OTHER.label}"
+        if (unknownTypes.isNotEmpty()) warnings += "Unknown activity type ${unknownTypes.sorted().joinToString()}, imported as ${ActivityType.fallback.label}"
         return PlanPackage(
             name = name,
             description = root["description"] as? String ?: "",

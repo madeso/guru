@@ -48,7 +48,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.madeso.guru.data.db.GearUsage
-import com.madeso.guru.domain.ActivityCategory
+import com.madeso.guru.domain.ActivityTypes
 import com.madeso.guru.domain.ActivityFilter
 import com.madeso.guru.domain.ActivityFilters
 import com.madeso.guru.domain.ActivityType
@@ -132,7 +132,7 @@ fun ActivityFilterSheet(
             if (types.isEmpty()) {
                 Text("No activities yet.", style = MaterialTheme.typography.bodySmall)
             }
-            for (category in ActivityCategory.entries) {
+            for (category in ActivityTypes.catalog.categories) {
                 val inCategory = ActivityType.inCategory(category).filter { it in types }
                 if (inCategory.isEmpty()) continue
                 Text(category.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

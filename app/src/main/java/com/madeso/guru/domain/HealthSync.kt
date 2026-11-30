@@ -151,57 +151,7 @@ object HealthSync {
     fun clientRecordId(activityId: Long, kind: String, index: Int = 0): String =
         if (index == 0) "guru-$activityId-$kind" else "guru-$activityId-$kind-$index"
 
-    fun exerciseType(type: ActivityType): Int = when (type) {
-        ActivityType.RUN, ActivityType.TRAIL_RUN -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
-        ActivityType.HIKE -> ExerciseSessionRecord.EXERCISE_TYPE_HIKING
-        ActivityType.WHEELCHAIR -> ExerciseSessionRecord.EXERCISE_TYPE_WHEELCHAIR
-        ActivityType.WALK -> ExerciseSessionRecord.EXERCISE_TYPE_WALKING
-        ActivityType.CYCLE, ActivityType.E_BIKE_RIDE, ActivityType.MOUNTAIN_BIKE_RIDE,
-        ActivityType.E_MOUNTAIN_BIKE_RIDE, ActivityType.GRAVEL_RIDE, ActivityType.VELOMOBILE,
-        ActivityType.HANDCYCLE,
-        -> ExerciseSessionRecord.EXERCISE_TYPE_BIKING
-        ActivityType.ICE_SKATE, ActivityType.INLINE_SKATE -> ExerciseSessionRecord.EXERCISE_TYPE_SKATING
-        ActivityType.NORDIC_SKI, ActivityType.ALPINE_SKI, ActivityType.BACKCOUNTRY_SKI, ActivityType.ROLLER_SKI ->
-            ExerciseSessionRecord.EXERCISE_TYPE_SKIING
-        ActivityType.SNOWBOARD -> ExerciseSessionRecord.EXERCISE_TYPE_SNOWBOARDING
-        ActivityType.SNOWSHOE -> ExerciseSessionRecord.EXERCISE_TYPE_SNOWSHOEING
-        ActivityType.GOLF -> ExerciseSessionRecord.EXERCISE_TYPE_GOLF
-        ActivityType.BADMINTON -> ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON
-        ActivityType.ELLIPTICAL -> ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL
-        ActivityType.BASKETBALL -> ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL
-        ActivityType.TENNIS -> ExerciseSessionRecord.EXERCISE_TYPE_TENNIS
-        ActivityType.STAIR_STEPPER -> ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE
-        ActivityType.ROCK_CLIMB -> ExerciseSessionRecord.EXERCISE_TYPE_ROCK_CLIMBING
-        ActivityType.FOOTBALL -> ExerciseSessionRecord.EXERCISE_TYPE_SOCCER
-        ActivityType.WEIGHT_TRAINING -> ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING
-        ActivityType.VOLLEYBALL -> ExerciseSessionRecord.EXERCISE_TYPE_VOLLEYBALL
-        ActivityType.SQUASH -> ExerciseSessionRecord.EXERCISE_TYPE_SQUASH
-        ActivityType.CROSSFIT, ActivityType.HIIT -> ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING
-        ActivityType.YOGA -> ExerciseSessionRecord.EXERCISE_TYPE_YOGA
-        ActivityType.DANCE -> ExerciseSessionRecord.EXERCISE_TYPE_DANCING
-        ActivityType.TABLE_TENNIS -> ExerciseSessionRecord.EXERCISE_TYPE_TABLE_TENNIS
-        ActivityType.PILATES -> ExerciseSessionRecord.EXERCISE_TYPE_PILATES
-        ActivityType.RACQUETBALL -> ExerciseSessionRecord.EXERCISE_TYPE_RACQUETBALL
-        ActivityType.CRICKET -> ExerciseSessionRecord.EXERCISE_TYPE_CRICKET
-        ActivityType.SKATEBOARDING, ActivityType.PADEL, ActivityType.PICKLEBALL, ActivityType.OTHER ->
-            ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
-    }
-
-    /** Health Connect types that several Guru types map to, resolved to the most common one. */
-    private val preferredActivity = mapOf(
-        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to ActivityType.RUN,
-        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to ActivityType.RUN,
-        ExerciseSessionRecord.EXERCISE_TYPE_BIKING to ActivityType.CYCLE,
-        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY to ActivityType.CYCLE,
-        ExerciseSessionRecord.EXERCISE_TYPE_SKATING to ActivityType.ICE_SKATE,
-        ExerciseSessionRecord.EXERCISE_TYPE_SKIING to ActivityType.NORDIC_SKI,
-        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to ActivityType.HIIT,
-        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to ActivityType.WEIGHT_TRAINING,
-        ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT to ActivityType.OTHER,
-        // Health Connect types without a Guru type of their own.
-        ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING to ActivityType.ICE_SKATE,
-        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING to ActivityType.STAIR_STEPPER,
-    )
+    fun exerciseType(type: ActivityType): Int = type.info.exerciseType
 
     /** Readable names of Health Connect exercise types, for showing how an imported workout was labeled. */
     private val exerciseTypeNames: Map<Int, String> = mapOf(
@@ -271,19 +221,31 @@ object HealthSync {
     fun exerciseTypeName(exerciseType: Int): String =
         exerciseTypeNames[exerciseType] ?: "Health Connect exercise type $exerciseType"
 
+    /** Every named Health Connect exercise type, by name, for choosing a mapping. */
+    val exerciseTypes: List<Pair<Int, String>> = exerciseTypeNames.entries.map { it.key to it.value }.sortedBy { it.second }
+
     /**
-     * Why an imported workout of [exerciseType] ended up as [ActivityType.OTHER], or null when it got a real type.
-     * Shown as a sync warning and on the activity, so the user can pick the right type.
+     * Why an imported workout of [exerciseType] ended up as the fallback type (Other), or null when it got a
+     * real type. Shown as a sync warning and on the activity, so the user can pick the right type.
      */
-    fun importWarning(exerciseType: Int): String? = when {
-        activityType(exerciseType) != ActivityType.OTHER -> null
+    fun importWarning(exerciseType: Int, catalog: ActivityTypeCatalog = ActivityTypes.catalog): String? = when {
+        activityType(exerciseType, catalog) != catalog.fallback -> null
         exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT ->
-            "The source app didn't say what kind of workout this was, so it was imported as Other"
-        else -> "Guru has no type matching \"${exerciseTypeName(exerciseType)}\", so it was imported as Other"
+            "The source app didn't say what kind of workout this was, so it was imported as ${catalog.fallback.label}"
+        else -> "Guru has no type matching \"${exerciseTypeName(exerciseType)}\", so it was imported as ${catalog.fallback.label}"
     }
 
-    fun activityType(exerciseType: Int): ActivityType =
-        preferredActivity[exerciseType]
-            ?: ActivityType.entries.firstOrNull { exerciseType(it) == exerciseType }
-            ?: ActivityType.OTHER
+    /** The Guru type an imported workout of [exerciseType] gets: the user's choice, else [defaultActivityType]. */
+    fun activityType(exerciseType: Int, catalog: ActivityTypeCatalog = ActivityTypes.catalog): ActivityType =
+        catalog.importOverrides[exerciseType]?.let(::ActivityType)?.takeIf { catalog.has(it) }
+            ?: defaultActivityType(exerciseType, catalog)
+
+    /**
+     * The type used when the user chose nothing: the most common built-in type for it if it still exists, else
+     * the first type exported as [exerciseType], else the fallback.
+     */
+    fun defaultActivityType(exerciseType: Int, catalog: ActivityTypeCatalog = ActivityTypes.catalog): ActivityType =
+        BuiltInActivityTypes.preferredImport[exerciseType]?.takeIf { catalog.has(it) }
+            ?: catalog.infos.firstOrNull { it.exerciseType == exerciseType }?.type
+            ?: catalog.fallback
 }

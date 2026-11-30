@@ -109,7 +109,7 @@ object UsageStatistics {
             .sortedWith(
                 compareByDescending<TypeStats> { it.totals.distanceMeters }
                     .thenByDescending { it.totals.durationMs }
-                    .thenBy { it.type.ordinal },
+                    .thenBy { ActivityType.entries.indexOf(it.type).let { index -> if (index < 0) Int.MAX_VALUE else index } },
             )
         return UsageStats(
             totals = inRange.fold(StatsTotals()) { acc, (entry, _) -> acc + entry },

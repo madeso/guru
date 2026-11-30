@@ -41,6 +41,27 @@ class HealthShareTest {
     }
 
     @Test
+    fun importMappingUsesOverridesThenCustomTypesThenFallback() {
+        val swim = ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL
+        val kayak = ActivityTypeInfo("CUSTOM_1", "Kayak", BuiltInActivityTypes.OTHER, "kayaking", 5.0, true, false, exerciseType = swim)
+        val catalog = ActivityTypeCatalog(BuiltInActivityTypes.categories, BuiltInActivityTypes.types + kayak)
+        assertEquals(kayak.type, HealthSync.activityType(swim, catalog))
+        assertEquals(null, HealthSync.importWarning(swim, catalog))
+
+        val overridden = ActivityTypeCatalog(
+            BuiltInActivityTypes.categories,
+            BuiltInActivityTypes.types + kayak,
+            importOverrides = mapOf(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to ActivityType.TRAIL_RUN.name, swim to "GONE"),
+        )
+        assertEquals(ActivityType.TRAIL_RUN, HealthSync.activityType(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, overridden))
+        // An override to a deleted type falls back to the default mapping.
+        assertEquals(kayak.type, HealthSync.activityType(swim, overridden))
+
+        val withoutRun = ActivityTypeCatalog(BuiltInActivityTypes.categories, BuiltInActivityTypes.types.filter { it.key != ActivityType.RUN.name })
+        assertEquals(ActivityType.TRAIL_RUN, HealthSync.activityType(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, withoutRun))
+    }
+
+    @Test
     fun importWarningOnlyForOther() {
         assertEquals(null, HealthSync.importWarning(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
         assertEquals(

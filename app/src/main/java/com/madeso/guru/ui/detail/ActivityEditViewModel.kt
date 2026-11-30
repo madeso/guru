@@ -183,7 +183,7 @@ class ActivityEditViewModel(app: GuruApplication, private val handle: SavedState
     }
 
     suspend fun save() {
-        val type = ActivityType.entries.firstOrNull { it.name == type.value } ?: return
+        val type = ActivityType.fromName(type.value) ?: return
         // Calories of activities imported from Health Connect came from the other app; keep them.
         val imported = container.healthConnect.getStatus(activityId)?.direction == HealthSyncEntity.IMPORTED
         // First, so a changed type below estimates calories for the trimmed activity.

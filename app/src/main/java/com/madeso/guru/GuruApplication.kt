@@ -4,6 +4,7 @@ import com.madeso.guru.data.DuplicateRepository
 import android.app.Application
 import android.content.Context
 import com.madeso.guru.data.ActivityRepository
+import com.madeso.guru.data.ActivityTypeRepository
 import com.madeso.guru.data.ActivityTransferRepository
 import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
@@ -103,6 +104,7 @@ class AppContainer(context: Context) {
     val activityTransfer = ActivityTransferRepository(database, routeRepository)
     val healthConnect = HealthConnectManager(context, database, settingsRepository, errorLog)
     val duplicates = DuplicateRepository(database, healthConnect, errorLog)
+    val activityTypes = ActivityTypeRepository(database.activityTypeDao(), appScope)
 }
 
 class GuruApplication : Application() {

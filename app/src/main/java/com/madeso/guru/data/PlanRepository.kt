@@ -291,7 +291,7 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
             week = event.week,
             position = event.position,
             title = event.title,
-            type = ActivityType.fromName(event.activityType) ?: ActivityType.OTHER,
+            type = ActivityType.fromName(event.activityType) ?: ActivityType.fallback,
             schedule = event.dayOfWeek?.takeIf { it in 1..7 }?.let {
                 val suggested = DayOfWeek.of(it)
                 EventSchedule.OnDay(PlanDays.dayFor(suggested, days), event.timeMinutes, suggested)

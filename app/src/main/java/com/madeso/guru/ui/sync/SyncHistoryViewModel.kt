@@ -51,7 +51,7 @@ data class SyncItemUi(
 
 private fun SyncRunItemEntity.toUi() = SyncItemUi(
     activityId = activityId,
-    activityType = ActivityType.entries.firstOrNull { it.name == activityType },
+    activityType = activityType?.let(::ActivityType),
     activityStart = activityStart,
     action = SyncHistory.action(action),
     types = types.split(',').mapNotNull { name -> HealthDataType.entries.firstOrNull { it.name == name } },

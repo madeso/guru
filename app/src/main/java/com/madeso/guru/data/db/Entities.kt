@@ -603,3 +603,37 @@ data class MergedSessionEntity(
     val app: String?,
     val mergedAt: Long,
 )
+
+/** A user-editable activity category; [position] orders the categories. */
+@Entity(tableName = "activity_categories")
+data class ActivityCategoryEntity(
+    @PrimaryKey val key: String,
+    val label: String,
+    val icon: String,
+    val position: Int,
+)
+
+/**
+ * A user-editable activity type. [key] is what activities, presets and plans store and never changes; [formula]
+ * is an [com.madeso.guru.domain.EnergyFormula] name and [exerciseType] the Health Connect type it is exported as.
+ */
+@Entity(tableName = "activity_types")
+data class ActivityTypeEntity(
+    @PrimaryKey val key: String,
+    val label: String,
+    val categoryKey: String,
+    val icon: String,
+    val met: Double,
+    val showsSpeed: Boolean,
+    val countsSteps: Boolean,
+    val formula: String,
+    val exerciseType: Int,
+    val position: Int,
+)
+
+/** The Guru type a Health Connect exercise type is imported as, when the user chose one. */
+@Entity(tableName = "health_connect_type_map")
+data class HealthConnectTypeMapEntity(
+    @PrimaryKey val exerciseType: Int,
+    val activityType: String,
+)

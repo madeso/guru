@@ -69,7 +69,7 @@ fun ImportActivitiesDialog(
 ) {
     val timed = document.timedTracks.size
     val untimed = document.tracks.size - timed
-    var type by rememberSaveable { mutableStateOf(document.detectedType ?: ActivityType.RUN) }
+    var type by rememberSaveable { mutableStateOf(document.detectedType ?: ActivityType.defaultFor()) }
     var expanded by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(

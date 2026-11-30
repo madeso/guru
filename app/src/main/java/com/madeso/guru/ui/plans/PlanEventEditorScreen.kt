@@ -84,7 +84,7 @@ fun PlanEventEditorScreen(
     val intervalId by viewModel.intervalId.collectAsStateWithLifecycle()
     val saved by viewModel.savedIntervals.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val type = ActivityType.fromName(typeName) ?: ActivityType.RUN
+    val type = ActivityType.fromName(typeName) ?: ActivityType.defaultFor()
     val locale = LocalConfiguration.current.locales[0]
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

@@ -96,8 +96,8 @@ class TrackingService : LifecycleService() {
         when (intent?.action) {
             ACTION_START -> {
                 val type = intent.getStringExtra(EXTRA_TYPE)
-                    ?.let { name -> ActivityType.entries.firstOrNull { it.name == name } }
-                    ?: ActivityType.RUN
+                    ?.let { name -> ActivityType.fromName(name) }
+                    ?: ActivityType.defaultFor()
                 start(
                     type,
                     intent.getLongExtra(EXTRA_ROUTE, -1L).takeIf { it >= 0 },

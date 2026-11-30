@@ -328,7 +328,7 @@ private fun PlanEventData.toPlanEvent(): PlanEvent = PlanEvent(
     week = week,
     position = position,
     title = title,
-    type = ActivityType.fromName(type) ?: ActivityType.OTHER,
+    type = ActivityType.fromName(type) ?: ActivityType.fallback,
     schedule = dayOfWeek?.let { EventSchedule.OnDay(DayOfWeek.of(it), timeMinutes) } ?: EventSchedule.PerWeek(timesPerWeek),
 )
 

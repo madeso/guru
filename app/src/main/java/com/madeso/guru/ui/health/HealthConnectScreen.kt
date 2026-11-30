@@ -60,6 +60,7 @@ fun HealthConnectScreen(
     onOpenHistory: () -> Unit,
     onOpenSharing: () -> Unit,
     onOpenImport: (allHistory: Boolean) -> Unit,
+    onOpenTypeMapping: () -> Unit = {},
     viewModel: HealthConnectViewModel = viewModel(factory = HealthConnectViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -140,6 +141,7 @@ fun HealthConnectScreen(
                 }
                 Description("Water loss is never shared; Health Connect has no matching data type.")
                 Button(onClick = onOpenSharing, modifier = Modifier.fillMaxWidth()) { Text("Choose what to share") }
+                OutlinedButton(onClick = onOpenTypeMapping, modifier = Modifier.fillMaxWidth()) { Text("Activity type mapping") }
                 SwitchRow(
                     "Sync automatically",
                     "Share each activity when it finishes. You can always sync or remove single activities from their detail page.",

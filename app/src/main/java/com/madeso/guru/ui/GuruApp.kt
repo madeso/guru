@@ -45,6 +45,10 @@ import com.madeso.guru.ui.detail.DetailViewModel
 import com.madeso.guru.ui.detail.TrackEditScreen
 import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.health.HealthConnectScreen
+import com.madeso.guru.ui.types.ActivityTypeEditorScreen
+import com.madeso.guru.ui.types.ActivityTypeEditorViewModel
+import com.madeso.guru.ui.types.ActivityTypesScreen
+import com.madeso.guru.ui.types.HealthTypeMappingScreen
 import com.madeso.guru.ui.icons.DisplayIconPickerArgs
 import com.madeso.guru.ui.icons.DisplayIconPickerScreen
 import com.madeso.guru.ui.icons.rememberDisplayIconPick
@@ -116,6 +120,10 @@ object Routes {
         "${PresetEditorViewModel.ARG_GEAR}={${PresetEditorViewModel.ARG_GEAR}}"
     const val ROUTES = "routes"
     const val GEAR = "gear"
+    const val ACTIVITY_TYPES = "activity-types"
+    const val ACTIVITY_TYPE_EDITOR = "activity-types/edit?${ActivityTypeEditorViewModel.ARG_KEY}={${ActivityTypeEditorViewModel.ARG_KEY}}"
+    fun activityTypeEditor(key: String?) = "activity-types/edit" + (key?.let { "?${ActivityTypeEditorViewModel.ARG_KEY}=${android.net.Uri.encode(it)}" } ?: "")
+    const val HEALTH_TYPE_MAP = "health-connect/types"
     const val MAP_PROVIDERS = "map-providers"
     const val OFFLINE_MAPS = "offline-maps"
     const val INTERVALS = "intervals"
@@ -393,6 +401,7 @@ fun GuruApp(
                     selected = ActivityType.fromName(entry.arguments?.getString(Routes.ARG_SELECTED_TYPE)),
                     onBack = { navController.popBackStack() },
                     onPicked = { navController.returnPickedActivityType(it) },
+                    onEditTypes = { navController.navigate(Routes.ACTIVITY_TYPES) },
                 )
             }
             composable(Routes.ACTIVITIES) {
@@ -453,6 +462,8 @@ fun GuruApp(
                 SettingsScreen(
                     onOpenSection = { navController.navigate(Routes.settingsSection(it)) },
                     onOpenGear = { navController.navigate(Routes.GEAR) },
+                    onOpenActivityTypes = { navController.navigate(Routes.ACTIVITY_TYPES) },
+                    onOpenTypeMapping = { navController.navigate(Routes.HEALTH_TYPE_MAP) },
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
                     onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
                     onOpenPlans = { navController.navigate(Routes.PLANS) },
@@ -478,6 +489,25 @@ fun GuruApp(
                     onOpenHistory = { navController.navigate(Routes.SYNC_HISTORY) },
                     onOpenSharing = { navController.navigate(Routes.HEALTH_SHARING) },
                     onOpenImport = { navController.navigate(Routes.healthImport(it)) },
+                    onOpenTypeMapping = { navController.navigate(Routes.HEALTH_TYPE_MAP) },
+                )
+            }
+            composable(Routes.HEALTH_TYPE_MAP) { HealthTypeMappingScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.ACTIVITY_TYPES) { entry ->
+                ActivityTypesScreen(
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Routes.activityTypeEditor(it)) },
+                    onOpenMapping = { navController.navigate(Routes.HEALTH_TYPE_MAP) },
+                    iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route),
+                )
+            }
+            composable(
+                Routes.ACTIVITY_TYPE_EDITOR,
+                arguments = listOf(navArgument(ActivityTypeEditorViewModel.ARG_KEY) { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { entry ->
+                ActivityTypeEditorScreen(
+                    onDone = { navController.popBackStack() },
+                    iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route),
                 )
             }
             composable(

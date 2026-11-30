@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Null until the stored settings are read, so the start screen is known before navigation exists.
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = null)
+            // Types are read from the database too; wait so stored custom types don't show as unknown.
+            val typesLoaded by container.activityTypes.catalog.collectAsStateWithLifecycle()
             val darkTheme = when (settings?.themeMode ?: ThemeMode.SYSTEM) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
@@ -55,7 +57,7 @@ class MainActivity : ComponentActivity() {
                     onDispose {}
                 }
                 val loaded = settings
-                if (loaded == null) {
+                if (loaded == null || typesLoaded == null) {
                     Surface(Modifier.fillMaxSize()) {}
                 } else {
                     // Decided once per launch; restored as-is after configuration changes.

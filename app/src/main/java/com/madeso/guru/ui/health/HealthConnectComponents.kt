@@ -100,7 +100,7 @@ fun HealthConnectCard(
                 HealthSync.decodeParts(sync.sourceParts).takeIf { it.isNotEmpty() }?.let { parts ->
                     Text("Combined: ${HealthSync.describeParts(parts)}", style = MaterialTheme.typography.bodySmall)
                 }
-                sourceType?.takeIf { activityType == ActivityType.OTHER }?.let { HealthSync.importWarning(it) }?.let { warning ->
+                sourceType?.takeIf { activityType == ActivityType.fallback }?.let { HealthSync.importWarning(it) }?.let { warning ->
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(
                             Icons.Filled.Warning,

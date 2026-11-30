@@ -325,8 +325,8 @@ object ActivityTransfer {
     private fun fromJson(root: Map<*, *>, warnings: MutableList<String>): ActivityPackage {
         val a = obj(root["activity"], "activity")
         val typeName = str(a, "type")
-        val type = ActivityType.entries.firstOrNull { it.name == typeName } ?: ActivityType.OTHER.also {
-            warnings += "Unknown activity type \"$typeName\", imported as ${ActivityType.OTHER.label}"
+        val type = ActivityType.fromName(typeName) ?: ActivityType.fallback.also {
+            warnings += "Unknown activity type \"$typeName\", imported as ${ActivityType.fallback.label}"
         }
         val start = long(a, "startTime")
         val duration = long(a, "durationMs")

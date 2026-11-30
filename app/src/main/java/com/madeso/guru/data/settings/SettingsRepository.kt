@@ -332,7 +332,7 @@ class SettingsRepository(context: Context) {
             calendarWeekNumbers = prefs[Keys.CALENDAR_WEEK_NUMBERS] ?: defaults.calendarWeekNumbers,
             calendarFutureWeeks = prefs[Keys.CALENDAR_FUTURE] ?: defaults.calendarFutureWeeks,
             ghostMode = prefs[Keys.GHOST_MODE].toEnum(defaults.ghostMode),
-            ghostHiddenTypes = prefs[Keys.GHOST_HIDDEN].orEmpty().mapNotNull { ActivityType.fromName(it) }.toSet(),
+            ghostHiddenTypes = prefs[Keys.GHOST_HIDDEN].orEmpty().map(::ActivityType).toSet(),
             activityRow = ActivityRowSettings(
                 timeOfDay = prefs[Keys.ROW_TIME_OF_DAY] ?: defaults.activityRow.timeOfDay,
                 routeName = prefs[Keys.ROW_ROUTE_NAME] ?: defaults.activityRow.routeName,

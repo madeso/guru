@@ -18,8 +18,7 @@ class Converters {
     fun fromActivityType(type: ActivityType): String = type.name
 
     @TypeConverter
-    fun toActivityType(name: String): ActivityType =
-        ActivityType.entries.firstOrNull { it.name == name } ?: ActivityType.OTHER
+    fun toActivityType(name: String): ActivityType = ActivityType(name)
 }
 
 @Database(
@@ -49,8 +48,11 @@ class Converters {
         PlanEventLogEntity::class,
         ActivityDuplicateEntity::class,
         MergedSessionEntity::class,
+        ActivityCategoryEntity::class,
+        ActivityTypeEntity::class,
+        HealthConnectTypeMapEntity::class,
     ],
-    version = 24,
+    version = 25,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -74,6 +76,7 @@ class Converters {
         AutoMigration(from = 21, to = 22),
         AutoMigration(from = 22, to = 23),
         AutoMigration(from = 23, to = 24),
+        AutoMigration(from = 24, to = 25),
     ],
 )
 @TypeConverters(Converters::class)
@@ -90,6 +93,7 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun intervalDao(): IntervalDao
     abstract fun planDao(): PlanDao
     abstract fun duplicateDao(): DuplicateDao
+    abstract fun activityTypeDao(): ActivityTypeDao
 
     companion object {
         fun create(context: Context): GuruDatabase =

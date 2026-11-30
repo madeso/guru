@@ -1,5 +1,7 @@
 package com.madeso.guru.ui.common
 
+import com.madeso.guru.domain.DisplayIcon
+import com.madeso.guru.ui.icons.vector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Accessible
 import androidx.compose.material.icons.automirrored.filled.AccessibleForward
@@ -96,49 +98,10 @@ fun BackTopBar(
 }
 
 val ActivityType.icon: ImageVector
-    get() = when (this) {
-        ActivityType.RUN -> Icons.AutoMirrored.Filled.DirectionsRun
-        ActivityType.HIKE -> Icons.Filled.Hiking
-        ActivityType.TRAIL_RUN -> Icons.Filled.Terrain
-        ActivityType.WHEELCHAIR -> Icons.AutoMirrored.Filled.AccessibleForward
-        ActivityType.WALK -> Icons.AutoMirrored.Filled.DirectionsWalk
+    get() = DisplayIcon(info.icon).vector
 
-        ActivityType.CYCLE, ActivityType.GRAVEL_RIDE -> Icons.AutoMirrored.Filled.DirectionsBike
-        ActivityType.E_BIKE_RIDE, ActivityType.E_MOUNTAIN_BIKE_RIDE -> Icons.Filled.ElectricBike
-        ActivityType.MOUNTAIN_BIKE_RIDE, ActivityType.VELOMOBILE -> Icons.Filled.PedalBike
-        ActivityType.HANDCYCLE -> Icons.AutoMirrored.Filled.Accessible
-
-        ActivityType.ICE_SKATE -> Icons.Filled.IceSkating
-        ActivityType.NORDIC_SKI, ActivityType.ROLLER_SKI -> Icons.Filled.NordicWalking
-        ActivityType.ALPINE_SKI, ActivityType.BACKCOUNTRY_SKI -> Icons.Filled.DownhillSkiing
-        ActivityType.SNOWBOARD -> Icons.Filled.Snowboarding
-        ActivityType.SNOWSHOE -> Icons.Filled.Snowshoeing
-
-        ActivityType.GOLF -> Icons.Filled.SportsGolf
-        ActivityType.BADMINTON, ActivityType.TENNIS, ActivityType.PADEL, ActivityType.PICKLEBALL,
-        ActivityType.SQUASH, ActivityType.TABLE_TENNIS, ActivityType.RACQUETBALL -> Icons.Filled.SportsTennis
-        ActivityType.ELLIPTICAL, ActivityType.WEIGHT_TRAINING -> Icons.Filled.FitnessCenter
-        ActivityType.BASKETBALL -> Icons.Filled.SportsBasketball
-        ActivityType.INLINE_SKATE -> Icons.Filled.RollerSkating
-        ActivityType.SKATEBOARDING -> Icons.Filled.Skateboarding
-        ActivityType.STAIR_STEPPER -> Icons.Filled.Stairs
-        ActivityType.ROCK_CLIMB -> Icons.Filled.Landscape
-        ActivityType.FOOTBALL -> Icons.Filled.SportsSoccer
-        ActivityType.VOLLEYBALL -> Icons.Filled.SportsVolleyball
-        ActivityType.CROSSFIT, ActivityType.HIIT -> Icons.Filled.SportsGymnastics
-        ActivityType.YOGA, ActivityType.PILATES -> Icons.Filled.SelfImprovement
-        ActivityType.DANCE -> Icons.Filled.Nightlife
-        ActivityType.CRICKET -> Icons.Filled.SportsCricket
-        ActivityType.OTHER -> Icons.Filled.Sports
-    }
-
-val ActivityCategory.icon: ImageVector
-    get() = when (this) {
-        ActivityCategory.FOOT -> Icons.AutoMirrored.Filled.DirectionsRun
-        ActivityCategory.CYCLE -> Icons.AutoMirrored.Filled.DirectionsBike
-        ActivityCategory.WINTER -> Icons.Filled.DownhillSkiing
-        ActivityCategory.OTHER -> Icons.Filled.Sports
-    }
+val ActivityCategory.vector: ImageVector
+    get() = DisplayIcon(icon).vector
 
 private val dateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
 

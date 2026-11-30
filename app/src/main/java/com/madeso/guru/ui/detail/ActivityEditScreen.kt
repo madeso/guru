@@ -72,7 +72,7 @@ fun ActivityEditScreen(
     val windSpeed by viewModel.windSpeed.collectAsStateWithLifecycle()
     val trim by viewModel.trim.collectAsStateWithLifecycle()
     val units = settings.units
-    val type = ActivityType.entries.firstOrNull { it.name == typeName }
+    val type = ActivityType.fromName(typeName)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }

@@ -38,8 +38,8 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
 
     private val _draft = MutableStateFlow(
         PresetDraft(
-            type = handle.get<String>(ARG_TYPE)?.let { name -> ActivityType.entries.firstOrNull { it.name == name } }
-                ?: ActivityType.RUN,
+            type = handle.get<String>(ARG_TYPE)?.let { name -> ActivityType.fromName(name) }
+                ?: ActivityType.defaultFor(),
             routeId = handle.get<Long>(ARG_ROUTE)?.takeIf { it > 0 },
             gearIds = handle.get<String>(ARG_GEAR)?.let(StartPresets::decodeGearIds).orEmpty(),
         ),

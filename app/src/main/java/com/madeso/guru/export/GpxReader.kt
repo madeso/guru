@@ -182,7 +182,7 @@ object GpxImport {
     fun activityType(type: String?): ActivityType? {
         val key = type?.let(::normalize)?.takeIf { it.isNotEmpty() } ?: return null
         return ActivityType.entries.firstOrNull { normalize(it.name) == key || normalize(it.label) == key }
-            ?: aliases[key]
+            ?: aliases[key]?.takeIf { it.exists }
     }
 
     /** Null when the track has too few timestamps to be an activity. */
