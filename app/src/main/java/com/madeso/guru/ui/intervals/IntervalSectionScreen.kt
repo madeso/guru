@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -130,7 +132,7 @@ fun IntervalSectionScreen(initialKey: Long, onBack: () -> Unit, viewModel: Inter
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             IntervalPositionBar(sectionBar(drafts, byId), index)
@@ -249,8 +251,8 @@ private fun SectionFields(
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             val perUnit = "/${Formatters.distanceUnitLabel(units)}"
-            MinutesSecondsField("Fastest pace $perUnit", draft.minPace, { v -> onChange { it.copy(minPace = v) } }, Modifier.weight(1f))
-            MinutesSecondsField("Slowest pace $perUnit", draft.maxPace, { v -> onChange { it.copy(maxPace = v) } }, Modifier.weight(1f), lastField = true)
+            MinutesSecondsField("Slowest pace $perUnit", draft.maxPace, { v -> onChange { it.copy(maxPace = v) } }, Modifier.weight(1f))
+            MinutesSecondsField("Fastest pace $perUnit", draft.minPace, { v -> onChange { it.copy(minPace = v) } }, Modifier.weight(1f), lastField = true)
         }
     }
 }

@@ -178,8 +178,8 @@ fun GoalDialog(
                     }
                 } else {
                     val perUnit = "/${Formatters.distanceUnitLabel(units)}"
-                    MinutesSecondsField("Fastest pace $perUnit", minPace, { minPace = it }, Modifier.fillMaxWidth())
-                    MinutesSecondsField("Slowest pace $perUnit", maxPace, { maxPace = it }, Modifier.fillMaxWidth(), lastField = true)
+                    MinutesSecondsField("Slowest pace $perUnit", maxPace, { maxPace = it }, Modifier.fillMaxWidth())
+                    MinutesSecondsField("Fastest pace $perUnit", minPace, { minPace = it }, Modifier.fillMaxWidth(), lastField = true)
                 }
                 Row(
                     Modifier.fillMaxWidth(),
