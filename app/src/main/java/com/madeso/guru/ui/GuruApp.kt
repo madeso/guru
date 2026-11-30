@@ -81,6 +81,9 @@ import com.madeso.guru.ui.sync.SyncRunScreen
 import com.madeso.guru.ui.sync.SyncRunViewModel
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.StartPresets
+import com.madeso.guru.ui.transfer.ActivityExportScreen
+import com.madeso.guru.ui.transfer.ActivityExportViewModel
+import com.madeso.guru.ui.transfer.ActivityImportScreen
 import com.madeso.guru.ui.track.ActivityTypePickerScreen
 import com.madeso.guru.ui.track.StartOptionsScreen
 import com.madeso.guru.ui.track.TrackScreen
@@ -140,6 +143,8 @@ object Routes {
     const val ACTIVITY_MAP = "activity/{${DetailViewModel.ARG_ID}}/map"
     const val ACTIVITY_EDIT = "activity/{${DetailViewModel.ARG_ID}}/edit"
     const val TRACK_EDIT = "activity/{${DetailViewModel.ARG_ID}}/track"
+    const val ACTIVITY_EXPORT = "activity/{${ActivityExportViewModel.ARG_ID}}/export"
+    const val ACTIVITY_IMPORT = "activity-import"
     const val ROUTE_PREVIEW = "route-preview/{${RoutePreviewViewModel.ARG_ID}}"
     const val ACTIVITY_TYPE_PICKER = "activity-type?selected={selected}"
     const val ARG_SELECTED_TYPE = "selected"
@@ -157,6 +162,7 @@ object Routes {
     fun activityMap(id: Long) = "activity/$id/map"
     fun editActivity(id: Long) = "activity/$id/edit"
     fun editTrack(id: Long) = "activity/$id/track"
+    fun exportActivity(id: Long) = "activity/$id/export"
     fun routePreview(id: Long) = "route-preview/$id"
     fun editInterval(id: Long = 0, hidden: Boolean = false, name: String? = null) =
         "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id&${IntervalEditorViewModel.ARG_HIDDEN}=$hidden" +
@@ -371,6 +377,20 @@ fun GuruApp(
                     onOpenStats = { navController.navigate(Routes.STATS) },
                     onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
                     onOpenDisplay = { navController.navigate(Routes.ACTIVITY_DISPLAY) },
+                    onImportActivity = { navController.navigate(Routes.ACTIVITY_IMPORT) },
+                )
+            }
+            composable(
+                Routes.ACTIVITY_EXPORT,
+                arguments = listOf(navArgument(ActivityExportViewModel.ARG_ID) { type = NavType.LongType }),
+            ) { ActivityExportScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.ACTIVITY_IMPORT) {
+                ActivityImportScreen(
+                    onBack = { navController.popBackStack() },
+                    onImported = { id ->
+                        navController.popBackStack()
+                        navController.navigate(Routes.detail(id))
+                    },
                 )
             }
             composable(Routes.ACTIVITY_DISPLAY) { ActivityDisplayScreen(onBack = { navController.popBackStack() }) }
@@ -494,6 +514,7 @@ fun GuruApp(
                     onOpenRoute = { id -> navController.navigate(Routes.routePreview(id)) },
                     onOpenMap = { navController.navigate(Routes.activityMap(activityId)) },
                     onEdit = { navController.navigate(Routes.editActivity(activityId)) },
+                    onExport = { navController.navigate(Routes.exportActivity(activityId)) },
                     onOpenPlan = { id -> navController.navigate(Routes.plan(id)) },
                 )
             }

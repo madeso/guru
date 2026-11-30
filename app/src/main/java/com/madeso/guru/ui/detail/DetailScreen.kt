@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AddRoad
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,6 +81,7 @@ fun DetailScreen(
     onOpenRoute: (Long) -> Unit,
     onOpenMap: () -> Unit,
     onEdit: () -> Unit,
+    onExport: () -> Unit = {},
     onOpenPlan: (Long) -> Unit = {},
     viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
 ) {
@@ -136,6 +138,7 @@ fun DetailScreen(
                             exportLauncher.launch("guru-${current.type.name.lowercase(Locale.ROOT)}-$date.gpx")
                         },
                     )
+                    if (current.endTime != null) add(MenuAction("Export activity data", Icons.Filled.Share, onClick = onExport))
                     if (points.size >= 2) {
                         add(
                             MenuAction("Save as route", Icons.Filled.AddRoad) {

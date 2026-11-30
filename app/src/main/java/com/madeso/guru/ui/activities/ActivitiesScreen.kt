@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Tune
@@ -80,6 +81,7 @@ fun ActivitiesScreen(
     onOpenStats: () -> Unit,
     onOpenPlan: (Long) -> Unit = {},
     onOpenDisplay: () -> Unit = {},
+    onImportActivity: () -> Unit = {},
     viewModel: ActivitiesViewModel = viewModel(factory = ActivitiesViewModel.Factory),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
@@ -145,6 +147,7 @@ fun ActivitiesScreen(
                 MenuAction("Stats", Icons.Filled.BarChart, onClick = onOpenStats),
                 MenuAction("Activity display", Icons.Filled.Tune, onClick = onOpenDisplay),
                 importGpx,
+                MenuAction("Import activity", Icons.Filled.FileOpen, onClick = onImportActivity),
             ),
         )
     }) { padding ->

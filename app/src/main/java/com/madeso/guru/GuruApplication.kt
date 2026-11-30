@@ -3,6 +3,7 @@ package com.madeso.guru
 import android.app.Application
 import android.content.Context
 import com.madeso.guru.data.ActivityRepository
+import com.madeso.guru.data.ActivityTransferRepository
 import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.GearRepository
 import com.madeso.guru.data.IntervalRepository
@@ -98,6 +99,7 @@ class AppContainer(context: Context) {
     )
     val gpxExporter = GpxExporter(context.contentResolver, activityRepository, errorLog)
     val gpxImporter = GpxImporter(context.contentResolver, activityRepository, routeRepository, settingsRepository)
+    val activityTransfer = ActivityTransferRepository(database, routeRepository)
     val healthConnect = HealthConnectManager(context, database, settingsRepository, errorLog)
 }
 
