@@ -97,10 +97,48 @@ class IntervalsTest {
     }
 
     @Test
-    fun announcement_onlyNonBlankPrompt() {
+    fun speech_defaultPatternSaysOnlyANonBlankPrompt() {
         val section = PlannedSection("Run", 0, "Run!", time(1.0), TargetRange(), TargetRange())
-        assertEquals("Run!", Intervals.announcement(section))
-        assertNull(Intervals.announcement(section.copy(prompt = " ")))
-        assertNull(Intervals.announcement(section.copy(prompt = null)))
+        fun say(s: PlannedSection) = Speech.render(Speech.DEFAULT_PATTERN, SectionAnnouncement("I", s, 0, 1, null, UnitSystem.METRIC))
+        assertEquals("Run!", say(section))
+        assertEquals("", say(section.copy(prompt = " ")))
+        assertEquals("", say(section.copy(prompt = null)))
+    }
+
+    @Test
+    fun speech_joinsEntriesWithSpacesAndSkipsEmptyOnes() {
+        val pattern = listOf(
+            SpeechPart.Text("Go!"),
+            SpeechPart.Param(SpeechParam.SECTION),
+            SpeechPart.Param(SpeechParam.GOAL),
+            SpeechPart.Param(SpeechParam.HEART_RATE),
+            SpeechPart.Text("  "),
+            SpeechPart.Param(SpeechParam.NUMBER),
+            SpeechPart.Param(SpeechParam.COUNT),
+            SpeechPart.Param(SpeechParam.NEXT),
+        )
+        val sample = Speech.sample(UnitSystem.METRIC)
+        assertEquals("Go! Run 4 minutes heart rate 150 to 165 section 3 of 8 then Walk", Speech.render(pattern, sample))
+        assertEquals("Go! Run 4 minutes section 8 of 8", Speech.render(pattern, sample.copy(index = 7, next = null, section = sample.section.copy(heartRate = TargetRange()))))
+    }
+
+    @Test
+    fun speech_spokenValues() {
+        assertEquals("1 hour 5 minutes", Speech.duration(3_900_000))
+        assertEquals("1 minute 30 seconds", Speech.duration(90_000))
+        assertEquals("400 meters", Speech.distance(400.0, UnitSystem.METRIC))
+        assertEquals("1.5 kilometers", Speech.distance(1500.0, UnitSystem.METRIC))
+        assertEquals("1 mile", Speech.distance(1609.344, UnitSystem.IMPERIAL))
+        assertEquals("pace 5 minutes to 5 minutes 30 seconds per kilometer", Speech.pace(TargetRange(300.0, 330.0), UnitSystem.METRIC))
+        assertEquals("heart rate below 160", Speech.heartRate(TargetRange(max = 160.0)))
+    }
+
+    @Test
+    fun speech_patternRoundTrips() {
+        val pattern = listOf(SpeechPart.Text("Now: "), SpeechPart.Param(SpeechParam.PROMPT), SpeechPart.Text(""))
+        assertEquals(pattern, Speech.decode(Speech.encode(pattern)))
+        assertEquals(Speech.DEFAULT_PATTERN, Speech.decode(null))
+        assertEquals(emptyList<SpeechPart>(), Speech.decode(Speech.encode(emptyList())))
+        assertEquals(listOf(SpeechPart.Text("a")), Speech.decode("Ta\u001EPGONE"))
     }
 }

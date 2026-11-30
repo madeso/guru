@@ -13,6 +13,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.madeso.guru.domain.Speech
+import com.madeso.guru.domain.SpeechPart
 import com.madeso.guru.domain.ActivityCalendar
 import com.madeso.guru.domain.ActivityRowSettings
 import com.madeso.guru.domain.ActivityType
@@ -131,6 +133,11 @@ data class AppSettings(
     /** When an interval moves to the next section: speak its prompt, and/or play a short sound. */
     val intervalVoice: Boolean = true,
     val intervalSound: Boolean = true,
+    /** What is said when a section starts; see [Speech.render]. */
+    val intervalSpeech: List<SpeechPart> = Speech.DEFAULT_PATTERN,
+    /** Text-to-speech rate and pitch, 1 = normal. */
+    val speechRate: Float = 1f,
+    val speechPitch: Float = 1f,
     /** "Home again": react when the phone joins one of [homeWifis], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
     /** Names of the home Wi-Fi networks, sorted. */
@@ -212,6 +219,9 @@ class SettingsRepository(context: Context) {
         val EDIT_INFLUENCE = doublePreferencesKey("edit_influence_meters")
         val INTERVAL_VOICE = booleanPreferencesKey("interval_voice")
         val INTERVAL_SOUND = booleanPreferencesKey("interval_sound")
+        val INTERVAL_SPEECH = stringPreferencesKey("interval_speech_pattern")
+        val SPEECH_RATE = floatPreferencesKey("speech_rate")
+        val SPEECH_PITCH = floatPreferencesKey("speech_pitch")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
         /** The single home network of older versions, read as one of [HOME_WIFIS]. */
         val HOME_WIFI = stringPreferencesKey("home_again_wifi")
@@ -294,6 +304,9 @@ class SettingsRepository(context: Context) {
             ),
             intervalVoice = prefs[Keys.INTERVAL_VOICE] ?: defaults.intervalVoice,
             intervalSound = prefs[Keys.INTERVAL_SOUND] ?: defaults.intervalSound,
+            intervalSpeech = Speech.decode(prefs[Keys.INTERVAL_SPEECH]),
+            speechRate = prefs[Keys.SPEECH_RATE] ?: defaults.speechRate,
+            speechPitch = prefs[Keys.SPEECH_PITCH] ?: defaults.speechPitch,
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifis = readHomeWifis(prefs),
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
@@ -362,6 +375,9 @@ class SettingsRepository(context: Context) {
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
     suspend fun setIntervalVoice(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_VOICE] = value }
     suspend fun setIntervalSound(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_SOUND] = value }
+    suspend fun setIntervalSpeech(parts: List<SpeechPart>) = dataStore.edit { it[Keys.INTERVAL_SPEECH] = Speech.encode(parts) }
+    suspend fun setSpeechRate(value: Float) = dataStore.edit { it[Keys.SPEECH_RATE] = value }
+    suspend fun setSpeechPitch(value: Float) = dataStore.edit { it[Keys.SPEECH_PITCH] = value }
 
     suspend fun setPointEdit(value: PointEditSettings) = dataStore.edit {
         it[Keys.EDIT_POINT_SIZE] = value.pointSizeDp

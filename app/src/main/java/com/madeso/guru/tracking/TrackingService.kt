@@ -11,7 +11,6 @@ import android.location.Location
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
-import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
@@ -37,7 +36,9 @@ import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.Intervals
 import com.madeso.guru.domain.PlanEventRef
-import com.madeso.guru.domain.PlannedSection
+import com.madeso.guru.domain.IntervalPlan
+import com.madeso.guru.domain.SectionAnnouncement
+import com.madeso.guru.domain.Speech
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SensorReadings
 import com.madeso.guru.domain.SensorTotals
@@ -71,8 +72,7 @@ class TrackingService : LifecycleService() {
     private var homeAgainJob: Job? = null
     private var environmentJob: Job? = null
     private var intervalJob: Job? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var speaker: Speaker? = null
 
     /** Cadence while moving, for the stored average and max; new for every activity. */
     private var cadenceStats = CadenceStats()
@@ -604,7 +604,7 @@ class TrackingService : LifecycleService() {
             holder.value = start.copy(
                 interval = IntervalStatus(plan, 0, Intervals.Progress(0, 0.0), start.elapsedMs(), start.distanceMeters, System.currentTimeMillis()),
             )
-            announce(plan.sections.first(), settings)
+            announce(plan, 0, settings)
             while (true) {
                 delay(INTERVAL_TICK_MS)
                 val s = holder.value as? TrackingState.Active ?: break
@@ -622,7 +622,7 @@ class TrackingService : LifecycleService() {
                 val nextStatus = IntervalStatus(plan, next, Intervals.Progress(0, 0.0), elapsed, s.distanceMeters, System.currentTimeMillis())
                 (holder.value as? TrackingState.Active)?.let { holder.value = it.copy(interval = nextStatus) }
                 val nextSection = plan.sections.getOrNull(next)
-                if (nextSection != null) announce(nextSection, settings) else announceDone(settings)
+                if (nextSection != null) announce(plan, next, settings) else announceDone(settings)
             }
         }
     }
@@ -650,30 +650,32 @@ class TrackingService : LifecycleService() {
     }
 
     private fun startVoice() {
-        if (tts != null) return
-        tts = TextToSpeech(this) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+        if (speaker == null) speaker = Speaker(this)
     }
 
     private fun stopVoice() {
-        tts?.shutdown()
-        tts = null
-        ttsReady = false
+        speaker?.shutdown()
+        speaker = null
     }
 
-    /** A short sound and/or the section's prompt, as the interval settings say. */
-    private fun announce(section: PlannedSection, settings: AppSettings) {
+    /** A short sound and/or the announcement pattern for section [index], as the interval settings say. */
+    private fun announce(plan: IntervalPlan, index: Int, settings: AppSettings) {
         if (settings.intervalSound) beep()
-        val text = Intervals.announcement(section)
-        if (settings.intervalVoice && text != null) speak(text)
+        val section = plan.sections.getOrNull(index) ?: return
+        val text = Speech.render(
+            settings.intervalSpeech,
+            SectionAnnouncement(plan.name, section, index, plan.sections.size, plan.sections.getOrNull(index + 1), settings.units),
+        )
+        if (settings.intervalVoice) speak(text, settings)
     }
 
     private fun announceDone(settings: AppSettings) {
         if (settings.intervalSound) beep()
-        if (settings.intervalVoice) speak("Interval done")
+        if (settings.intervalVoice) speak("Interval done", settings)
     }
 
-    private fun speak(text: String) {
-        if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "interval")
+    private fun speak(text: String, settings: AppSettings) {
+        speaker?.speak(text, settings.speechRate, settings.speechPitch)
     }
 
     private fun beep() {

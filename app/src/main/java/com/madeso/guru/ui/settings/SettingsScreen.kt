@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
@@ -126,6 +127,7 @@ enum class SettingsSection(val id: String, val title: String) {
     HEART_RATE("heart-rate", "Heart rate sensor"),
     HOME_AGAIN("home-again", "Home again"),
     WEATHER("weather", "Weather"),
+    VOICE("voice", "Voice"),
     DATA("data", "Export and delete"),
     ;
 
@@ -213,6 +215,11 @@ fun SettingsScreen(
             SettingsGroup("Training")
             SettingsEntry(Icons.AutoMirrored.Filled.DirectionsBike, "Gear", "Shoes, bikes and other equipment", onOpenGear)
             SettingsEntry(Icons.Filled.Timer, "Intervals", "Programs such as run 4 minutes, walk 90 seconds", onOpenIntervals)
+            SettingsEntry(
+                Icons.Filled.RecordVoiceOver,
+                SettingsSection.VOICE.title,
+                if (settings.intervalVoice) "Speech rate, test, what intervals say" else "Intervals don't speak; speech rate, test",
+            ) { onOpenSection(SettingsSection.VOICE) }
             SettingsEntry(Icons.AutoMirrored.Filled.EventNote, "Training plans", "Weeks of workouts, such as a beginner 5K", onOpenPlans)
             SettingsEntry(Icons.Filled.PlayCircle, "Start presets", "Activity type, route and gear to start with", onOpenPresets)
 
@@ -290,6 +297,7 @@ fun SettingsSectionScreen(
                 SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
                 SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel)
                 SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
+                SettingsSection.VOICE -> VoiceSettings(settings, viewModel)
                 SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
             }
         }

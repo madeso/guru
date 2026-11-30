@@ -84,7 +84,7 @@ fun IntervalsScreen(
             ) {
                 item {
                     Column {
-                        SwitchRow("Speak section prompts", settings.intervalVoice, viewModel::setVoice)
+                        SwitchRow("Speak at each new section", settings.intervalVoice, viewModel::setVoice)
                         SwitchRow("Play a sound at each new section", settings.intervalSound, viewModel::setSound)
                         Text(
                             "Pick an interval on the Track screen before starting. Section types set the colors and prompts.",

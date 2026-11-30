@@ -136,7 +136,4 @@ object Intervals {
         val perUnit = ms / 1000.0
         return if (units == UnitSystem.METRIC) perUnit else perUnit / 1.609344
     }
-
-    /** The text spoken when a section starts: its prompt, if it has one. */
-    fun announcement(section: PlannedSection): String? = section.prompt?.takeIf { it.isNotBlank() }
 }

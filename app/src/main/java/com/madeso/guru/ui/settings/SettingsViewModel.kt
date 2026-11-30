@@ -3,6 +3,7 @@ package com.madeso.guru.ui.settings
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.madeso.guru.domain.SpeechPart
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.CollectionView
@@ -61,6 +62,11 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setStartScreen(value: StartScreen) = update { repo.setStartScreen(value) }
     fun setTrackWhileRecording(value: Boolean) = update { repo.setTrackWhileRecording(value) }
     fun setWeatherEnabled(value: Boolean) = update { repo.setWeatherEnabled(value) }
+    fun setIntervalVoice(value: Boolean) = update { repo.setIntervalVoice(value) }
+    fun setIntervalSound(value: Boolean) = update { repo.setIntervalSound(value) }
+    fun setIntervalSpeech(parts: List<SpeechPart>) = update { repo.setIntervalSpeech(parts) }
+    fun setSpeechRate(value: Float) = update { repo.setSpeechRate(value) }
+    fun setSpeechPitch(value: Float) = update { repo.setSpeechPitch(value) }
     fun setRotateMap(value: Boolean) = update { repo.setRotateMap(value) }
     fun setActivitiesView(value: CollectionView) = update { repo.setActivitiesView(value) }
     fun setRoutesView(value: CollectionView) = update { repo.setRoutesView(value) }
