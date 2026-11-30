@@ -35,8 +35,12 @@ import com.madeso.guru.data.db.SyncRunWithItems
 import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.data.db.TrackPointEntity
 import com.madeso.guru.data.settings.SettingsRepository
+import com.madeso.guru.domain.ExistingActivity
 import com.madeso.guru.domain.HealthDataType
+import com.madeso.guru.domain.HealthImport
 import com.madeso.guru.domain.HealthSync
+import com.madeso.guru.domain.ImportSession
+import com.madeso.guru.domain.ImportSource
 import com.madeso.guru.domain.MergeCandidate
 import com.madeso.guru.domain.MergeChoice
 import com.madeso.guru.domain.RouteAvailability
@@ -57,7 +61,7 @@ import java.time.ZoneOffset
 import kotlin.reflect.KClass
 
 /** [routesNeedingConsent]: imported workouts whose route Health Connect only shares after the user agrees. */
-data class ImportResult(val imported: Int, val duplicates: Int, val routesNeedingConsent: Int = 0)
+data class ImportResult(val imported: Int, val skipped: Int, val routesNeedingConsent: Int = 0)
 
 /** A session added to Guru by an import. */
 private class ImportedSession(val activity: ActivityEntity, val types: List<HealthDataType>, val note: String, val routeNeedsConsent: Boolean)
@@ -277,13 +281,19 @@ class HealthConnectManager(
     }
 
     /**
-     * Imports exercise sessions from Health Connect. Sessions overlapping an existing activity (including
-     * those Guru exported) and sessions imported before are skipped.
+     * Reads what an import from Health Connect would work with, for the import preview; see [HealthImport.plan].
      */
-    suspend fun import(allHistory: Boolean): ImportResult = mutex.withLock {
+    suspend fun previewImport(allHistory: Boolean): ImportSource = readImportSource(allHistory, grantedPermissions()).first
+
+    /**
+     * Imports exercise sessions from Health Connect as planned by [HealthImport.plan] with the current settings,
+     * or exactly the sessions in [only] (as shown in the import preview) when given; sessions Guru already has
+     * are skipped either way.
+     */
+    suspend fun import(allHistory: Boolean, only: Set<String>? = null): ImportResult = mutex.withLock {
         val run = RunRecorder(SyncOperation.IMPORT, SyncTrigger.MANUAL)
         try {
-            importLocked(allHistory, run)
+            importLocked(allHistory, only, run)
         } catch (e: Exception) {
             errorLog.record(SOURCE_IMPORT, e, details = if (allHistory) "All history" else "Recent sessions")
             run.error = e.message ?: e.javaClass.simpleName
@@ -293,8 +303,7 @@ class HealthConnectManager(
         }
     }
 
-    private suspend fun importLocked(allHistory: Boolean, run: RunRecorder): ImportResult {
-        val granted = grantedPermissions()
+    private suspend fun readImportSource(allHistory: Boolean, granted: Set<String>): Pair<ImportSource, Map<String, ExerciseSessionRecord>> {
         check(HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
             "Permission to read exercise sessions was not granted"
         }
@@ -303,55 +312,82 @@ class HealthConnectManager(
         } else {
             Instant.now().minus(Duration.ofDays(HealthSync.DEFAULT_IMPORT_DAYS))
         }
-        val sessions = readAll(ExerciseSessionRecord::class, TimeRangeFilter.after(since))
-        val knownIds = syncDao.knownSessionIds().toMutableSet()
-        val existing = activityDao.getFinished().map { it.startTime to (it.endTime ?: it.startTime) }.toMutableList()
-        var imported = 0
-        var duplicates = 0
-        var routesNeedingConsent = 0
-        // When several apps recorded the same workout, only the preferred version is imported.
-        val fresh = sessions.filter { session ->
-            val start = session.startTime.toEpochMilli()
-            val end = session.endTime.toEpochMilli()
-            session.metadata.id !in knownIds && end > start && !HealthSync.isDuplicate(start, end, existing)
+        val records = readAll(ExerciseSessionRecord::class, TimeRangeFilter.after(since))
+        val importedFrom = syncDao.getImported().associate { it.activityId to it.sourceApp.orEmpty() }
+        val existing = activityDao.getFinished().map {
+            ExistingActivity(it.id, it.type, it.startTime, it.endTime ?: it.startTime, importedFrom[it.id] ?: HealthImport.GURU_APP)
         }
-        val chosen = HealthSync.pickPreferred(
-            fresh.map {
-                SessionCandidate(
-                    it.metadata.id,
-                    it.startTime.toEpochMilli(),
-                    it.endTime.toEpochMilli(),
-                    appLabel(it.metadata.dataOrigin.packageName),
-                    routeAvailability(it),
-                )
-            },
-            settings.current().healthConnect.preferredSourceApp,
-        )
-        for (session in sessions) {
-            val start = session.startTime.toEpochMilli()
-            val end = session.endTime.toEpochMilli()
-            if (session.metadata.id in knownIds || end <= start || HealthSync.isDuplicate(start, end, existing) ||
-                session.metadata.id !in chosen
-            ) {
-                duplicates++
-                run.skipped = duplicates
-                continue
-            }
-            val result = storeSession(readSession(session, granted))
+        val sessions = records.map { record ->
+            ImportSession(
+                id = record.metadata.id,
+                packageName = record.metadata.dataOrigin.packageName,
+                app = appLabel(record.metadata.dataOrigin.packageName),
+                device = deviceLabel(record),
+                exerciseType = record.exerciseType,
+                title = record.title?.takeIf { it.isNotBlank() },
+                start = record.startTime.toEpochMilli(),
+                end = record.endTime.toEpochMilli(),
+                route = routeAvailability(record),
+            )
+        }
+        val source = ImportSource(sessions, existing, syncDao.knownSessionIds().toSet(), context.packageName)
+        return source to records.associateBy { it.metadata.id }
+    }
+
+    private suspend fun importLocked(allHistory: Boolean, only: Set<String>?, run: RunRecorder): ImportResult {
+        val granted = grantedPermissions()
+        val (source, records) = readImportSource(allHistory, granted)
+        val chosen = if (only != null) {
+            source.sessions.filter { it.id in only && it.id !in source.knownIds && it.end > it.start }.map { it.id }.toSet()
+        } else {
+            val hc = settings.current().healthConnect
+            HealthImport.plan(source, hc.duplicateRules, hc.preferredSourceApp, hc.skippedApps)
+                .filter { it.decision.imports }.map { it.session.id }.toSet()
+        }
+        var imported = 0
+        var routesNeedingConsent = 0
+        for (session in source.sessions.sortedBy { it.start }) {
+            if (session.id !in chosen) continue
+            val record = records.getValue(session.id)
+            val result = storeSession(readSession(record, granted))
             run.add(
                 result.activity.id,
                 result.activity,
                 SyncAction.IMPORTED,
                 result.types,
                 result.note,
-                warning = HealthSync.importWarning(session.exerciseType),
+                warning = HealthSync.importWarning(record.exerciseType),
             )
             if (result.routeNeedsConsent) routesNeedingConsent++
-            knownIds += session.metadata.id
-            existing += start to end
             imported++
         }
-        return ImportResult(imported, duplicates, routesNeedingConsent)
+        val skipped = source.sessions.size - imported
+        run.skipped = skipped
+        return ImportResult(imported, skipped, routesNeedingConsent)
+    }
+
+    fun observeImportedCount(): Flow<Int> = syncDao.observeImportedCount()
+
+    /**
+     * Deletes every activity imported from Health Connect from Guru (Health Connect keeps them), as one sync run;
+     * returns how many could not be deleted.
+     */
+    suspend fun deleteImported(): Int = mutex.withLock {
+        val run = RunRecorder(SyncOperation.UNDO_IMPORT, SyncTrigger.MANUAL)
+        var failed = 0
+        for (sync in syncDao.getImported()) {
+            val activity = activityDao.get(sync.activityId)
+            try {
+                activityDao.delete(sync.activityId)
+                run.add(sync.activityId, activity, SyncAction.DELETED, parseTypes(sync.types))
+            } catch (e: Exception) {
+                errorLog.record(SOURCE_IMPORT, e, details = "Deleting imported activity ${sync.activityId}")
+                run.add(sync.activityId, activity, SyncAction.FAILED, message = e.message ?: e.javaClass.simpleName)
+                failed++
+            }
+        }
+        save(run)
+        failed
     }
 
     /**
@@ -640,7 +676,12 @@ class HealthConnectManager(
         val route: List<ExerciseRoute.Location>,
         val routeNeedsConsent: Boolean,
         val types: List<HealthDataType>,
+        val device: String?,
     )
+
+    private fun deviceLabel(session: ExerciseSessionRecord): String? = session.metadata.let {
+        HealthImport.deviceLabel(it.device?.type, it.device?.manufacturer, it.device?.model, it.recordingMethod)
+    }
 
     private fun routeAvailability(session: ExerciseSessionRecord): RouteAvailability = when (val result = session.exerciseRouteResult) {
         is ExerciseRouteResult.Data -> if (result.exerciseRoute.route.isNotEmpty()) RouteAvailability.POINTS else RouteAvailability.NONE
@@ -694,6 +735,7 @@ class HealthConnectManager(
             heartRate = heartRate,
             route = route,
             routeNeedsConsent = routeResult is ExerciseRouteResult.ConsentRequired,
+            device = deviceLabel(session),
             types = buildList {
                 add(HealthDataType.SESSION)
                 if (route.isNotEmpty()) add(HealthDataType.ROUTE)
@@ -773,6 +815,7 @@ class HealthConnectManager(
                     sourceTitle = session.title?.takeIf { it.isNotBlank() },
                     routeSessionId = routeSessionId?.takeIf { it != session.metadata.id },
                     sourceParts = parts.takeIf { it.isNotEmpty() }?.let(HealthSync::encodeParts),
+                    sourceDevice = data.device,
                 ),
             )
             id
@@ -781,6 +824,7 @@ class HealthConnectManager(
         val note = buildString {
             append(HealthSync.exerciseTypeName(session.exerciseType))
             append(" from ").append(appLabel(data.packageName))
+            data.device?.let { append(" (").append(it).append(")") }
             append(" • route: ")
             append(
                 when {
@@ -817,6 +861,8 @@ class HealthConnectManager(
         val end: Long,
         val route: RouteAvailability,
         val current: Boolean,
+        /** Device and recording method, see [HealthImport.deviceLabel]. */
+        val device: String?,
         /** Kinds of data this copy has; [HealthDataType.ROUTE] also when the route needs consent. */
         val types: Set<HealthDataType>,
     ) {
@@ -824,23 +870,29 @@ class HealthConnectManager(
     }
 
     /**
-     * Every app's version of the workout behind imported activity [activityId] (sessions in Health Connect
-     * overlapping it like a duplicate would), best first. Guru's own exports are left out.
+     * Every other app's version of the workout behind imported activity [activityId] (sessions in Health Connect
+     * that are the same workout by the duplicate rules, even when detection is off for import), best first, with
+     * the copy in use. Guru's own exports, skipped apps and other sessions of the current app are left out.
      */
     suspend fun alternatives(activityId: Long): List<SessionAlternative> {
         val activity = activityDao.get(activityId) ?: return emptyList()
         val end = activity.endTime ?: return emptyList()
-        val current = syncDao.get(activityId)?.hcSessionId
+        val sync = syncDao.get(activityId)
+        val current = sync?.hcSessionId
+        val hc = settings.current().healthConnect
+        val rules = hc.duplicateRules.copy(enabled = true)
         val margin = Duration.ofHours(12)
         val sessions = readAll(
             ExerciseSessionRecord::class,
             TimeRangeFilter.between(Instant.ofEpochMilli(activity.startTime).minus(margin), Instant.ofEpochMilli(end).plus(margin)),
         ).filter {
-            it.metadata.dataOrigin.packageName != context.packageName &&
-                HealthSync.overlapFraction(it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), activity.startTime, end) >
-                HealthSync.DUPLICATE_OVERLAP
+            val pkg = it.metadata.dataOrigin.packageName
+            it.metadata.id == current || (
+                pkg != context.packageName && pkg !in hc.skippedApps && appLabel(pkg) != sync?.sourceApp &&
+                    rules.matches(it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), activity.startTime, end)
+                )
         }
-        val order = HealthSync.candidateOrder(settings.current().healthConnect.preferredSourceApp)
+        val order = HealthSync.candidateOrder(hc.preferredSourceApp)
         val granted = grantedPermissions()
         return sessions
             .map { session ->
@@ -854,6 +906,7 @@ class HealthConnectManager(
                     end = session.endTime.toEpochMilli(),
                     route = route,
                     current = session.metadata.id == current,
+                    device = data.device,
                     types = data.types.toSet() + if (route != RouteAvailability.NONE) setOf(HealthDataType.ROUTE) else emptySet(),
                 )
             }
@@ -893,6 +946,7 @@ class HealthConnectManager(
                 route = route?.route.orEmpty(),
                 routeNeedsConsent = route?.routeNeedsConsent == true,
                 types = emptyList(),
+                device = base.device,
             ).let { data ->
                 data.copy(
                     types = buildList {
@@ -964,7 +1018,8 @@ class HealthConnectManager(
             type?.let { it to entry.substringAfter(':') }
         }
 
-    private fun appLabel(packageName: String): String = when (packageName) {
+    /** Name of the app with [packageName], or the package name when it isn't installed. */
+    fun appLabel(packageName: String): String = when (packageName) {
         context.packageName -> "Guru"
         else -> try {
             val pm = context.packageManager

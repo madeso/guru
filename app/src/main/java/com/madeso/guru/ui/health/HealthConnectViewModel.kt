@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.db.HealthSyncEntity
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.DuplicateRules
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.healthconnect.HealthConnectManager
@@ -47,7 +48,6 @@ class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
 
     fun setEnabled(value: Boolean) = update { repo.setHealthConnectEnabled(value) }
 
-    /** Every type is part of a session, so enabling a type enables sessions and disabling sessions disables all. */
     /** Apps that imported workouts came from, to prefer one when several recorded the same workout. */
     val sourceApps: StateFlow<List<String>> = manager.observeAllStatus()
         .map { rows ->
@@ -56,6 +56,21 @@ class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setPreferredSourceApp(app: String?) = update { repo.setHealthConnectPreferredApp(app) }
+
+    fun setDuplicateRules(rules: DuplicateRules) = update { repo.setHealthConnectDuplicateRules(rules) }
+
+    fun setAppSkipped(packageName: String, skipped: Boolean) = update { repo.setHealthConnectAppSkipped(packageName, skipped) }
+
+    fun appLabel(packageName: String): String = manager.appLabel(packageName)
+
+    val importedCount: StateFlow<Int> = manager.observeImportedCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    suspend fun deleteImported(): String = runBusy("Deleting imported activities…") {
+        val count = importedCount.value
+        val failed = manager.deleteImported()
+        if (failed == 0) "Deleted $count imported activities" else "Deleted ${count - failed}, $failed failed"
+    }
 
     suspend fun storedWriteTypes(): Set<HealthDataType> = repo.current().healthConnect.writeTypes
 
@@ -76,21 +91,6 @@ class HealthConnectViewModel(app: GuruApplication) : ViewModel() {
         return runBusy("Exporting…") {
             val failed = manager.exportAll(ids) { done -> _busy.value = "Exporting $done of ${ids.size}…" }
             if (failed == 0) "Exported ${ids.size} activities" else "Exported ${ids.size - failed}, $failed failed"
-        }
-    }
-
-    suspend fun import(allHistory: Boolean): String = runBusy("Importing…") {
-        try {
-            val result = manager.import(allHistory)
-            buildString {
-                append("Imported ${result.imported} activities")
-                if (result.duplicates > 0) append(", skipped ${result.duplicates} already in Guru")
-                if (result.routesNeedingConsent > 0) {
-                    append(". ${result.routesNeedingConsent} routes need your consent: open the activity and tap Get route")
-                }
-            }
-        } catch (e: Exception) {
-            "Import failed: ${e.message}"
         }
     }
 

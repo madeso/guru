@@ -96,6 +96,7 @@ fun HealthConnectCard(
                 if (details.isNotEmpty()) {
                     Text(details.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
                 }
+                sync.sourceDevice?.let { Text("Device: $it", style = MaterialTheme.typography.bodySmall) }
                 HealthSync.decodeParts(sync.sourceParts).takeIf { it.isNotEmpty() }?.let { parts ->
                     Text("Combined: ${HealthSync.describeParts(parts)}", style = MaterialTheme.typography.bodySmall)
                 }

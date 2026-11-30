@@ -62,6 +62,8 @@ import com.madeso.guru.ui.plans.PlansScreen
 import com.madeso.guru.ui.settings.MapProvidersScreen
 import com.madeso.guru.ui.health.HealthPrivacyScreen
 import com.madeso.guru.ui.health.HealthSharingScreen
+import com.madeso.guru.ui.health.HealthImportScreen
+import com.madeso.guru.ui.health.HealthImportViewModel
 import com.madeso.guru.ui.routes.RoutePlannerScreen
 import com.madeso.guru.ui.routes.RoutePreviewScreen
 import com.madeso.guru.ui.routes.RoutePreviewViewModel
@@ -129,6 +131,8 @@ object Routes {
     const val HEALTH_CONNECT = "health-connect"
     const val HEALTH_PRIVACY = "health-connect/privacy"
     const val HEALTH_SHARING = "health-connect/sharing"
+    const val HEALTH_IMPORT = "health-connect/import?${HealthImportViewModel.ARG_ALL}={${HealthImportViewModel.ARG_ALL}}"
+    fun healthImport(allHistory: Boolean) = "health-connect/import?${HealthImportViewModel.ARG_ALL}=$allHistory"
     const val TROUBLESHOOTING = "troubleshooting"
     const val SYNC_HISTORY = "health-connect/history"
     const val SYNC_RUN = "health-connect/history/{${SyncRunViewModel.ARG_ID}}"
@@ -428,8 +432,13 @@ fun GuruApp(
                     onOpenPrivacy = { navController.navigate(Routes.HEALTH_PRIVACY) },
                     onOpenHistory = { navController.navigate(Routes.SYNC_HISTORY) },
                     onOpenSharing = { navController.navigate(Routes.HEALTH_SHARING) },
+                    onOpenImport = { navController.navigate(Routes.healthImport(it)) },
                 )
             }
+            composable(
+                Routes.HEALTH_IMPORT,
+                arguments = listOf(navArgument(HealthImportViewModel.ARG_ALL) { type = NavType.BoolType; defaultValue = false }),
+            ) { HealthImportScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_SHARING) { HealthSharingScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.GEAR) { entry ->

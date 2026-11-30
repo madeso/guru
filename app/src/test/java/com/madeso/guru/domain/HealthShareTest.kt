@@ -1,7 +1,10 @@
 package com.madeso.guru.domain
 
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HealthShareTest {
@@ -58,32 +61,96 @@ class HealthShareTest {
         assertEquals("2 imported, 1 warning", SyncHistory.summary(listOf(SyncAction.IMPORTED, SyncAction.IMPORTED), warnings = 1))
     }
 
-    private fun candidate(id: String, app: String, route: RouteAvailability, start: Long = 0, end: Long = 3_600_000) =
-        SessionCandidate(id, start, end, app, route)
+    private fun session(id: String, app: String, route: RouteAvailability = RouteAvailability.NONE, start: Long = 0, end: Long = 3_600_000) =
+        ImportSession(id, "pkg.$app", app, null, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, null, start, end, route)
+
+    private fun plan(
+        vararg sessions: ImportSession,
+        existing: List<ExistingActivity> = emptyList(),
+        known: Set<String> = emptySet(),
+        rules: DuplicateRules = DuplicateRules(),
+        preferredApp: String? = null,
+        skipped: Set<String> = emptySet(),
+    ): Map<String, ImportDecision> =
+        HealthImport.plan(ImportSource(sessions.toList(), existing, known, "pkg.Guru"), rules, preferredApp, skipped)
+            .associate { it.session.id to it.decision }
+
+    private fun imported(decisions: Map<String, ImportDecision>) = decisions.filterValues { it.imports }.keys
 
     @Test
     fun sameWorkoutPrefersTheVersionWithARoute() {
-        val watch = candidate("watch", "Fitbit", RouteAvailability.NONE)
-        val phone = candidate("phone", "Strava", RouteAvailability.NEEDS_CONSENT, start = 60_000, end = 3_500_000)
-        val other = candidate("later", "Fitbit", RouteAvailability.NONE, start = 10_000_000, end = 11_000_000)
-        assertEquals(setOf("phone", "later"), HealthSync.pickPreferred(listOf(watch, phone, other), preferredApp = null))
+        val watch = session("watch", "Fitbit")
+        val phone = session("phone", "Strava", RouteAvailability.NEEDS_CONSENT, start = 60_000, end = 3_500_000)
+        val other = session("later", "Fitbit", start = 10_000_000, end = 11_000_000)
+        val decisions = plan(watch, phone, other)
+        assertEquals(setOf("phone", "later"), imported(decisions))
+        assertEquals("phone", (decisions["watch"] as ImportDecision.SameAsSession).sessionId)
     }
 
     @Test
     fun preferredAppWinsOverARoute() {
-        val watch = candidate("watch", "Fitbit", RouteAvailability.NONE)
-        val phone = candidate("phone", "Strava", RouteAvailability.POINTS)
-        assertEquals(setOf("watch"), HealthSync.pickPreferred(listOf(watch, phone), preferredApp = "Fitbit"))
+        val watch = session("watch", "Fitbit")
+        val phone = session("phone", "Strava", RouteAvailability.POINTS)
+        assertEquals(setOf("watch"), imported(plan(watch, phone, preferredApp = "Fitbit")))
     }
 
     @Test
     fun routeInGuruBeatsRouteNeedingConsentThenLongestWins() {
-        val consent = candidate("consent", "A", RouteAvailability.NEEDS_CONSENT)
-        val points = candidate("points", "B", RouteAvailability.POINTS)
-        assertEquals(setOf("points"), HealthSync.pickPreferred(listOf(consent, points), null))
-        val short = candidate("short", "A", RouteAvailability.NONE, end = 3_000_000)
-        val long = candidate("long", "B", RouteAvailability.NONE)
-        assertEquals(setOf("long"), HealthSync.pickPreferred(listOf(short, long), null))
+        assertEquals(
+            setOf("points"),
+            imported(plan(session("consent", "A", RouteAvailability.NEEDS_CONSENT), session("points", "B", RouteAvailability.POINTS))),
+        )
+        assertEquals(setOf("long"), imported(plan(session("short", "A", end = 3_000_000), session("long", "B"))))
+    }
+
+    @Test
+    fun sessionsOfTheSameAppAreNeverTheSameWorkout() {
+        val first = session("first", "Fitbit")
+        val copy = session("copy", "Fitbit", start = 60_000)
+        assertEquals(setOf("first", "copy"), imported(plan(first, copy)))
+        val fromFitbit = ExistingActivity(1, ActivityType.RUN, 0, 3_600_000, "Fitbit")
+        assertEquals(setOf("first"), imported(plan(first, existing = listOf(fromFitbit))))
+        val inGuru = fromFitbit.copy(app = HealthImport.GURU_APP)
+        assertTrue(plan(first, existing = listOf(inGuru))["first"] is ImportDecision.SameAsActivity)
+    }
+
+    @Test
+    fun guruOwnSessionsStillMatchGuruActivities() {
+        val own = ImportSession("own", "pkg.Guru", "Guru", null, 0, null, 0, 3_600_000, RouteAvailability.NONE)
+        val inGuru = ExistingActivity(1, ActivityType.RUN, 0, 3_600_000, HealthImport.GURU_APP)
+        assertTrue(plan(own, existing = listOf(inGuru))["own"] is ImportDecision.SameAsActivity)
+    }
+
+    @Test
+    fun shortSessionInsideALongOneIsKeptUnlessMeasuredAgainstTheShorter() {
+        val long = session("long", "A")
+        val short = session("short", "B", start = 600_000, end = 1_200_000)
+        assertEquals(setOf("long", "short"), imported(plan(long, short)))
+        assertEquals(setOf("long"), imported(plan(long, short, rules = DuplicateRules(basis = OverlapBasis.SHORTER))))
+        assertEquals(setOf("a", "b"), imported(plan(session("a", "A"), session("b", "B"), rules = DuplicateRules(enabled = false))))
+    }
+
+    @Test
+    fun knownBrokenAndSkippedSessionsAreNotImported() {
+        val decisions = plan(
+            session("known", "A"),
+            session("broken", "B", start = 5_000_000, end = 5_000_000),
+            session("skipped", "C", start = 7_000_000, end = 8_000_000),
+            known = setOf("known"),
+            skipped = setOf("pkg.C"),
+        )
+        assertEquals(ImportDecision.AlreadyInGuru, decisions["known"])
+        assertEquals(ImportDecision.Invalid, decisions["broken"])
+        assertEquals(ImportDecision.SkippedApp, decisions["skipped"])
+    }
+
+    @Test
+    fun deviceLabel() {
+        assertEquals(
+            "Watch • Google Pixel Watch 3 • detected automatically",
+            HealthImport.deviceLabel(Device.TYPE_WATCH, "Google", "Pixel Watch 3", Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED),
+        )
+        assertEquals(null, HealthImport.deviceLabel(null, null, " ", 0))
     }
 
     @Test

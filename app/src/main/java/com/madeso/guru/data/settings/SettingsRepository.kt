@@ -18,6 +18,7 @@ import com.madeso.guru.domain.ActivityRowSettings
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.CalendarMode
+import com.madeso.guru.domain.DuplicateRules
 import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HomeAgain
@@ -25,6 +26,7 @@ import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.MapDataMode
+import com.madeso.guru.domain.OverlapBasis
 import com.madeso.guru.domain.PointEditSettings
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
@@ -76,6 +78,10 @@ data class HealthConnectSettings(
     val lastSyncAt: Long? = null,
     /** App whose version wins when several apps recorded the same workout; null prefers versions with a route. */
     val preferredSourceApp: String? = null,
+    /** When workouts of different apps are the same workout, for import and Choose source. */
+    val duplicateRules: DuplicateRules = DuplicateRules(),
+    /** Package names of apps whose workouts are never imported. */
+    val skippedApps: Set<String> = emptySet(),
 )
 
 data class AppSettings(
@@ -233,6 +239,10 @@ class SettingsRepository(context: Context) {
         val HC_DELETE = stringPreferencesKey("health_connect_delete_behavior")
         val HC_LAST_SYNC = longPreferencesKey("health_connect_last_sync")
         val HC_PREFERRED_APP = stringPreferencesKey("health_connect_preferred_source_app")
+        val HC_DUPLICATES = booleanPreferencesKey("health_connect_duplicate_detection")
+        val HC_OVERLAP_BASIS = stringPreferencesKey("health_connect_overlap_basis")
+        val HC_OVERLAP_PERCENT = intPreferencesKey("health_connect_overlap_percent")
+        val HC_SKIPPED_APPS = stringSetPreferencesKey("health_connect_skipped_apps")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -309,6 +319,13 @@ class SettingsRepository(context: Context) {
                 deleteBehavior = prefs[Keys.HC_DELETE].toEnum(HealthDeleteBehavior.ASK),
                 lastSyncAt = prefs[Keys.HC_LAST_SYNC],
                 preferredSourceApp = prefs[Keys.HC_PREFERRED_APP],
+                duplicateRules = DuplicateRules(
+                    enabled = prefs[Keys.HC_DUPLICATES] ?: true,
+                    basis = prefs[Keys.HC_OVERLAP_BASIS].toEnum(OverlapBasis.LONGER),
+                    minOverlapPercent = (prefs[Keys.HC_OVERLAP_PERCENT] ?: DuplicateRules.DEFAULT_OVERLAP_PERCENT)
+                        .coerceIn(DuplicateRules.MIN_OVERLAP_PERCENT, 100),
+                ),
+                skippedApps = prefs[Keys.HC_SKIPPED_APPS].orEmpty(),
             ),
         )
     }
@@ -413,6 +430,15 @@ class SettingsRepository(context: Context) {
     suspend fun setHealthConnectLastSync(value: Long) = dataStore.edit { it[Keys.HC_LAST_SYNC] = value }
     suspend fun setHealthConnectPreferredApp(value: String?) =
         dataStore.edit { if (value == null) it.remove(Keys.HC_PREFERRED_APP) else it[Keys.HC_PREFERRED_APP] = value }
+    suspend fun setHealthConnectDuplicateRules(value: DuplicateRules) = dataStore.edit {
+        it[Keys.HC_DUPLICATES] = value.enabled
+        it[Keys.HC_OVERLAP_BASIS] = value.basis.name
+        it[Keys.HC_OVERLAP_PERCENT] = value.minOverlapPercent
+    }
+    suspend fun setHealthConnectAppSkipped(packageName: String, skipped: Boolean) = dataStore.edit {
+        val current = it[Keys.HC_SKIPPED_APPS].orEmpty()
+        it[Keys.HC_SKIPPED_APPS] = if (skipped) current + packageName else current - packageName
+    }
 
     /** The user's saved providers (custom ones and edited built-ins) and the selected id. */
     private fun Preferences.tileProviders(): Pair<List<TileProvider>, String> {

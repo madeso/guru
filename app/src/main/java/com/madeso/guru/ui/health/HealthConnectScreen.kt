@@ -59,12 +59,14 @@ fun HealthConnectScreen(
     onOpenPrivacy: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSharing: () -> Unit,
+    onOpenImport: (allHistory: Boolean) -> Unit,
     viewModel: HealthConnectViewModel = viewModel(factory = HealthConnectViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val granted by viewModel.granted.collectAsStateWithLifecycle()
     val pending by viewModel.pendingExport.collectAsStateWithLifecycle()
     val exportedCount by viewModel.exportedCount.collectAsStateWithLifecycle()
+    val importedCount by viewModel.importedCount.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val sourceApps by viewModel.sourceApps.collectAsStateWithLifecycle()
     val hc = settings.healthConnect
@@ -72,6 +74,7 @@ fun HealthConnectScreen(
     val scope = rememberCoroutineScope()
     var showImport by remember { mutableStateOf(false) }
     var confirmRemoveAll by remember { mutableStateOf(false) }
+    var confirmDeleteImported by remember { mutableStateOf(false) }
 
     // Permissions can be revoked in Health Connect at any time, so re-check whenever we come back.
     LifecycleResumeEffect(Unit) {
@@ -152,6 +155,14 @@ fun HealthConnectScreen(
                     apps = sourceApps,
                     onSelect = viewModel::setPreferredSourceApp,
                 )
+                DuplicateRulesSetting(hc.duplicateRules, viewModel::setDuplicateRules)
+                if (hc.skippedApps.isNotEmpty()) {
+                    Text("Skipped apps", style = MaterialTheme.typography.bodyLarge)
+                    for (pkg in hc.skippedApps.sortedBy { viewModel.appLabel(it).lowercase() }) {
+                        AppImportRow(viewModel.appLabel(pkg), null, imported = false) { viewModel.setAppSkipped(pkg, !it) }
+                    }
+                }
+                Description("Choose apps to skip in the import preview.")
                 SwitchRow(
                     "Use latest weight",
                     "Replaces the weight in your profile with the newest weight in Health Connect for calorie estimates.",
@@ -199,7 +210,10 @@ fun HealthConnectScreen(
                     enabled = busy == null && pending.isNotEmpty() && HealthDataType.SESSION in hc.writeTypes,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Export to Health Connect") }
-                Description("Importing skips workouts that overlap an activity already in Guru.")
+                Description(
+                    "Importing first shows what will happen: which workouts are added, and which are skipped as " +
+                        "already in Guru, from a skipped app or the same workout as another.",
+                )
                 OutlinedButton(
                     onClick = { showImport = true },
                     enabled = busy == null,
@@ -230,6 +244,14 @@ fun HealthConnectScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text("Remove all Guru data from Health Connect") }
+            if (importedCount > 0) {
+                OutlinedButton(
+                    onClick = { confirmDeleteImported = true },
+                    enabled = busy == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Delete all $importedCount imported activities") }
+            }
         }
     }
 
@@ -240,8 +262,29 @@ fun HealthConnectScreen(
                 showImport = false
                 val permissions = HealthConnectManager.IMPORT_PERMISSIONS +
                     if (allHistory) setOf(HealthConnectManager.HISTORY_PERMISSION) else emptySet()
-                withPermissions(permissions, setOf(HealthConnectManager.IMPORT_REQUIRED)) { scope.launch { toast(viewModel.import(allHistory)) } }
+                withPermissions(permissions, setOf(HealthConnectManager.IMPORT_REQUIRED)) { onOpenImport(allHistory) }
             },
+        )
+    }
+
+    if (confirmDeleteImported) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteImported = false },
+            title = { Text("Delete imported activities?") },
+            text = {
+                Text(
+                    "The $importedCount activities imported from Health Connect are deleted from Guru, with their gear " +
+                        "links, weather and plan marks. Health Connect keeps the workouts, so importing again brings them back. " +
+                        "Activities recorded in Guru are kept.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteImported = false
+                    scope.launch { toast(viewModel.deleteImported()) }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteImported = false }) { Text("Cancel") } },
         )
     }
 
@@ -293,7 +336,7 @@ private fun ImportDialog(onDismiss: () -> Unit, onImport: (allHistory: Boolean) 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onImport(allHistory) }) { Text("Import") } },
+        confirmButton = { TextButton(onClick = { onImport(allHistory) }) { Text("Preview") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -362,40 +405,3 @@ fun HealthPrivacyScreen(onBack: () -> Unit) {
         }
     }
 }
-
-/**
- * Which app's version of a workout is imported when several apps recorded it. Without a choice the version
- * with a route wins. Apps are those imported workouts came from so far.
- */
-@Composable
-private fun PreferredSourceSetting(selected: String?, apps: List<String>, onSelect: (String?) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("When several apps recorded the same workout", style = MaterialTheme.typography.bodyLarge)
-        Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(selected?.let { "Prefer $it" } ?: "Prefer the version with a route")
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(text = { Text("Prefer the version with a route") }, onClick = {
-                    onSelect(null)
-                    expanded = false
-                })
-                for (app in (apps + listOfNotNull(selected)).distinct()) {
-                    DropdownMenuItem(text = { Text("Prefer $app") }, onClick = {
-                        onSelect(app)
-                        expanded = false
-                    })
-                }
-            }
-        }
-        Text(
-            "Used by Import. Without the preferred app, the version with a route wins, then the longest. You can " +
-                "also switch a single activity with Choose source." +
-                if (apps.isEmpty()) " Apps appear here once workouts have been imported from them." else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-

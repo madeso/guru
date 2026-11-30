@@ -248,6 +248,8 @@ data class HealthSyncEntity(
     val routeSessionId: String? = null,
     /** Data a combined workout took from other apps than [sourceApp] ([com.madeso.guru.domain.HealthSync.encodeParts]). */
     val sourceParts: String? = null,
+    /** Device and recording method an imported workout came from ([com.madeso.guru.domain.HealthImport.deviceLabel]). */
+    val sourceDevice: String? = null,
 ) {
     companion object {
         const val EXPORTED = "EXPORTED"

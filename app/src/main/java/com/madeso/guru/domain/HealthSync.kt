@@ -117,23 +117,6 @@ object HealthSync {
             .thenBy { it.route.ordinal }
             .thenByDescending { it.end - it.start }
 
-    /**
-     * Groups [candidates] that are the same workout (see [isDuplicate]) and keeps the best of each group
-     * ([candidateOrder]); returns the ids to import. Several apps often record one workout, e.g. a watch app
-     * without GPS and a phone app with the route.
-     */
-    fun pickPreferred(candidates: List<SessionCandidate>, preferredApp: String?): Set<String> {
-        val groups = mutableListOf<MutableList<SessionCandidate>>()
-        for (candidate in candidates.sortedBy { it.start }) {
-            val group = groups.firstOrNull { group ->
-                group.any { overlapFraction(candidate.start, candidate.end, it.start, it.end) > DUPLICATE_OVERLAP }
-            }
-            if (group != null) group += candidate else groups += mutableListOf(candidate)
-        }
-        val order = candidateOrder(preferredApp)
-        return groups.map { group -> group.minWith(order).id }.toSet()
-    }
-
     /** Whether [type] is written, given the types the user [enabled] and those Health Connect [granted]. */
     fun shareState(type: HealthDataType, enabled: Set<HealthDataType>, granted: Set<HealthDataType>): ShareState = when {
         type !in enabled -> ShareState.OFF
@@ -155,9 +138,6 @@ object HealthSync {
     /** Health Connect only lets apps read older data with an extra permission. */
     const val DEFAULT_IMPORT_DAYS = 30L
 
-    /** Activities sharing more than this fraction of the shorter one's time are the same workout. */
-    const val DUPLICATE_OVERLAP = 0.5
-
     /** Heart rate samples per Health Connect record. */
     const val HEART_RATE_CHUNK = 1000
 
@@ -170,18 +150,6 @@ object HealthSync {
     /** Stable id so re-exporting an activity updates its records instead of duplicating them. */
     fun clientRecordId(activityId: Long, kind: String, index: Int = 0): String =
         if (index == 0) "guru-$activityId-$kind" else "guru-$activityId-$kind-$index"
-
-    /** Overlap between two time ranges as a fraction of the shorter one. */
-    fun overlapFraction(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Double {
-        val shorter = minOf(aEnd - aStart, bEnd - bStart)
-        if (shorter <= 0) return if (aStart in bStart..bEnd || bStart in aStart..aEnd) 1.0 else 0.0
-        val overlap = minOf(aEnd, bEnd) - maxOf(aStart, bStart)
-        return (overlap.coerceAtLeast(0).toDouble() / shorter).coerceAtMost(1.0)
-    }
-
-    /** True if [start]..[end] is the same workout as one of [existing] (start to end pairs). */
-    fun isDuplicate(start: Long, end: Long, existing: Iterable<Pair<Long, Long>>): Boolean =
-        existing.any { (s, e) -> overlapFraction(start, end, s, e) > DUPLICATE_OVERLAP }
 
     fun exerciseType(type: ActivityType): Int = when (type) {
         ActivityType.RUN, ActivityType.TRAIL_RUN -> ExerciseSessionRecord.EXERCISE_TYPE_RUNNING

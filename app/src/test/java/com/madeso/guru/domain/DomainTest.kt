@@ -263,15 +263,18 @@ class HealthSyncTest {
     }
 
     @Test
-    fun isDuplicate_needsMajorityOverlapOfShorterActivity() {
-        val existing = listOf(1_000L to 2_000L)
-        assertTrue(HealthSync.isDuplicate(1_000, 2_000, existing))
-        assertTrue(HealthSync.isDuplicate(1_200, 1_400, existing)) // fully inside
-        assertTrue(HealthSync.isDuplicate(1_400, 2_400, existing)) // 60% overlap
-        assertFalse(HealthSync.isDuplicate(1_600, 2_600, existing)) // 40% overlap
-        assertFalse(HealthSync.isDuplicate(2_000, 3_000, existing)) // back to back
+    fun duplicateRules_measureOverlapAgainstTheChosenWorkout() {
+        val longer = DuplicateRules()
+        assertTrue(longer.matches(1_000, 2_000, 1_000, 2_000))
+        assertFalse(longer.matches(1_200, 1_400, 1_000, 2_000)) // fully inside, but only 20% of the longer
+        assertTrue(longer.matches(1_300, 2_300, 1_000, 2_000)) // 70%
+        assertFalse(longer.matches(1_500, 2_500, 1_000, 2_000)) // 50%
+        assertFalse(longer.matches(2_000, 3_000, 1_000, 2_000)) // back to back
+        val shorter = DuplicateRules(basis = OverlapBasis.SHORTER, minOverlapPercent = 50)
+        assertTrue(shorter.matches(1_200, 1_400, 1_000, 2_000))
+        assertTrue(shorter.matches(1_500, 2_500, 1_000, 2_000))
+        assertFalse(DuplicateRules(enabled = false).matches(1_000, 2_000, 1_000, 2_000))
     }
-
     @Test
     fun exerciseType_roundTripsForCommonTypes() {
         for (type in listOf(ActivityType.RUN, ActivityType.WALK, ActivityType.HIKE, ActivityType.CYCLE, ActivityType.YOGA)) {

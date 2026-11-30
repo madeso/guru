@@ -158,6 +158,9 @@ private fun AlternativeRow(alternative: SessionAlternative, selected: Boolean, o
                     "(${Formatters.duration(alternative.end - alternative.start)})",
                 style = MaterialTheme.typography.bodySmall,
             )
+            alternative.device?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(
                 (
                     listOf(alternative.route.label) +
