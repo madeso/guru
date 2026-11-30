@@ -34,6 +34,8 @@ import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GpsFix
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
+import com.madeso.guru.domain.HomeAgainNotify
+import com.madeso.guru.domain.HomeAgainTrigger
 import com.madeso.guru.domain.Intervals
 import com.madeso.guru.domain.PlanEventRef
 import com.madeso.guru.domain.IntervalPlan
@@ -49,6 +51,7 @@ import com.madeso.guru.heartrate.hasBluetoothConnectPermission
 import com.madeso.guru.location.LocationConfig
 import com.madeso.guru.location.gnssSatellites
 import com.madeso.guru.location.hasLocationPermission
+import com.madeso.guru.location.nearbyWifiNames
 import com.madeso.guru.location.wifiNetworkName
 import com.madeso.guru.steps.hasActivityRecognitionPermission
 import kotlin.math.roundToInt
@@ -58,6 +61,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -463,44 +467,71 @@ class TrackingService : LifecycleService() {
     }
 
     /**
-     * "Home again": finishes the activity once the phone is on the home Wi-Fi and it has been tracked long
-     * enough. Checked when the network changes and every [HOME_AGAIN_CHECK_MS], since the time limit may pass
-     * while already at home.
+     * "Home again": reacts once the phone is on (or, with [HomeAgainTrigger.IN_RANGE], sees) a home Wi-Fi and
+     * the activity has been tracked long enough. Checked when the networks change and every
+     * [HOME_AGAIN_CHECK_MS], since the time limit may pass while already at home. The action runs once per
+     * activity; [HomeAgainNotify.REPEAT] then notifies again until the activity is paused or completed.
      */
     private fun startHomeAgain(settings: AppSettings) {
         homeAgainJob?.cancel()
         val homes = settings.homeWifis.takeIf { settings.homeAgainEnabled && it.isNotEmpty() } ?: return
         val minutes = settings.homeAgainMinutes
         val action = settings.homeAgainAction
+        val notify = settings.homeAgainNotify
+        val trigger = settings.homeAgainTrigger
+        val repeatMs = settings.homeAgainNotifySeconds.coerceAtLeast(5) * 1_000L
         homeAgainJob = lifecycleScope.launch {
             val current = MutableStateFlow<String?>(null)
-            launch {
-                wifiNetworkName()
-                    .catch {
-                        Log.w(TAG, "Wi-Fi monitor failed", it)
-                        container.errorLog.record("Home again", it, details = "Watching the Wi-Fi network")
-                    }
-                    .collect { current.value = it }
-            }
-            while (true) {
-                val s = holder.value as? TrackingState.Active ?: break
-                val home = HomeAgain.reachedHome(homes, current.value, s.elapsedMs(), minutes)
-                if (home != null) {
-                    // Once per activity: after resuming at home it doesn't fire again.
-                    if (action.notifies) showHomeAgainNotification(s, home, action)
-                    when {
-                        // Last, since completing cancels this job.
-                        action.completes -> stop()
-                        action.pauses -> pause()
-                    }
-                    break
+            val inRange = MutableStateFlow<List<String>>(emptyList())
+            val watchers = launch {
+                launch {
+                    wifiNetworkName()
+                        .catch {
+                            Log.w(TAG, "Wi-Fi monitor failed", it)
+                            container.errorLog.record("Home again", it, details = "Watching the Wi-Fi network")
+                        }
+                        .collect {
+                            current.value = it
+                            container.settingsRepository.rememberWifi(it)
+                        }
                 }
-                // Wake up early when the network changes.
-                withTimeoutOrNull(HOME_AGAIN_CHECK_MS) { current.drop(1).first() }
+                if (trigger == HomeAgainTrigger.IN_RANGE) {
+                    launch {
+                        nearbyWifiNames()
+                            .catch {
+                                Log.w(TAG, "Wi-Fi scan failed", it)
+                                container.errorLog.record("Home again", it, details = "Scanning for Wi-Fi networks")
+                            }
+                            .collect { inRange.value = it }
+                    }
+                }
+            }
+            var home: String? = null
+            while (home == null) {
+                val s = holder.value as? TrackingState.Active ?: break
+                home = HomeAgain.reachedHome(homes, current.value, s.elapsedMs(), minutes, trigger, inRange.value)
+                // Wake up early when the networks change.
+                if (home == null) withTimeoutOrNull(HOME_AGAIN_CHECK_MS) { merge(current.drop(1), inRange.drop(1)).first() }
+            }
+            watchers.cancel()
+            val reached = home ?: return@launch
+            val s = holder.value as? TrackingState.Active ?: return@launch
+            // Once per activity: after resuming at home it doesn't fire again.
+            if (notify != HomeAgainNotify.NEVER) showHomeAgainNotification(s, reached, action)
+            when {
+                // Completing cancels this job.
+                action.completes -> stop()
+                action.pauses -> pause()
+            }
+            if (notify != HomeAgainNotify.REPEAT) return@launch
+            while (true) {
+                delay(repeatMs)
+                val now = holder.value as? TrackingState.Active ?: break
+                if (now.paused) break
+                showHomeAgainNotification(now, reached, action)
             }
         }
     }
-
     private fun showHomeAgainNotification(state: TrackingState.Active, wifi: String, action: HomeAgainAction) {
         val contentIntent = PendingIntent.getActivity(
             this,
@@ -518,7 +549,7 @@ class TrackingService : LifecycleService() {
                 when {
                     action.completes -> "Home again: ${state.type.label} saved"
                     action.pauses -> "Home again: ${state.type.label} paused"
-                    else -> "Home again: you joined $wifi"
+                    else -> "Home again: you're at $wifi"
                 },
             )
             .setContentText(
@@ -532,7 +563,11 @@ class TrackingService : LifecycleService() {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
         if (!action.completes) {
-            if (action.pauses) builder.addAction(R.drawable.ic_play, "Resume", serviceIntent(ACTION_RESUME, 6))
+            if (action.pauses) {
+                builder.addAction(R.drawable.ic_play, "Resume", serviceIntent(ACTION_RESUME, 6))
+            } else {
+                builder.addAction(R.drawable.ic_pause, "Pause", serviceIntent(ACTION_PAUSE, 8))
+            }
             builder.addAction(R.drawable.ic_stop, "Complete", serviceIntent(ACTION_STOP, 7))
         }
         val notification = builder.build()

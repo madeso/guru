@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Surface
+import com.madeso.guru.domain.HomeAgainTrigger
 import com.madeso.guru.domain.WeatherFormat
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
@@ -257,7 +258,8 @@ fun StartOptionsScreen(
             if (settings.homeAgainEnabled && settings.homeWifis.isNotEmpty()) {
                 InfoLine(
                     Icons.Filled.Home,
-                    "Home again: ${settings.homeAgainAction.label.lowercase()} on joining " +
+                    "Home again: ${settings.homeAgainAction.label.lowercase()} " +
+                        (if (settings.homeAgainTrigger == HomeAgainTrigger.IN_RANGE) "near " else "on joining ") +
                         settings.homeWifis.joinToString(" or ") { "\"$it\"" } +
                         " after ${settings.homeAgainMinutes} min",
                     MaterialTheme.colorScheme.primary,

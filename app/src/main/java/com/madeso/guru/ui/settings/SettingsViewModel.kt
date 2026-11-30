@@ -18,6 +18,8 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HomeAgainAction
+import com.madeso.guru.domain.HomeAgainNotify
+import com.madeso.guru.domain.HomeAgainTrigger
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
@@ -26,6 +28,7 @@ import com.madeso.guru.domain.WeekStart
 import com.madeso.guru.heartrate.FoundSensor
 import com.madeso.guru.heartrate.SensorDiagnostics
 import com.madeso.guru.location.currentWifiNetworkName
+import com.madeso.guru.location.nearbyWifiNames
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.flow.Flow
@@ -91,10 +94,18 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun removeHomeWifi(value: String) = update { repo.removeHomeWifi(value) }
     fun setHomeAgainMinutes(value: Int) = update { repo.setHomeAgainMinutes(value) }
     fun setHomeAgainAction(value: HomeAgainAction) = update { repo.setHomeAgainAction(value) }
+    fun setHomeAgainNotify(value: HomeAgainNotify) = update { repo.setHomeAgainNotify(value) }
+    fun setHomeAgainNotifySeconds(value: Int) = update { repo.setHomeAgainNotifySeconds(value) }
+    fun setHomeAgainTrigger(value: HomeAgainTrigger) = update { repo.setHomeAgainTrigger(value) }
+    fun addHomeWifis(values: Collection<String>) = update { values.forEach { repo.addHomeWifi(it) } }
+    fun forgetKnownWifis() = update { repo.forgetKnownWifis() }
+    fun setRememberWifis(value: Boolean) = update { repo.setRememberWifis(value) }
 
-    /** Adds the Wi-Fi the phone is on as a home; returns its name, or null when none could be read. */
-    suspend fun addCurrentWifiAsHome(): String? =
-        app.currentWifiNetworkName()?.also { repo.addHomeWifi(it) }
+    /** The Wi-Fi the phone is on, remembered for later; null when none could be read. */
+    suspend fun currentWifi(): String? = app.currentWifiNetworkName()?.also { repo.rememberWifi(it) }
+
+    /** Wi-Fi networks in range, while collected. */
+    fun nearbyWifis(): Flow<List<String>> = app.nearbyWifiNames(NEARBY_SCAN_EVERY_MS)
     fun setHeartRateSensor(value: HeartRateSensor?) = update { repo.setHeartRateSensor(value) }
     fun setSex(value: Sex?) = update { repo.setSex(value) }
 
@@ -174,5 +185,8 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
 
     companion object {
         val Factory = guruViewModelFactory { app, _ -> SettingsViewModel(app) }
+
+        /** Scanning often while the network picker is open; Android throttles it anyway. */
+        private const val NEARBY_SCAN_EVERY_MS = 10_000L
     }
 }

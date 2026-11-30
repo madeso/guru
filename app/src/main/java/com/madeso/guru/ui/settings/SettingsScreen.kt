@@ -3,6 +3,7 @@ package com.madeso.guru.ui.settings
 import android.Manifest
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -99,6 +101,8 @@ import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
+import com.madeso.guru.domain.HomeAgainNotify
+import com.madeso.guru.domain.HomeAgainTrigger
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
@@ -577,29 +581,29 @@ private fun HeartRateSettings(settings: AppSettings, viewModel: SettingsViewMode
 @Composable
 private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var editHomeWifi by remember { mutableStateOf(false) }
-    fun useCurrentWifi() {
-        scope.launch {
-            val name = viewModel.addCurrentWifiAsHome()
+    var chooseNetworks by remember { mutableStateOf(false) }
+    // Android only reveals Wi-Fi names (connected or scanned) with the location permission.
+    val wifiPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
             Toast.makeText(
                 context,
-                name?.let { "Added $it as a home" }
-                    ?: "No Wi-Fi name found. Connect to the network and make sure Location is on.",
+                "Without the location permission Android hides Wi-Fi names, so only remembered networks are listed",
                 Toast.LENGTH_LONG,
             ).show()
         }
-    }
-    // Android only reveals the Wi-Fi name with the location permission.
-    val wifiPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) useCurrentWifi() else Toast.makeText(context, "Location permission is needed to read the Wi-Fi name", Toast.LENGTH_LONG).show()
+        chooseNetworks = true
     }
 
     SwitchSetting("React when I get home", settings.homeAgainEnabled, viewModel::setHomeAgainEnabled)
+    val reaching = when (settings.homeAgainTrigger) {
+        HomeAgainTrigger.CONNECTED -> "joins"
+        HomeAgainTrigger.IN_RANGE -> "comes in range of"
+    }
     Description(
-        "When your phone joins one of your home Wi-Fi networks, once the activity has been tracked for the time " +
-            "below, Guru ${settings.homeAgainAction.description}. Starting at home doesn't trigger it right away. " +
-            "The network names stay on this phone.",
+        "When your phone $reaching one of your home Wi-Fi networks, once the activity has been tracked for the " +
+            "time below, Guru ${HomeAgain.describe(settings.homeAgainAction, settings.homeAgainNotify, settings.homeAgainNotifySeconds)}. " +
+            "Starting at home doesn't trigger it right away. The network names stay on this phone.",
     )
     if (settings.homeAgainEnabled) {
         SectionTitle("Homes")
@@ -623,20 +627,33 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             OutlinedButton(
                 onClick = {
                     if (context.hasLocationPermission()) {
-                        useCurrentWifi()
+                        chooseNetworks = true
                     } else {
                         wifiPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                     }
                 },
                 modifier = Modifier.weight(1f),
-            ) { Text("Add current Wi-Fi") }
+            ) { Text("Choose network") }
             OutlinedButton(onClick = { editHomeWifi = true }, modifier = Modifier.weight(1f)) { Text("Enter name") }
         }
         Description(
-            "Add every place you finish at, such as home, a cabin or work. Location must be on for Android to " +
-                "tell Guru the Wi-Fi name.",
+            "Add every place you finish at, such as home, a cabin or work. Android doesn't let apps read the " +
+                "phone's saved Wi-Fi networks, so Choose network lists the one you're on, those in range and " +
+                "ones Guru has remembered. Location must be on for Android to tell Guru Wi-Fi names.",
+        )
+        SwitchSetting("Remember networks I connect to", settings.rememberWifis, viewModel::setRememberWifis)
+        Description(
+            "Keeps the names of the last ${HomeAgain.MAX_REMEMBERED} Wi-Fi networks the phone joined while Home " +
+                "again was watching, on this phone only, to offer them in Choose network. Turning it off forgets them.",
         )
         HorizontalDivider()
+        DropdownSetting(
+            "I'm home",
+            HomeAgainTrigger.entries,
+            settings.homeAgainTrigger,
+            viewModel::setHomeAgainTrigger,
+        ) { it.label }
+        Description(settings.homeAgainTrigger.description)
         DropdownSetting(
             "Stop after at least",
             HomeAgain.MINUTE_OPTIONS,
@@ -645,11 +662,31 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
         ) { "$it min of tracking" }
         DropdownSetting(
             "When home",
-            HomeAgainAction.entries,
+            HomeAgainAction.CHOICES,
             settings.homeAgainAction,
             viewModel::setHomeAgainAction,
         ) { it.label }
-        Description("Paused time doesn't count.")
+        DropdownSetting(
+            "Notify me",
+            HomeAgainNotify.entries,
+            settings.homeAgainNotify,
+            viewModel::setHomeAgainNotify,
+        ) { it.label }
+        if (settings.homeAgainNotify == HomeAgainNotify.REPEAT) {
+            DropdownSetting(
+                "Notify every",
+                HomeAgain.NOTIFY_SECONDS_OPTIONS,
+                settings.homeAgainNotifySeconds,
+                viewModel::setHomeAgainNotifySeconds,
+            ) { HomeAgain.durationLabel(it) }
+        }
+        Description(
+            if (settings.homeAgainNotify == HomeAgainNotify.REPEAT && settings.homeAgainAction == HomeAgainAction.NOTIFY) {
+                "Paused time doesn't count. The reminder repeats until you pause or complete the activity."
+            } else {
+                "Paused time doesn't count."
+            },
+        )
     }
 
     if (editHomeWifi) {
@@ -675,8 +712,87 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             dismissButton = { TextButton(onClick = { editHomeWifi = false }) { Text("Cancel") } },
         )
     }
+    if (chooseNetworks) {
+        HomeWifiPickerDialog(settings, viewModel, onDismiss = { chooseNetworks = false })
+    }
 }
 
+/** Picks home networks among the connected one, those in range and remembered ones. */
+@Composable
+private fun HomeWifiPickerDialog(settings: AppSettings, viewModel: SettingsViewModel, onDismiss: () -> Unit) {
+    var connected by remember { mutableStateOf<String?>(null) }
+    var looking by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        connected = viewModel.currentWifi()
+        looking = false
+    }
+    val nearbyFlow = remember { viewModel.nearbyWifis() }
+    val nearby by nearbyFlow.collectAsState(initial = emptyList())
+    val choices = HomeAgain.choices(connected, nearby, settings.knownWifis, settings.homeWifis)
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose home Wi-Fi") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (choices.isEmpty()) {
+                    Text(
+                        if (looking) "Looking for networks…" else "No networks found yet. Turn on Wi-Fi and Location, or enter the name.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                for (choice in choices) {
+                    val checked = choice.isHome || choice.name in selected
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !choice.isHome) {
+                                selected = if (choice.name in selected) selected - choice.name else selected + choice.name
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = null, enabled = !choice.isHome)
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text(choice.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                listOfNotNull(
+                                    "Connected now".takeIf { choice.connected },
+                                    "In range".takeIf { choice.inRange && !choice.connected },
+                                    "Connected before".takeIf { choice.remembered && !choice.connected },
+                                    "Already a home".takeIf { choice.isHome },
+                                ).joinToString(" • "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "Android doesn't share the phone's saved networks with apps." +
+                        if (settings.rememberWifis) {
+                            " Guru remembers the last ${HomeAgain.MAX_REMEMBERED} networks it saw the phone connect to."
+                        } else {
+                            " Turn on Remember networks I connect to, to have Guru list networks you joined before."
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (settings.knownWifis.isNotEmpty()) {
+                    TextButton(onClick = viewModel::forgetKnownWifis) { Text("Forget remembered networks") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                viewModel.addHomeWifis(selected)
+                onDismiss()
+            }, enabled = selected.isNotEmpty()) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
 @Composable
 private fun WeatherSettings(settings: AppSettings, viewModel: SettingsViewModel) {
     SwitchSetting("Look up weather for activities", settings.weatherEnabled, viewModel::setWeatherEnabled)

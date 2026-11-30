@@ -25,6 +25,8 @@ import com.madeso.guru.domain.GhostMode
 import com.madeso.guru.domain.HealthDataType
 import com.madeso.guru.domain.HomeAgain
 import com.madeso.guru.domain.HomeAgainAction
+import com.madeso.guru.domain.HomeAgainNotify
+import com.madeso.guru.domain.HomeAgainTrigger
 import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.MapDataMode
@@ -144,6 +146,14 @@ data class AppSettings(
     val homeWifis: List<String> = emptyList(),
     val homeAgainMinutes: Int = HomeAgain.DEFAULT_MINUTES,
     val homeAgainAction: HomeAgainAction = HomeAgainAction.DEFAULT,
+    val homeAgainNotify: HomeAgainNotify = HomeAgainNotify.DEFAULT,
+    /** Seconds between notifications for [HomeAgainNotify.REPEAT]. */
+    val homeAgainNotifySeconds: Int = HomeAgain.DEFAULT_NOTIFY_SECONDS,
+    val homeAgainTrigger: HomeAgainTrigger = HomeAgainTrigger.DEFAULT,
+    /** Whether Guru keeps [knownWifis]; off by default. */
+    val rememberWifis: Boolean = false,
+    /** Networks Guru saw the phone connect to, newest first, offered when choosing homes. */
+    val knownWifis: List<String> = emptyList(),
     val startScreen: StartScreen = StartScreen.TRACK,
     /** Open Track instead of [startScreen] while an activity is being recorded. */
     val trackWhileRecording: Boolean = true,
@@ -228,6 +238,11 @@ class SettingsRepository(context: Context) {
         val HOME_WIFIS = stringSetPreferencesKey("home_again_wifis")
         val HOME_AGAIN_MINUTES = intPreferencesKey("home_again_minutes")
         val HOME_AGAIN_ACTION = stringPreferencesKey("home_again_action")
+        val HOME_AGAIN_NOTIFY = stringPreferencesKey("home_again_notify")
+        val HOME_AGAIN_NOTIFY_SECONDS = intPreferencesKey("home_again_notify_seconds")
+        val HOME_AGAIN_TRIGGER = stringPreferencesKey("home_again_trigger")
+        val KNOWN_WIFIS = stringPreferencesKey("home_again_known_wifis")
+        val REMEMBER_WIFIS = booleanPreferencesKey("home_again_remember_wifis")
         val START_SCREEN = stringPreferencesKey("start_screen")
         val TRACK_WHILE_RECORDING = booleanPreferencesKey("track_while_recording")
         val LAST_TAB = stringPreferencesKey("last_tab")
@@ -310,7 +325,12 @@ class SettingsRepository(context: Context) {
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifis = readHomeWifis(prefs),
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
-            homeAgainAction = prefs[Keys.HOME_AGAIN_ACTION].toEnum(defaults.homeAgainAction),
+            homeAgainAction = HomeAgain.readSettings(prefs[Keys.HOME_AGAIN_ACTION], prefs[Keys.HOME_AGAIN_NOTIFY]).first,
+            homeAgainNotify = HomeAgain.readSettings(prefs[Keys.HOME_AGAIN_ACTION], prefs[Keys.HOME_AGAIN_NOTIFY]).second,
+            homeAgainNotifySeconds = prefs[Keys.HOME_AGAIN_NOTIFY_SECONDS] ?: defaults.homeAgainNotifySeconds,
+            homeAgainTrigger = prefs[Keys.HOME_AGAIN_TRIGGER].toEnum(defaults.homeAgainTrigger),
+            rememberWifis = prefs[Keys.REMEMBER_WIFIS] ?: defaults.rememberWifis,
+            knownWifis = HomeAgain.decodeNames(prefs[Keys.KNOWN_WIFIS]),
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
             trackWhileRecording = prefs[Keys.TRACK_WHILE_RECORDING] ?: defaults.trackWhileRecording,
             lastTab = StartScreen.tabOrNull(prefs[Keys.LAST_TAB]),
@@ -417,7 +437,35 @@ class SettingsRepository(context: Context) {
         prefs[Keys.HOME_WIFIS] = homes.toSet()
     }
     suspend fun setHomeAgainMinutes(value: Int) = dataStore.edit { it[Keys.HOME_AGAIN_MINUTES] = value }
-    suspend fun setHomeAgainAction(value: HomeAgainAction) = dataStore.edit { it[Keys.HOME_AGAIN_ACTION] = value.name }
+    suspend fun setHomeAgainAction(value: HomeAgainAction) = dataStore.edit {
+        // Keeps the notification the older combined action implied.
+        it[Keys.HOME_AGAIN_NOTIFY] = HomeAgain.readSettings(it[Keys.HOME_AGAIN_ACTION], it[Keys.HOME_AGAIN_NOTIFY]).second.name
+        it[Keys.HOME_AGAIN_ACTION] = value.name
+    }
+    suspend fun setHomeAgainNotify(value: HomeAgainNotify) = dataStore.edit { it[Keys.HOME_AGAIN_NOTIFY] = value.name }
+    suspend fun setHomeAgainNotifySeconds(value: Int) = dataStore.edit { it[Keys.HOME_AGAIN_NOTIFY_SECONDS] = value }
+    suspend fun setHomeAgainTrigger(value: HomeAgainTrigger) = dataStore.edit { it[Keys.HOME_AGAIN_TRIGGER] = value.name }
+
+    /** Turning it off also forgets the remembered networks. */
+    suspend fun setRememberWifis(value: Boolean) = dataStore.edit {
+        it[Keys.REMEMBER_WIFIS] = value
+        if (!value) it.remove(Keys.KNOWN_WIFIS)
+    }
+
+    /**
+     * Remembers [name] as a network the phone connected to, when [AppSettings.rememberWifis] is on; does
+     * nothing when it is already the newest.
+     */
+    suspend fun rememberWifi(name: String?) {
+        val network = HomeAgain.normalizeSsid(name) ?: return
+        val settings = current()
+        if (!settings.rememberWifis || settings.knownWifis.firstOrNull() == network) return
+        dataStore.edit {
+            if (it[Keys.REMEMBER_WIFIS] != true) return@edit
+            it[Keys.KNOWN_WIFIS] = HomeAgain.encodeNames(HomeAgain.remember(HomeAgain.decodeNames(it[Keys.KNOWN_WIFIS]), network))
+        }
+    }
+    suspend fun forgetKnownWifis() = dataStore.edit { it.remove(Keys.KNOWN_WIFIS) }
     suspend fun setStartScreen(value: StartScreen) = dataStore.edit { it[Keys.START_SCREEN] = value.name }
     suspend fun setTrackWhileRecording(value: Boolean) = dataStore.edit { it[Keys.TRACK_WHILE_RECORDING] = value }
     suspend fun setLastTab(value: StartScreen) = dataStore.edit {

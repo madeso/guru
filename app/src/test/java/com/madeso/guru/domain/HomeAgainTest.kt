@@ -44,11 +44,67 @@ class HomeAgainTest {
     }
 
     @Test
+    fun inRangeAlsoCountsScannedNetworks() {
+        val homes = listOf("Home")
+        val nearby = listOf("\"Cafe\"", "\"Home\"")
+        assertNull(HomeAgain.reachedHome(homes, null, 20 * minute, 15, HomeAgainTrigger.CONNECTED, nearby))
+        assertEquals("Home", HomeAgain.reachedHome(homes, null, 20 * minute, 15, HomeAgainTrigger.IN_RANGE, nearby))
+        assertNull(HomeAgain.reachedHome(homes, null, 10 * minute, 15, HomeAgainTrigger.IN_RANGE, nearby))
+    }
+
+    @Test
+    fun nearbyNamesAreFreshAndStrongestFirst() {
+        val sightings = listOf(
+            WifiSighting("\"Weak\"", -80, 1_000),
+            WifiSighting("\"Strong\"", -40, 1_000),
+            WifiSighting("\"Old\"", -30, HomeAgain.SCAN_MAX_AGE_MS + 1),
+            WifiSighting("\"\"", -20, 0),
+            WifiSighting("\"Strong\"", -60, 0),
+        )
+        assertEquals(listOf("Strong", "Weak"), HomeAgain.nearbyNames(sightings))
+    }
+
+    @Test
+    fun rememberedNetworksAreNewestFirstAndCapped() {
+        val known = HomeAgain.remember(listOf("A", "B"), "\"B\"")
+        assertEquals(listOf("B", "A"), known)
+        assertEquals(listOf("C", "B"), HomeAgain.remember(known, "C", max = 2))
+        assertEquals(known, HomeAgain.decodeNames(HomeAgain.encodeNames(known)))
+        assertEquals(emptyList<String>(), HomeAgain.decodeNames(null))
+    }
+
+    @Test
+    fun choicesListConnectedThenNearbyThenRemembered() {
+        val choices = HomeAgain.choices("\"Home\"", listOf("Cafe", "Home"), listOf("Cabin", "Cafe"), listOf("Cabin"))
+        assertEquals(listOf("Home", "Cafe", "Cabin"), choices.map { it.name })
+        assertEquals(WifiChoice("Home", connected = true, inRange = true, remembered = false, isHome = false), choices[0])
+        assertEquals(WifiChoice("Cafe", connected = false, inRange = true, remembered = true, isHome = false), choices[1])
+        assertEquals(WifiChoice("Cabin", connected = false, inRange = false, remembered = true, isHome = true), choices[2])
+    }
+
+    @Test
+    fun olderActionsCarryTheirNotification() {
+        assertEquals(HomeAgainAction.COMPLETE to HomeAgainNotify.ONCE, HomeAgain.readSettings(null, null))
+        assertEquals(HomeAgainAction.PAUSE to HomeAgainNotify.ONCE, HomeAgain.readSettings("PAUSE_NOTIFY", null))
+        assertEquals(HomeAgainAction.COMPLETE to HomeAgainNotify.NEVER, HomeAgain.readSettings("COMPLETE", null))
+        assertEquals(HomeAgainAction.NOTIFY to HomeAgainNotify.ONCE, HomeAgain.readSettings("NOTIFY", null))
+        assertEquals(HomeAgainAction.PAUSE to HomeAgainNotify.REPEAT, HomeAgain.readSettings("PAUSE_NOTIFY", "REPEAT"))
+    }
+
+    @Test
+    fun descriptions() {
+        assertEquals(
+            "keeps tracking and notifies you every 2 min until you pause or complete it",
+            HomeAgain.describe(HomeAgainAction.NOTIFY, HomeAgainNotify.REPEAT, 120),
+        )
+        assertEquals("pauses tracking and notifies you", HomeAgain.describe(HomeAgainAction.PAUSE, HomeAgainNotify.REPEAT, 30))
+        assertEquals("completes and saves the activity", HomeAgain.describe(HomeAgainAction.COMPLETE, HomeAgainNotify.NEVER, 30))
+        assertEquals("45 s", HomeAgain.durationLabel(45))
+    }
+
+    @Test
     fun actions() {
-        assertEquals(HomeAgainAction.COMPLETE_NOTIFY, HomeAgainAction.DEFAULT)
-        assertEquals("notifies you", HomeAgainAction.NOTIFY.description)
-        assertEquals("pauses tracking and notifies you", HomeAgainAction.PAUSE_NOTIFY.description)
-        assertEquals("completes and saves the activity", HomeAgainAction.COMPLETE.description)
+        assertEquals(HomeAgainAction.CHOICES, HomeAgainAction.CHOICES.map { it.base })
         // Each action does exactly one of nothing, pausing or completing.
         HomeAgainAction.entries.forEach { assertFalse(it.pauses && it.completes) }
     }
