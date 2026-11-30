@@ -29,6 +29,11 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -452,34 +457,74 @@ fun HealthTypeMappingScreen(
                     item {
                         Hint("The Health Connect exercise type each Guru type is exported as. Re-export activities to update ones already shared.")
                     }
+                    item { MappingHeader("Guru type", "Health Connect type") }
                     items(catalog.infos, key = { it.key }) { info ->
+                        MappingRow(info.label, ActivityType(info.key).icon) {
                         OptionField(
-                            label = info.label,
+                            label = null,
+                            modifier = it,
                             options = HealthSync.exerciseTypes.map { it.first },
                             selected = info.exerciseType,
                             text = { it?.let(HealthSync::exerciseTypeName).orEmpty() },
                             onSelect = { type -> type?.let { viewModel.setExportType(info.key, it) } },
                         )
+                        }
                     }
                 } else {
                     item {
                         Hint("The Guru type workouts from other apps become, per Health Connect exercise type. Applies to the next import and to Import again.")
                     }
+                    item { MappingHeader("Health Connect type", "Guru type") }
                     items(HealthSync.exerciseTypes, key = { it.first }) { (exerciseType, name) ->
                         val default = HealthSync.defaultActivityType(exerciseType, catalog)
-                        OptionField(
-                            label = name,
-                            options = listOf<ActivityType?>(null) + catalog.types,
-                            selected = catalog.importOverrides[exerciseType]?.let(::ActivityType)?.takeIf { catalog.has(it) },
-                            text = { it?.label ?: "Default (${default.label})" },
-                            onSelect = { viewModel.setImportMapping(exerciseType, it?.name) },
-                        )
+                        MappingRow(name, null) { modifier ->
+                            OptionField(
+                                label = null,
+                                modifier = modifier,
+                                options = listOf<ActivityType?>(null) + catalog.types,
+                                selected = catalog.importOverrides[exerciseType]?.let(::ActivityType)?.takeIf { catalog.has(it) },
+                                text = { it?.label ?: "Default (${default.label})" },
+                                onSelect = { viewModel.setImportMapping(exerciseType, it?.name) },
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun MappingHeader(from: String, to: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(from, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(MAPPING_ARROW))
+        Text(to, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1.3f))
+    }
+}
+
+/** "[from] → [to]": the source on the left, an arrow, and the target chooser on the right. */
+@Composable
+private fun MappingRow(from: String, icon: ImageVector?, to: @Composable (Modifier) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(from, style = MaterialTheme.typography.bodyLarge)
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = "maps to",
+            modifier = Modifier.width(MAPPING_ARROW),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        to(Modifier.weight(1.3f))
+    }
+}
+
+private val MAPPING_ARROW = 32.dp
 
 @Composable
 private fun Hint(text: String) {
@@ -497,14 +542,21 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
 /** A read-only text field that opens a menu of [options]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> OptionField(label: String, options: List<T>, selected: T?, text: (T?) -> String, onSelect: (T) -> Unit) {
+private fun <T> OptionField(
+    label: String?,
+    options: List<T>,
+    selected: T?,
+    text: (T?) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
         OutlinedTextField(
             value = text(selected),
             onValueChange = {},
             readOnly = true,
-            label = { Text(label) },
+            label = label?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
