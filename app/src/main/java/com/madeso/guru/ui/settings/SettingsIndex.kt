@@ -101,6 +101,8 @@ internal object SettingsIndex {
             s("Speak at each new section", "intervals", "tts"),
             s("Play a sound at each new section", "intervals", "beep"),
             s("What is said", "pattern", "intervals", "announcement"),
+            s("Preview data", "example", "sample", "preview"),
+            s("Wording", "phrases", "values", "units", "translate", "language"),
             keywords = listOf("tts", "text-to-speech", "speech", "speak"),
         ) + section(
             SettingsSection.GOALS, "Training",

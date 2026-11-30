@@ -146,6 +146,10 @@ data class AppSettings(
     val intervalSound: Boolean = true,
     /** What is said when a section starts; see [Speech.render]. */
     val intervalSpeech: List<SpeechPart> = Speech.DEFAULT_PATTERN,
+    /** The wording of spoken values, such as "heart rate {min} to {max}". */
+    val speechPhrases: com.madeso.guru.domain.SpeechPhrases = com.madeso.guru.domain.SpeechPhrases.DEFAULT,
+    /** The example section the voice settings preview. */
+    val speechSample: com.madeso.guru.domain.SpeechSample = com.madeso.guru.domain.SpeechSample(),
     /** Text-to-speech rate and pitch, 1 = normal. */
     val speechRate: Float = 1f,
     /** When a start screen goal's time and distance are reached: notify, speak [goalSpeech], beep, then [goalAction]. */
@@ -248,6 +252,8 @@ class SettingsRepository(context: Context) {
         val INTERVAL_VOICE = booleanPreferencesKey("interval_voice")
         val INTERVAL_SOUND = booleanPreferencesKey("interval_sound")
         val INTERVAL_SPEECH = stringPreferencesKey("interval_speech_pattern")
+        val SPEECH_PHRASES = stringPreferencesKey("speech_phrases")
+        val SPEECH_SAMPLE = stringPreferencesKey("speech_sample")
         val GOAL_NOTIFY = booleanPreferencesKey("goal_notify")
         val GOAL_VOICE = booleanPreferencesKey("goal_voice")
         val GOAL_SPEECH = stringPreferencesKey("goal_speech")
@@ -348,6 +354,8 @@ class SettingsRepository(context: Context) {
             intervalVoice = prefs[Keys.INTERVAL_VOICE] ?: defaults.intervalVoice,
             intervalSound = prefs[Keys.INTERVAL_SOUND] ?: defaults.intervalSound,
             intervalSpeech = Speech.decode(prefs[Keys.INTERVAL_SPEECH]),
+            speechPhrases = Speech.decodePhrases(prefs[Keys.SPEECH_PHRASES]),
+            speechSample = Speech.decodeSample(prefs[Keys.SPEECH_SAMPLE]),
             speechRate = prefs[Keys.SPEECH_RATE] ?: defaults.speechRate,
             goalNotify = prefs[Keys.GOAL_NOTIFY] ?: defaults.goalNotify,
             goalVoice = prefs[Keys.GOAL_VOICE] ?: defaults.goalVoice,
@@ -445,6 +453,12 @@ class SettingsRepository(context: Context) {
         if (remember && goal != null && goal.isSet) it[Keys.GOAL] = ActivityGoals.encode(goal) else it.remove(Keys.GOAL)
     }
     suspend fun setIntervalSpeech(parts: List<SpeechPart>) = dataStore.edit { it[Keys.INTERVAL_SPEECH] = Speech.encode(parts) }
+    suspend fun setSpeechPhrases(value: com.madeso.guru.domain.SpeechPhrases) = dataStore.edit { it[Keys.SPEECH_PHRASES] = Speech.encodePhrases(value) }
+
+    /** Null resets to the default sample. */
+    suspend fun setSpeechSample(value: com.madeso.guru.domain.SpeechSample?) = dataStore.edit {
+        if (value == null) it.remove(Keys.SPEECH_SAMPLE) else it[Keys.SPEECH_SAMPLE] = Speech.encodeSample(value)
+    }
     suspend fun setSpeechRate(value: Float) = dataStore.edit { it[Keys.SPEECH_RATE] = value }
     suspend fun setSpeechPitch(value: Float) = dataStore.edit { it[Keys.SPEECH_PITCH] = value }
 

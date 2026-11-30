@@ -784,13 +784,14 @@ class TrackingService : LifecycleService() {
         val text = Speech.render(
             settings.intervalSpeech,
             SectionAnnouncement(plan.name, section, index, plan.sections.size, plan.sections.getOrNull(index + 1), settings.units),
+            settings.speechPhrases,
         )
         if (settings.intervalVoice) speak(text, settings)
     }
 
     private fun announceDone(settings: AppSettings) {
         if (settings.intervalSound) beep()
-        if (settings.intervalVoice) speak("Interval done", settings)
+        if (settings.intervalVoice) speak(settings.speechPhrases[com.madeso.guru.domain.SpeechPhrase.DONE], settings)
     }
 
     private fun speak(text: String, settings: AppSettings) {

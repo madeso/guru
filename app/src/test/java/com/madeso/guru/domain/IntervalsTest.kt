@@ -162,4 +162,35 @@ class IntervalsTest {
         assertEquals(emptyList<SpeechPart>(), Speech.decode(Speech.encode(emptyList())))
         assertEquals(listOf(SpeechPart.Text("a")), Speech.decode("Ta\u001EPGONE"))
     }
+
+    @Test
+    fun speech_customPhrasesAreUsed() {
+        val phrases = SpeechPhrases.DEFAULT
+            .with(SpeechPhrase.HEART_RATE_RANGE, "puls {min} till {max}")
+            .with(SpeechPhrase.MINUTES, "{n} minuter")
+            .with(SpeechPhrase.SECTION_NUMBER, "del")
+        assertEquals("puls 150 till 165", Speech.heartRate(TargetRange(150.0, 165.0), phrases))
+        assertEquals("4 minuter", Speech.duration(240_000, phrases))
+        // A left-out placeholder isn't said.
+        assertEquals("del", Speech.value(SpeechParam.NUMBER, Speech.sample(UnitSystem.METRIC), phrases))
+        assertEquals(SpeechPhrases.DEFAULT, phrases.with(SpeechPhrase.HEART_RATE_RANGE, SpeechPhrase.HEART_RATE_RANGE.default)
+            .with(SpeechPhrase.MINUTES, SpeechPhrase.MINUTES.default).with(SpeechPhrase.SECTION_NUMBER, SpeechPhrase.SECTION_NUMBER.default))
+        assertEquals(listOf("max"), SpeechPhrase.HEART_RATE_RANGE.missingPlaceholders("puls {min}"))
+    }
+
+    @Test
+    fun speech_phrasesAndSampleRoundTrip() {
+        val phrases = SpeechPhrases(mapOf(SpeechPhrase.NEXT to "sedan {name}", SpeechPhrase.DONE to ""))
+        assertEquals(phrases, Speech.decodePhrases(Speech.encodePhrases(phrases)))
+        assertEquals(SpeechPhrases.DEFAULT, Speech.decodePhrases(null))
+        assertEquals(SpeechPhrases(mapOf(SpeechPhrase.NEXT to "x")), Speech.decodePhrases("GONE\u001Fy\u001ENEXT\u001Fx"))
+
+        val sample = SpeechSample(goalMs = null, goalMeters = 1500.0, minHeartRate = null, fastestPace = null, paceAsSpeed = true, number = 8, next = "")
+        assertEquals(sample, Speech.decodeSample(Speech.encodeSample(sample)))
+        assertEquals(SpeechSample(), Speech.decodeSample(null))
+        val a = sample.announcement(UnitSystem.METRIC)
+        assertEquals(7, a.index)
+        assertEquals(null, a.next)
+        assertEquals("1.5 kilometers", Speech.value(SpeechParam.GOAL, a))
+    }
 }

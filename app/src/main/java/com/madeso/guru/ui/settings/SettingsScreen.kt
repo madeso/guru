@@ -286,7 +286,7 @@ fun SettingsScreen(
             SettingsEntry(
                 Icons.Filled.RecordVoiceOver,
                 SettingsSection.VOICE.title,
-                if (settings.intervalVoice) "Speech rate, test, what intervals say" else "Intervals don't speak; speech rate, test",
+                if (settings.intervalVoice) "Speech rate, test, what intervals say, wording" else "Intervals don't speak; speech rate, test",
             ) { onOpenSection(SettingsSection.VOICE) }
             SettingsEntry(
                 Icons.Filled.Flag,
