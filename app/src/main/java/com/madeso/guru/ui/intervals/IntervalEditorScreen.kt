@@ -198,7 +198,11 @@ internal fun sectionDetails(section: IntervalSectionEntity, units: UnitSystem): 
     if (section.minHeartRate != null || section.maxHeartRate != null) {
         add("HR " + range(section.minHeartRate?.toString(), section.maxHeartRate?.toString()))
     }
-    if (section.minPace != null || section.maxPace != null) {
+    if (section.paceAsSpeed && (section.minPace != null || section.maxPace != null)) {
+        val min = section.maxPace?.let { Intervals.speedInput(it, units) }
+        val max = section.minPace?.let { Intervals.speedInput(it, units) }
+        add("speed " + range(min, max) + " " + Formatters.speedUnitLabel(units))
+    } else if (section.minPace != null || section.maxPace != null) {
         val min = section.minPace?.let { IntervalEditorViewModel.paceInput(it, units) }
         val max = section.maxPace?.let { IntervalEditorViewModel.paceInput(it, units) }
         add("pace " + range(min, max) + " /" + Formatters.distanceUnitLabel(units))

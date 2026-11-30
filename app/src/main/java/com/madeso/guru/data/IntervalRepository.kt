@@ -77,6 +77,7 @@ class IntervalRepository(private val dao: IntervalDao) {
                     goal = goal(section),
                     heartRate = TargetRange(section.minHeartRate?.toDouble(), section.maxHeartRate?.toDouble()),
                     pace = TargetRange(section.minPace, section.maxPace),
+                    paceAsSpeed = section.paceAsSpeed,
                 )
             },
         )

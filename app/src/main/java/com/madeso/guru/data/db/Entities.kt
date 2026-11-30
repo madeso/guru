@@ -441,6 +441,8 @@ data class IntervalSectionEntity(
     /** Seconds per km. */
     val minPace: Double? = null,
     val maxPace: Double? = null,
+    /** Show the pace target as a speed. */
+    @ColumnInfo(defaultValue = "0") val paceAsSpeed: Boolean = false,
 )
 
 data class IntervalProgramWithSections(

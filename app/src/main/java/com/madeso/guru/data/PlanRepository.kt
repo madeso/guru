@@ -184,6 +184,7 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
                             maxHeartRate = s.maxHeartRate,
                             minPace = s.minPace,
                             maxPace = s.maxPace,
+                            paceAsSpeed = s.paceAsSpeed,
                         )
                     },
                 )
@@ -232,6 +233,7 @@ class PlanRepository(private val dao: PlanDao, private val intervalDao: Interval
                         maxHeartRate = s.maxHeartRate,
                         minPace = s.minPace,
                         maxPace = s.maxPace,
+                        paceAsSpeed = s.paceAsSpeed,
                     )
                 }
                 intervalDao.saveProgram(IntervalProgramEntity(name = interval.name, description = interval.description, hidden = true), sections)

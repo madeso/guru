@@ -1,6 +1,7 @@
 package com.madeso.guru.tracking
 
 import android.os.SystemClock
+import com.madeso.guru.domain.ActivityGoal
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.BodyProfile
 import com.madeso.guru.domain.Energy
@@ -46,6 +47,8 @@ sealed interface TrackingState {
         val sensors: SensorReadings = SensorReadings(),
         /** The interval being followed, if any. */
         val interval: IntervalStatus? = null,
+        /** The goal set when starting, for an activity without an interval. */
+        val goal: GoalStatus? = null,
         /** Body data captured at start for calorie estimates. */
         val profile: BodyProfile = BodyProfile(),
         val heartRateEnergy: HeartRateEnergy = HeartRateEnergy.ZERO,
@@ -77,6 +80,9 @@ data class IntervalStatus(
     val finished: Boolean get() = index >= plan.sections.size
     val current: PlannedSection? get() = plan.sections.getOrNull(index)
 }
+
+/** A start screen goal while tracking; [reached] once its time and distance were. */
+data class GoalStatus(val goal: ActivityGoal, val reached: Boolean = false)
 
 /** The Bluetooth heart rate sensor: its latest reading, and the average and max of the stored (not paused) samples. */
 data class HeartRateStatus(

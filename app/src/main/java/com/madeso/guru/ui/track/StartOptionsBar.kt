@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backpack
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -46,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.ActivityGoal
+import com.madeso.guru.domain.ActivityGoals
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.UnitSystem
@@ -87,6 +91,9 @@ fun StartOptionsBar(
     selectedInterval: IntervalPlan?,
     onIntervalSelected: (Long?) -> Unit,
     onOpenIntervals: () -> Unit,
+    goal: ActivityGoal?,
+    rememberGoal: Boolean,
+    onGoalSet: (ActivityGoal?, remember: Boolean) -> Unit,
     gear: List<GearUsage>,
     selectedGear: Set<Long>,
     onGearSelected: (Set<Long>) -> Unit,
@@ -100,6 +107,7 @@ fun StartOptionsBar(
     var intervalMenu by remember { mutableStateOf(false) }
     var gearDialog by remember { mutableStateOf(false) }
     var countdownDialog by remember { mutableStateOf(false) }
+    var goalDialog by rememberSaveable { mutableStateOf(false) }
     val route = routes.firstOrNull { it.id == selectedRouteId }
     val chosenGear = gear.filter { it.gear.id in selectedGear }
     val selectedColors = IconButtonDefaults.filledTonalIconButtonColors()
@@ -135,6 +143,18 @@ fun StartOptionsBar(
                 }
                 IntervalMenu(intervalMenu, { intervalMenu = false }, intervals, onIntervalSelected, onOpenIntervals)
             }
+            // A goal is for activities without an interval.
+            if (selectedInterval == null) {
+                if (goal != null) {
+                    FilledTonalIconButton(onClick = { goalDialog = true }) {
+                        Icon(Icons.Filled.Flag, contentDescription = "Goal: ${ActivityGoals.describe(goal, units)}. Change")
+                    }
+                } else {
+                    IconButton(onClick = { goalDialog = true }) {
+                        Icon(Icons.Filled.Flag, contentDescription = "Set a goal")
+                    }
+                }
+            }
             if (gear.isNotEmpty()) {
                 if (chosenGear.isNotEmpty()) {
                     FilledTonalIconButton(onClick = { gearDialog = true }) {
@@ -160,6 +180,20 @@ fun StartOptionsBar(
         selectedInterval?.let {
             IntervalBar(it.sections.map { s -> s.color to s.goal }, Modifier.padding(horizontal = 4.dp))
         }
+    }
+
+    if (goalDialog) {
+        GoalDialog(
+            initial = goal,
+            remember = rememberGoal,
+            defaultSpeed = type.showsSpeed,
+            units = units,
+            onDismiss = { goalDialog = false },
+            onConfirm = { g, keep ->
+                onGoalSet(g, keep)
+                goalDialog = false
+            },
+        )
     }
 
     if (gearDialog) {
@@ -247,6 +281,28 @@ fun StartOptionsScreen(
             RoutePicker(routes, routes.firstOrNull { it.id == selectedRouteId }, settings.units, onSelect = { viewModel.selectRoute(it?.id) })
             selectedPlanEvent?.let { PlanEventChip(it.second, onClear = viewModel::clearPlanEvent) }
             IntervalPicker(intervals, selectedInterval, onSelect = viewModel::selectInterval, onManage = onOpenIntervals)
+            val goal by viewModel.selectedGoal.collectAsStateWithLifecycle()
+            var goalDialog by rememberSaveable { mutableStateOf(false) }
+            GoalPicker(
+                goal,
+                settings.units,
+                enabled = selectedInterval == null,
+                onEdit = { goalDialog = true },
+                onClear = { viewModel.setGoal(null, settings.rememberGoal) },
+            )
+            if (goalDialog) {
+                GoalDialog(
+                    initial = goal,
+                    remember = settings.rememberGoal,
+                    defaultSpeed = selectedType.showsSpeed,
+                    units = settings.units,
+                    onDismiss = { goalDialog = false },
+                    onConfirm = { g, keep ->
+                        viewModel.setGoal(g, keep)
+                        goalDialog = false
+                    },
+                )
+            }
             GearPicker(gear, selectedGear, settings.units, onSelect = viewModel::setSelectedGear)
             CountdownOptions(selected = settings.startCountdownSeconds, onSelect = viewModel::setStartCountdownSeconds)
             val readings by viewModel.sensorReadings.collectAsStateWithLifecycle()

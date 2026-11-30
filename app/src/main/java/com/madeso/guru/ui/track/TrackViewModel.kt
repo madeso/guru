@@ -10,6 +10,8 @@ import com.madeso.guru.data.PlanRepository
 import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.ActivityGoal
+import com.madeso.guru.domain.ActivityGoals
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.heartrate.SensorDiagnostics
 import com.madeso.guru.domain.EventSchedule
@@ -129,6 +131,20 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     fun selectInterval(id: Long?) {
         handle[KEY_INTERVAL] = id
     }
+
+    /** Whether the goal came back with the saved state, rather than being loaded from settings. */
+    private val goalRestored = handle.contains(KEY_GOAL)
+
+    /** The goal for an activity without an interval: time, distance, heart rate and pace targets. */
+    val selectedGoal: StateFlow<ActivityGoal?> = handle.getStateFlow(KEY_GOAL, "")
+        .map { ActivityGoals.decode(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ActivityGoals.decode(handle.get<String>(KEY_GOAL)))
+
+    /** Sets (or with null clears) the goal; with [remember] it is also kept for the next time. */
+    fun setGoal(goal: ActivityGoal?, remember: Boolean) {
+        handle[KEY_GOAL] = goal?.takeIf { it.isSet }?.let(ActivityGoals::encode).orEmpty()
+        viewModelScope.launch { app.container.settingsRepository.setRememberedGoal(remember, goal) }
+    }
     val selectedGear: StateFlow<Set<Long>> = handle.getStateFlow(KEY_GEAR, LongArray(0))
         .map { it.toSet() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty())
@@ -149,6 +165,13 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
 
     init {
         if (!handle.contains(KEY_GEAR)) loadDefaultGear(selectedType.value)
+        if (!goalRestored) {
+            viewModelScope.launch {
+                val saved = app.container.settingsRepository.current().savedGoal
+                // Unless one was set meanwhile.
+                if (saved != null && handle.get<String>(KEY_GOAL).isNullOrEmpty()) handle[KEY_GOAL] = ActivityGoals.encode(saved)
+            }
+        }
     }
 
     /**
@@ -241,7 +264,11 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         val routeId = selectedRouteId.value?.takeIf { id -> routes.value.any { it.id == id } }
         val intervalId = selectedInterval.value?.id
         val planEvent = selectedPlanEvent.value?.first
-        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available }, intervalId, planEvent)
+        // A goal is only for activities without an interval.
+        val goal = selectedGoal.value.takeIf { intervalId == null }
+        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available }, intervalId, planEvent, goal)
+        // A goal that isn't remembered is for this activity only.
+        if (goal != null && !settings.value.rememberGoal) handle[KEY_GOAL] = ""
         // The occurrence is done now; the next activity starts unlinked.
         if (planEvent != null) clearPlanEvent()
     }
@@ -278,6 +305,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         private const val KEY_INTERVAL = "interval"
         private const val KEY_PLAN_EVENT = "plan_event"
         private const val KEY_GEAR = "gear"
+        private const val KEY_GOAL = "goal"
 
         /** How long the start screen's sensor connection outlives the screen, e.g. while in another app. */
         private const val SENSOR_KEEP_ALIVE_MS = 120_000L

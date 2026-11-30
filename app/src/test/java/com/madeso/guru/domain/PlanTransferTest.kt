@@ -20,7 +20,7 @@ class PlanTransferTest {
                 interval = IntervalData(
                     "Easy", sections = listOf(
                         SectionData(warmUp, durationMs = 300_000),
-                        SectionData(run, distanceMeters = 1000.0, minHeartRate = 120, maxHeartRate = 150, minPace = 300.0, maxPace = 360.0),
+                        SectionData(run, distanceMeters = 1000.0, minHeartRate = 120, maxHeartRate = 150, minPace = 300.0, maxPace = 360.0, paceAsSpeed = true),
                         SectionData(null, durationMs = 60_000),
                     ),
                 ),

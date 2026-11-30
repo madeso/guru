@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Home
@@ -132,6 +133,7 @@ enum class SettingsSection(val id: String, val title: String) {
     HOME_AGAIN("home-again", "Home again"),
     WEATHER("weather", "Weather"),
     VOICE("voice", "Voice"),
+    GOALS("goals", "Goals"),
     DATA("data", "Export and delete"),
     ;
 
@@ -224,6 +226,11 @@ fun SettingsScreen(
                 SettingsSection.VOICE.title,
                 if (settings.intervalVoice) "Speech rate, test, what intervals say" else "Intervals don't speak; speech rate, test",
             ) { onOpenSection(SettingsSection.VOICE) }
+            SettingsEntry(
+                Icons.Filled.Flag,
+                SettingsSection.GOALS.title,
+                "When reached: " + settings.goalAction.label.lowercase() + if (settings.rememberGoal) ", remembered" else "",
+            ) { onOpenSection(SettingsSection.GOALS) }
             SettingsEntry(Icons.AutoMirrored.Filled.EventNote, "Training plans", "Weeks of workouts, such as a beginner 5K", onOpenPlans)
             SettingsEntry(Icons.Filled.PlayCircle, "Start presets", "Activity type, route and gear to start with", onOpenPresets)
 
@@ -302,6 +309,7 @@ fun SettingsSectionScreen(
                 SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel)
                 SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
                 SettingsSection.VOICE -> VoiceSettings(settings, viewModel)
+                SettingsSection.GOALS -> GoalSettings(settings, viewModel)
                 SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
             }
         }

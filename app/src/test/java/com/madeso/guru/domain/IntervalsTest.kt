@@ -10,6 +10,27 @@ class IntervalsTest {
     private fun time(minutes: Double) = SectionGoal.Time((minutes * 60_000).toLong())
 
     @Test
+    fun speed_parseAndFormat_roundTripThroughPace() {
+        val pace = Intervals.parseSpeed("12,5", UnitSystem.METRIC)!!
+        assertEquals(288.0, pace, 1e-9)
+        assertEquals("12.5", Intervals.speedInput(pace, UnitSystem.METRIC))
+        assertEquals("20", Intervals.speedInput(180.0, UnitSystem.METRIC))
+        assertNull(Intervals.parseSpeed("0", UnitSystem.METRIC))
+        assertEquals("10", Intervals.speedInput(Intervals.parseSpeed("10", UnitSystem.IMPERIAL)!!, UnitSystem.IMPERIAL))
+    }
+
+    @Test
+    fun describeTarget_speedSwapsFastestAndSlowest() {
+        // 180 s/km = 20 km/h (fastest, min pace), 144 s/km would be 25.
+        val range = TargetRange(144.0, 180.0)
+        assertEquals("20-25 km/h", Intervals.describeTarget(range, UnitSystem.METRIC, asSpeed = true))
+        assertEquals("at least 20 km/h", Intervals.describeTarget(TargetRange(null, 180.0), UnitSystem.METRIC, asSpeed = true))
+        assertEquals("at most 25 km/h", Intervals.describeTarget(TargetRange(144.0, null), UnitSystem.METRIC, asSpeed = true))
+        assertEquals("speed 20 to 25 kilometers per hour", Speech.speed(range, UnitSystem.METRIC))
+        assertNull(Intervals.describeTarget(TargetRange(null, null), UnitSystem.METRIC, asSpeed = true))
+    }
+
+    @Test
     fun barWeights_allTimed_byTime() {
         val w = Intervals.barWeights(listOf(time(4.0), time(1.0)))
         assertEquals(0.8f, w[0], 1e-4f)

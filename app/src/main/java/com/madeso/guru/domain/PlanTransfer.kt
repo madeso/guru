@@ -14,6 +14,7 @@ data class SectionData(
     val maxHeartRate: Int? = null,
     val minPace: Double? = null,
     val maxPace: Double? = null,
+    val paceAsSpeed: Boolean = false,
 )
 
 data class IntervalData(val name: String, val description: String = "", val sections: List<SectionData>)
@@ -134,6 +135,7 @@ object PlanTransfer {
                                 "maxHeartRate" to s.maxHeartRate,
                                 "minPace" to s.minPace,
                                 "maxPace" to s.maxPace,
+                                "paceAsSpeed" to s.paceAsSpeed.takeIf { it },
                             )
                         },
                     )
@@ -213,6 +215,7 @@ object PlanTransfer {
                 maxHeartRate = (s["maxHeartRate"] as? Number)?.toInt(),
                 minPace = (s["minPace"] as? Number)?.toDouble(),
                 maxPace = (s["maxPace"] as? Number)?.toDouble(),
+                paceAsSpeed = s["paceAsSpeed"] == true,
             )
         },
     )

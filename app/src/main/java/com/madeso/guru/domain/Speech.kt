@@ -13,7 +13,7 @@ enum class SpeechParam(val label: String, val description: String) {
     COUNT("Number of sections", "E.g. of 8"),
     LEFT("Sections left", "E.g. 5 sections left, including this one"),
     HEART_RATE("Heart rate target", "E.g. heart rate 140 to 160"),
-    PACE("Pace target", "E.g. pace 5 minutes to 5 minutes 30 seconds per kilometer"),
+    PACE("Pace target", "E.g. pace 5 minutes to 5 minutes 30 seconds per kilometer, or speed 20 to 25 kilometers per hour"),
     NEXT("Next section", "E.g. then Walk; nothing on the last section"),
     INTERVAL("Interval name", "The name of the interval program"),
 }
@@ -83,7 +83,7 @@ object Speech {
         SpeechParam.COUNT -> "of ${a.count}"
         SpeechParam.LEFT -> (a.count - a.index).let { if (it == 1) "last section" else "$it sections left" }
         SpeechParam.HEART_RATE -> heartRate(a.section.heartRate)
-        SpeechParam.PACE -> pace(a.section.pace, a.units)
+        SpeechParam.PACE -> pace(a.section.pace, a.units, a.section.paceAsSpeed)
         SpeechParam.NEXT -> a.next?.let { "then ${it.name}" }
         SpeechParam.INTERVAL -> a.interval
     }
@@ -123,8 +123,9 @@ object Speech {
         }
     }
 
-    /** Paces are seconds per km; min is the fastest. */
-    fun pace(target: TargetRange, units: UnitSystem): String? {
+    /** Paces are seconds per km; min is the fastest. With [asSpeed] it is said as a speed. */
+    fun pace(target: TargetRange, units: UnitSystem, asSpeed: Boolean = false): String? {
+        if (asSpeed) return speed(target, units)
         val unit = if (units == UnitSystem.METRIC) "kilometer" else "mile"
         fun spoken(secondsPerKm: Double) =
             duration(((if (units == UnitSystem.METRIC) secondsPerKm else secondsPerKm * 1.609344) * 1000).roundToLong())
@@ -134,6 +135,19 @@ object Speech {
             min != null && max != null -> "pace ${spoken(min)} to ${spoken(max)} per $unit"
             min != null -> "pace no faster than ${spoken(min)} per $unit"
             max != null -> "pace no slower than ${spoken(max)} per $unit"
+            else -> null
+        }
+    }
+
+    /** E.g. "speed 20 to 25 kilometers per hour"; the fastest pace (min) is the highest speed. */
+    fun speed(target: TargetRange, units: UnitSystem): String? {
+        val unit = if (units == UnitSystem.METRIC) "kilometers per hour" else "miles per hour"
+        val low = target.max?.let { Intervals.speedInput(it, units) }
+        val high = target.min?.let { Intervals.speedInput(it, units) }
+        return when {
+            low != null && high != null -> "speed $low to $high $unit"
+            low != null -> "speed above $low $unit"
+            high != null -> "speed below $high $unit"
             else -> null
         }
     }

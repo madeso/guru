@@ -14,6 +14,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.madeso.guru.domain.Speech
+import com.madeso.guru.domain.ActivityGoal
+import com.madeso.guru.domain.ActivityGoals
+import com.madeso.guru.domain.GoalReachedAction
 import com.madeso.guru.domain.SpeechPart
 import com.madeso.guru.domain.ActivityCalendar
 import com.madeso.guru.domain.ActivityRowSettings
@@ -139,6 +142,15 @@ data class AppSettings(
     val intervalSpeech: List<SpeechPart> = Speech.DEFAULT_PATTERN,
     /** Text-to-speech rate and pitch, 1 = normal. */
     val speechRate: Float = 1f,
+    /** When a start screen goal's time and distance are reached: notify, speak [goalSpeech], beep, then [goalAction]. */
+    val goalNotify: Boolean = true,
+    val goalVoice: Boolean = true,
+    val goalSpeech: String = ActivityGoals.DEFAULT_SPEECH,
+    val goalSound: Boolean = true,
+    val goalAction: GoalReachedAction = GoalReachedAction.KEEP_GOING,
+    /** The start screen goal kept for next time; only when [rememberGoal]. */
+    val rememberGoal: Boolean = false,
+    val savedGoal: ActivityGoal? = null,
     val speechPitch: Float = 1f,
     /** "Home again": react when the phone joins one of [homeWifis], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
@@ -230,6 +242,13 @@ class SettingsRepository(context: Context) {
         val INTERVAL_VOICE = booleanPreferencesKey("interval_voice")
         val INTERVAL_SOUND = booleanPreferencesKey("interval_sound")
         val INTERVAL_SPEECH = stringPreferencesKey("interval_speech_pattern")
+        val GOAL_NOTIFY = booleanPreferencesKey("goal_notify")
+        val GOAL_VOICE = booleanPreferencesKey("goal_voice")
+        val GOAL_SPEECH = stringPreferencesKey("goal_speech")
+        val GOAL_SOUND = booleanPreferencesKey("goal_sound")
+        val GOAL_ACTION = stringPreferencesKey("goal_action")
+        val GOAL_REMEMBER = booleanPreferencesKey("start_goal_remember")
+        val GOAL = stringPreferencesKey("start_goal")
         val SPEECH_RATE = floatPreferencesKey("speech_rate")
         val SPEECH_PITCH = floatPreferencesKey("speech_pitch")
         val HOME_AGAIN = booleanPreferencesKey("home_again_enabled")
@@ -321,6 +340,13 @@ class SettingsRepository(context: Context) {
             intervalSound = prefs[Keys.INTERVAL_SOUND] ?: defaults.intervalSound,
             intervalSpeech = Speech.decode(prefs[Keys.INTERVAL_SPEECH]),
             speechRate = prefs[Keys.SPEECH_RATE] ?: defaults.speechRate,
+            goalNotify = prefs[Keys.GOAL_NOTIFY] ?: defaults.goalNotify,
+            goalVoice = prefs[Keys.GOAL_VOICE] ?: defaults.goalVoice,
+            goalSpeech = prefs[Keys.GOAL_SPEECH] ?: defaults.goalSpeech,
+            goalSound = prefs[Keys.GOAL_SOUND] ?: defaults.goalSound,
+            goalAction = prefs[Keys.GOAL_ACTION].toEnum(defaults.goalAction),
+            rememberGoal = prefs[Keys.GOAL_REMEMBER] ?: defaults.rememberGoal,
+            savedGoal = if (prefs[Keys.GOAL_REMEMBER] == true) ActivityGoals.decode(prefs[Keys.GOAL]) else null,
             speechPitch = prefs[Keys.SPEECH_PITCH] ?: defaults.speechPitch,
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifis = readHomeWifis(prefs),
@@ -395,6 +421,17 @@ class SettingsRepository(context: Context) {
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
     suspend fun setIntervalVoice(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_VOICE] = value }
     suspend fun setIntervalSound(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_SOUND] = value }
+    suspend fun setGoalNotify(value: Boolean) = dataStore.edit { it[Keys.GOAL_NOTIFY] = value }
+    suspend fun setGoalVoice(value: Boolean) = dataStore.edit { it[Keys.GOAL_VOICE] = value }
+    suspend fun setGoalSpeech(value: String) = dataStore.edit { it[Keys.GOAL_SPEECH] = value }
+    suspend fun setGoalSound(value: Boolean) = dataStore.edit { it[Keys.GOAL_SOUND] = value }
+    suspend fun setGoalAction(value: GoalReachedAction) = dataStore.edit { it[Keys.GOAL_ACTION] = value.name }
+
+    /** Keeps [goal] for next time when [remember], otherwise forgets any kept goal. */
+    suspend fun setRememberedGoal(remember: Boolean, goal: ActivityGoal?) = dataStore.edit {
+        it[Keys.GOAL_REMEMBER] = remember
+        if (remember && goal != null && goal.isSet) it[Keys.GOAL] = ActivityGoals.encode(goal) else it.remove(Keys.GOAL)
+    }
     suspend fun setIntervalSpeech(parts: List<SpeechPart>) = dataStore.edit { it[Keys.INTERVAL_SPEECH] = Speech.encode(parts) }
     suspend fun setSpeechRate(value: Float) = dataStore.edit { it[Keys.SPEECH_RATE] = value }
     suspend fun setSpeechPitch(value: Float) = dataStore.edit { it[Keys.SPEECH_PITCH] = value }

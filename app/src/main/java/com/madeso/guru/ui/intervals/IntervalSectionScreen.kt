@@ -231,11 +231,43 @@ private fun SectionFields(
         NumberField("Min HR", draft.minHeartRate, Modifier.weight(1f)) { v -> onChange { it.copy(minHeartRate = v) } }
         NumberField("Max HR", draft.maxHeartRate, Modifier.weight(1f)) { v -> onChange { it.copy(maxHeartRate = v) } }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        val perUnit = "/${Formatters.distanceUnitLabel(units)}"
-        MinutesSecondsField("Fastest pace $perUnit", draft.minPace, { v -> onChange { it.copy(minPace = v) } }, Modifier.weight(1f))
-        MinutesSecondsField("Slowest pace $perUnit", draft.maxPace, { v -> onChange { it.copy(maxPace = v) } }, Modifier.weight(1f), lastField = true)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf(false to "Pace (time/${Formatters.distanceUnitLabel(units)})", true to "Speed (${Formatters.speedUnitLabel(units)})")
+            .forEachIndexed { i, (asSpeed, label) ->
+                SegmentedButton(
+                    selected = draft.paceAsSpeed == asSpeed,
+                    onClick = { onChange { it.withSpeed(asSpeed, units) } },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                ) { Text(label) }
+            }
     }
+    if (draft.paceAsSpeed) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SpeedField("Min speed", draft.minSpeed, units, Modifier.weight(1f)) { v -> onChange { it.copy(minSpeed = v) } }
+            SpeedField("Max speed", draft.maxSpeed, units, Modifier.weight(1f)) { v -> onChange { it.copy(maxSpeed = v) } }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val perUnit = "/${Formatters.distanceUnitLabel(units)}"
+            MinutesSecondsField("Fastest pace $perUnit", draft.minPace, { v -> onChange { it.copy(minPace = v) } }, Modifier.weight(1f))
+            MinutesSecondsField("Slowest pace $perUnit", draft.maxPace, { v -> onChange { it.copy(maxPace = v) } }, Modifier.weight(1f), lastField = true)
+        }
+    }
+}
+
+/** A speed in km/h or mph, with one decimal allowed. */
+@Composable
+fun SpeedField(label: String, value: String, units: UnitSystem, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value,
+        { text -> onChange(text.filter { it.isDigit() || it == '.' || it == ',' }) },
+        label = { Text(label) },
+        suffix = { Text(Formatters.speedUnitLabel(units)) },
+        isError = value.isNotBlank() && Intervals.parseSpeed(value, units) == null,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier,
+    )
 }
 
 @Composable

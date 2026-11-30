@@ -74,7 +74,36 @@ data class SectionDraft(
     val maxHeartRate: String = "",
     val minPace: String = "",
     val maxPace: String = "",
-)
+    /** The pace target is entered as a speed: [minSpeed] and [maxSpeed] instead of the paces. */
+    val paceAsSpeed: Boolean = false,
+    val minSpeed: String = "",
+    val maxSpeed: String = "",
+) {
+    /** Switches between pace and speed, converting what was entered. */
+    fun withSpeed(asSpeed: Boolean, units: UnitSystem): SectionDraft {
+        if (asSpeed == paceAsSpeed) return this
+        return if (asSpeed) {
+            copy(
+                paceAsSpeed = true,
+                minSpeed = Intervals.parsePace(maxPace, units)?.let { Intervals.speedInput(it, units) }.orEmpty(),
+                maxSpeed = Intervals.parsePace(minPace, units)?.let { Intervals.speedInput(it, units) }.orEmpty(),
+            )
+        } else {
+            copy(
+                paceAsSpeed = false,
+                minPace = Intervals.parseSpeed(maxSpeed, units)?.let { IntervalEditorViewModel.paceInput(it, units) }.orEmpty(),
+                maxPace = Intervals.parseSpeed(minSpeed, units)?.let { IntervalEditorViewModel.paceInput(it, units) }.orEmpty(),
+            )
+        }
+    }
+
+    /** Seconds per km, fastest first. */
+    fun paceRange(units: UnitSystem): Pair<Double?, Double?> = if (paceAsSpeed) {
+        Intervals.parseSpeed(maxSpeed, units) to Intervals.parseSpeed(minSpeed, units)
+    } else {
+        Intervals.parsePace(minPace, units) to Intervals.parsePace(maxPace, units)
+    }
+}
 
 data class EditorState(
     val loading: Boolean = true,
@@ -126,6 +155,9 @@ class IntervalEditorViewModel(app: GuruApplication, private val handle: SavedSta
         maxHeartRate = section.maxHeartRate?.toString().orEmpty(),
         minPace = section.minPace?.let { paceInput(it, units) }.orEmpty(),
         maxPace = section.maxPace?.let { paceInput(it, units) }.orEmpty(),
+        paceAsSpeed = section.paceAsSpeed,
+        minSpeed = section.maxPace?.let { Intervals.speedInput(it, units) }.orEmpty(),
+        maxSpeed = section.minPace?.let { Intervals.speedInput(it, units) }.orEmpty(),
     )
 
     fun setName(value: String) = mutableState.update { it.copy(name = value) }
@@ -171,8 +203,9 @@ class IntervalEditorViewModel(app: GuruApplication, private val handle: SavedSta
             distanceMeters = distance,
             minHeartRate = draft.minHeartRate.trim().toIntOrNull(),
             maxHeartRate = draft.maxHeartRate.trim().toIntOrNull(),
-            minPace = Intervals.parsePace(draft.minPace, units),
-            maxPace = Intervals.parsePace(draft.maxPace, units),
+            minPace = draft.paceRange(units).first,
+            maxPace = draft.paceRange(units).second,
+            paceAsSpeed = draft.paceAsSpeed,
         )
     }
 

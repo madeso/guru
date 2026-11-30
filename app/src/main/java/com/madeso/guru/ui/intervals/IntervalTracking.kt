@@ -135,7 +135,11 @@ fun IntervalCard(status: IntervalStatus, heartRate: Int?, units: UnitSystem, mod
         }
         val pace = Intervals.paceSecondsPerKm(status.progress.elapsedMs, status.progress.meters)
         Intervals.status(pace, section.pace)?.let { s ->
-            TargetLine("Pace ${Intervals.formatPace(pace!!, units)}", s, below = "faster than target", above = "slower than target")
+            if (section.paceAsSpeed) {
+                TargetLine("Speed ${Intervals.formatSpeed(pace!!, units)}", s.flipped(), below = "slower than target", above = "faster than target")
+            } else {
+                TargetLine("Pace ${Intervals.formatPace(pace!!, units)}", s, below = "faster than target", above = "slower than target")
+            }
         }
         val upcoming = status.plan.sections.drop(status.index + 1).take(UPCOMING)
         if (upcoming.isNotEmpty()) {
@@ -152,8 +156,16 @@ fun IntervalCard(status: IntervalStatus, heartRate: Int?, units: UnitSystem, mod
 
 private const val UPCOMING = 3
 
+/** A pace below its range is a speed above it. */
+internal fun TargetStatus.flipped(): TargetStatus = when (this) {
+    TargetStatus.BELOW -> TargetStatus.ABOVE
+    TargetStatus.IN_RANGE -> TargetStatus.IN_RANGE
+    TargetStatus.ABOVE -> TargetStatus.BELOW
+}
+
+/** A live value and whether it is below, in or above its target. */
 @Composable
-private fun TargetLine(label: String, status: TargetStatus, below: String, above: String) {
+internal fun TargetLine(label: String, status: TargetStatus, below: String, above: String) {
     val (text, color) = when (status) {
         TargetStatus.BELOW -> "▼ $below" to MaterialTheme.colorScheme.tertiary
         TargetStatus.IN_RANGE -> "✓ on target" to MaterialTheme.colorScheme.primary

@@ -88,6 +88,7 @@ import com.madeso.guru.data.db.GearUsage
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.HeartRateSensor
+import com.madeso.guru.domain.ActivityGoal
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
@@ -150,6 +151,7 @@ fun TrackScreen(
     val selectedRoute by viewModel.selectedRoute.collectAsStateWithLifecycle()
     val intervals by viewModel.intervals.collectAsStateWithLifecycle()
     val selectedInterval by viewModel.selectedInterval.collectAsStateWithLifecycle()
+    val selectedGoal by viewModel.selectedGoal.collectAsStateWithLifecycle()
     val selectedPlanEvent by viewModel.selectedPlanEvent.collectAsStateWithLifecycle()
     val selectedGear by viewModel.selectedGear.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -240,6 +242,8 @@ fun TrackScreen(
             onClearPlanEvent = viewModel::clearPlanEvent,
             onIntervalSelected = viewModel::selectInterval,
             onOpenIntervals = onOpenIntervals,
+            goal = selectedGoal,
+            onGoalSet = viewModel::setGoal,
             onGearSelected = viewModel::setSelectedGear,
             onCountdownSelected = viewModel::setStartCountdownSeconds,
             onOpenOptions = onOpenStartOptions,
@@ -298,6 +302,8 @@ private fun StartContent(
     selectedInterval: IntervalPlan?,
     onIntervalSelected: (Long?) -> Unit,
     onOpenIntervals: () -> Unit,
+    goal: ActivityGoal?,
+    onGoalSet: (ActivityGoal?, Boolean) -> Unit,
     planEvent: String?,
     onClearPlanEvent: () -> Unit,
     onGearSelected: (Set<Long>) -> Unit,
@@ -410,6 +416,9 @@ private fun StartContent(
                         selectedInterval = selectedInterval,
                         onIntervalSelected = onIntervalSelected,
                         onOpenIntervals = onOpenIntervals,
+                        goal = goal,
+                        rememberGoal = settings.rememberGoal,
+                        onGoalSet = onGoalSet,
                         gear = gear,
                         selectedGear = selectedGear,
                         onGearSelected = onGearSelected,
@@ -870,6 +879,10 @@ private fun LiveStats(
         state.interval?.let { interval ->
             HorizontalDivider(Modifier.padding(horizontal = 12.dp))
             IntervalCard(interval, state.heartRate?.bpm, settings.units)
+        }
+        state.goal?.let { goal ->
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+            GoalCard(goal, elapsed, state.distanceMeters, state.heartRate?.bpm, settings.units)
         }
         state.route?.let { route ->
             Box(Modifier.padding(horizontal = 12.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) }

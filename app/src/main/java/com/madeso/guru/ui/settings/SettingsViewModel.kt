@@ -3,6 +3,7 @@ package com.madeso.guru.ui.settings
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.madeso.guru.domain.GoalReachedAction
 import com.madeso.guru.domain.SpeechPart
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.AppSettings
@@ -68,6 +69,12 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setIntervalVoice(value: Boolean) = update { repo.setIntervalVoice(value) }
     fun setIntervalSound(value: Boolean) = update { repo.setIntervalSound(value) }
     fun setIntervalSpeech(parts: List<SpeechPart>) = update { repo.setIntervalSpeech(parts) }
+    fun setGoalNotify(value: Boolean) = update { repo.setGoalNotify(value) }
+    fun setGoalVoice(value: Boolean) = update { repo.setGoalVoice(value) }
+    fun setGoalSpeech(value: String) = update { repo.setGoalSpeech(value) }
+    fun setGoalSound(value: Boolean) = update { repo.setGoalSound(value) }
+    fun setGoalAction(value: GoalReachedAction) = update { repo.setGoalAction(value) }
+    fun setRememberGoal(value: Boolean) = update { repo.setRememberedGoal(value, settings.value.savedGoal) }
     fun setSpeechRate(value: Float) = update { repo.setSpeechRate(value) }
     fun setSpeechPitch(value: Float) = update { repo.setSpeechPitch(value) }
     fun setRotateMap(value: Boolean) = update { repo.setRotateMap(value) }

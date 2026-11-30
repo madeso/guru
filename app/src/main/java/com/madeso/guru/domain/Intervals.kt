@@ -27,6 +27,8 @@ data class PlannedSection(
     val heartRate: TargetRange = TargetRange(),
     /** Seconds per kilometer. */
     val pace: TargetRange = TargetRange(),
+    /** Show and say [pace] as a speed (km/h or mph) instead. */
+    val paceAsSpeed: Boolean = false,
 )
 
 /** An interval ready to track: its name and sections in order. */
@@ -128,6 +130,56 @@ object Intervals {
             else -> null
         }
         return ms?.takeIf { it > 0 }
+    }
+
+    /** Speed in km/h (or mph) for a pace in seconds per km. */
+    fun speed(secondsPerKm: Double, units: UnitSystem): Double {
+        val kmh = 3600.0 / secondsPerKm
+        return if (units == UnitSystem.METRIC) kmh else kmh / 1.609344
+    }
+
+    /** E.g. "12.5 km/h" for a pace in seconds per km. */
+    fun formatSpeed(secondsPerKm: Double, units: UnitSystem): String =
+        speedInput(secondsPerKm, units) + " " + Formatters.speedUnitLabel(units)
+
+    /** A speed with at most one decimal, e.g. "12.5" or "20". */
+    fun speedInput(secondsPerKm: Double, units: UnitSystem): String {
+        val rounded = (speed(secondsPerKm, units) * 10).roundToInt() / 10.0
+        return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else String.format(Locale.ROOT, "%.1f", rounded)
+    }
+
+    /** Parses a speed in km/h (or mph in [units]) into seconds per km; null unless it is positive. */
+    fun parseSpeed(text: String, units: UnitSystem): Double? {
+        val value = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+        val kmh = if (units == UnitSystem.METRIC) value else value * 1.609344
+        return 3600.0 / kmh
+    }
+
+    /** The pace, or speed when [asSpeed], for display. */
+    fun formatPaceOrSpeed(secondsPerKm: Double, units: UnitSystem, asSpeed: Boolean): String =
+        if (asSpeed) formatSpeed(secondsPerKm, units) else formatPace(secondsPerKm, units)
+
+    /** A pace target as shown in lists, e.g. "5:00-5:30 /km" or "20-25 km/h"; null when unset. */
+    fun describeTarget(target: TargetRange, units: UnitSystem, asSpeed: Boolean): String? {
+        val min = target.min
+        val max = target.max
+        if (min == null && max == null) return null
+        if (!asSpeed) {
+            val unit = " /" + Formatters.distanceUnitLabel(units)
+            fun p(v: Double) = formatPace(v, units).removeSuffix(unit)
+            return when {
+                min != null && max != null -> "${p(min)}-${p(max)}$unit"
+                min != null -> "no faster than ${p(min)}$unit"
+                else -> "no slower than ${p(max!!)}$unit"
+            }
+        }
+        // The fastest pace is the highest speed.
+        val unit = " " + Formatters.speedUnitLabel(units)
+        return when {
+            min != null && max != null -> "${speedInput(max, units)}-${speedInput(min, units)}$unit"
+            max != null -> "at least ${speedInput(max, units)}$unit"
+            else -> "at most ${speedInput(min!!, units)}$unit"
+        }
     }
 
     /** Parses a pace "m:ss" (per km or mile in [units]) into seconds per km. */
