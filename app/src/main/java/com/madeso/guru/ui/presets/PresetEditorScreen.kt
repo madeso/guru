@@ -6,16 +6,12 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -33,7 +29,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.madeso.guru.domain.PresetIcon
+import com.madeso.guru.data.settings.AppSettings
+import com.madeso.guru.domain.DisplayIcon
+import com.madeso.guru.ui.common.icon
+import com.madeso.guru.ui.icons.DisplayIconField
+import com.madeso.guru.ui.icons.DisplayIconPick
+import com.madeso.guru.ui.icons.PickedDisplayIconEffect
+import com.madeso.guru.ui.intervals.IntervalPicker
+import com.madeso.guru.ui.track.GoalDialog
+import com.madeso.guru.ui.track.GoalPicker
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.gear.GearPicker
 import com.madeso.guru.ui.track.ActivityTypeField
@@ -42,15 +50,18 @@ import com.madeso.guru.ui.track.PickedActivityTypeEffect
 import com.madeso.guru.ui.track.RoutePicker
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PresetEditorScreen(
     onDone: () -> Unit,
     typePick: ActivityTypePick = ActivityTypePick.None,
+    iconPick: DisplayIconPick = DisplayIconPick.None,
+    onOpenIntervals: () -> Unit = {},
     viewModel: PresetEditorViewModel = viewModel(factory = PresetEditorViewModel.Factory),
 ) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     PickedActivityTypeEffect(typePick) { type -> viewModel.update { it.copy(type = type) } }
+    PickedDisplayIconEffect(iconPick) { icon -> viewModel.update { it.copy(icon = icon?.id) } }
+    val intervals by viewModel.intervals.collectAsStateWithLifecycle()
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val routes by viewModel.routes.collectAsStateWithLifecycle()
     val gear by viewModel.gear.collectAsStateWithLifecycle()
@@ -96,19 +107,11 @@ fun PresetEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text("Icon", style = MaterialTheme.typography.titleMedium)
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                for (icon in PresetIcon.entries) {
-                    FilledIconToggleButton(
-                        checked = icon == draft.icon,
-                        onCheckedChange = { viewModel.update { it.copy(icon = icon) } },
-                    ) {
-                        Icon(icon.imageFor(draft.type), contentDescription = icon.label)
-                    }
-                }
-            }
+            DisplayIconField(
+                icon = DisplayIcon.fromStored(draft.icon),
+                placeholder = draft.type.icon,
+                onChoose = { iconPick.open(DisplayIcon.fromStored(draft.icon), "Use the activity type's icon") },
+            )
             ActivityTypeField(selected = draft.type, onClick = { typePick.open(draft.type) })
             RoutePicker(
                 routes,
@@ -116,7 +119,60 @@ fun PresetEditorScreen(
                 settings.units,
                 onSelect = { route -> viewModel.update { it.copy(routeId = route?.id) } },
             )
+            IntervalPicker(
+                intervals,
+                intervals.firstOrNull { it.id == draft.intervalId },
+                onSelect = { id -> viewModel.update { it.copy(intervalId = id) } },
+                onManage = onOpenIntervals,
+            )
+            var goalDialog by rememberSaveable { mutableStateOf(false) }
+            GoalPicker(
+                draft.goal,
+                settings.units,
+                enabled = draft.intervalId == null,
+                onEdit = { goalDialog = true },
+                onClear = { viewModel.update { it.copy(goal = null) } },
+            )
+            if (goalDialog) {
+                GoalDialog(
+                    initial = draft.goal,
+                    remember = false,
+                    defaultSpeed = draft.type.showsSpeed,
+                    units = settings.units,
+                    onDismiss = { goalDialog = false },
+                    onConfirm = { goal, _ ->
+                        viewModel.update { it.copy(goal = goal) }
+                        goalDialog = false
+                    },
+                    showRemember = false,
+                )
+            }
             GearPicker(gear, draft.gearIds, settings.units, onSelect = { ids -> viewModel.update { it.copy(gearIds = ids) } })
+            PresetCountdown(draft.countdownSeconds, settings.startCountdownSeconds) { seconds ->
+                viewModel.update { it.copy(countdownSeconds = seconds) }
+            }
+        }
+    }
+}
+
+/** The countdown the preset switches to, or (null) the one currently set. */
+@Composable
+private fun PresetCountdown(selected: Int?, current: Int, onSelect: (Int?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Countdown", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text("Keep current (${if (current == 0) "off" else "$current s"})") },
+            )
+            for (seconds in AppSettings.COUNTDOWN_OPTIONS) {
+                FilterChip(
+                    selected = seconds == selected,
+                    onClick = { onSelect(seconds) },
+                    label = { Text(if (seconds == 0) "Off" else "$seconds s") },
+                )
+            }
         }
     }
 }

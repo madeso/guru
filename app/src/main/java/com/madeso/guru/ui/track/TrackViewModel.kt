@@ -21,6 +21,7 @@ import com.madeso.guru.domain.PlanEventRef
 import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.Plans
 import com.madeso.guru.domain.StartPresets
+import com.madeso.guru.domain.StartSelection
 import com.madeso.guru.tracking.TrackingService
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
@@ -238,21 +239,47 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         }
         val routeIds = app.container.routeRepository.observeAll().first().map { it.id }.toSet()
         val gearIds = availableGear.first().map { it.gear.id }.toSet()
+        val intervalIds = app.container.intervalRepository.observePrograms().first().map { it.program.id }.toSet()
         val resolved = StartPresets.resolve(
-            preset.type,
-            preset.routeId,
-            StartPresets.decodeGearIds(preset.gearIds),
+            StartSelection(
+                type = preset.type,
+                routeId = preset.routeId,
+                gearIds = StartPresets.decodeGearIds(preset.gearIds),
+                intervalId = preset.intervalId,
+                goal = ActivityGoals.decode(preset.goal),
+                countdownSeconds = preset.countdownSeconds,
+            ),
             routeIds,
             gearIds,
+            intervalIds,
         )
+        val selection = resolved.selection
         gearRequest++
-        handle[KEY_TYPE] = resolved.selection.type
-        handle[KEY_ROUTE] = resolved.selection.routeId
-        handle[KEY_GEAR] = resolved.selection.gearIds.toLongArray()
+        handle[KEY_TYPE] = selection.type
+        handle[KEY_ROUTE] = selection.routeId
+        handle[KEY_GEAR] = selection.gearIds.toLongArray()
+        handle[KEY_INTERVAL] = selection.intervalId
+        handle[KEY_GOAL] = selection.goal?.let(ActivityGoals::encode).orEmpty()
+        selection.countdownSeconds?.let { app.container.settingsRepository.setStartCountdownSeconds(it) }
         _message.value = buildList {
             add("Using ${preset.name}")
             addAll(resolved.warnings)
         }.joinToString(". ")
+    }
+
+    /**
+     * The current start options for Save as preset. A plan event's own interval is left out, since it is
+     * deleted with the event, and the goal is only kept without an interval.
+     */
+    fun presetSelection(): StartSelection {
+        val intervalId = selectedIntervalId.value?.takeIf { id -> intervals.value.any { it.id == id } }
+        return StartSelection(
+            type = selectedType.value,
+            routeId = selectedRouteId.value,
+            gearIds = selectedGear.value,
+            intervalId = intervalId,
+            goal = selectedGoal.value.takeIf { selectedIntervalId.value == null },
+        )
     }
 
     fun messageShown() {

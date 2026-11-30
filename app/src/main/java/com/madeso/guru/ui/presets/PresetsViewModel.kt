@@ -3,6 +3,7 @@ package com.madeso.guru.ui.presets
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
+import com.madeso.guru.data.IntervalRepository
 import com.madeso.guru.data.PlanRepository
 import com.madeso.guru.data.db.PlanWithDetails
 import com.madeso.guru.data.db.StartPresetEntity
@@ -10,8 +11,11 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.PlanEventRef
 import com.madeso.guru.domain.Plans
-import com.madeso.guru.domain.PresetIcon
+import com.madeso.guru.domain.ActivityGoal
+import com.madeso.guru.domain.ActivityGoals
+import com.madeso.guru.domain.DisplayIcon
 import com.madeso.guru.domain.StartPresets
+import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.tracking.TrackingState
 import com.madeso.guru.ui.common.guruViewModelFactory
 import java.time.LocalDate
@@ -28,11 +32,15 @@ import kotlinx.coroutines.launch
 /** A preset with the names of its route and usable gear, and what no longer exists. */
 data class PresetItem(
     val preset: StartPresetEntity,
-    val icon: PresetIcon,
+    /** Null for the activity type's icon. */
+    val icon: DisplayIcon?,
     val routeName: String?,
     val routeMissing: Boolean,
     val gearNames: List<String>,
     val unavailableGear: Int,
+    val interval: IntervalPlan? = null,
+    val intervalMissing: Boolean = false,
+    val goal: ActivityGoal? = null,
 )
 
 /** A plan event due today, offered as a start preset, e.g. "Monday run" from "Beginner 5K", week 2. */
@@ -80,7 +88,11 @@ class PresetsViewModel(app: GuruApplication) : ViewModel() {
         container.startPresetRepository.observeAll(),
         container.routeRepository.observeAll(),
         container.gearRepository.observeUsage(),
-    ) { presets, routes, gear ->
+        container.intervalRepository.observePrograms(),
+        container.intervalRepository.observeTypes(),
+    ) { presets, routes, gear, programs, types ->
+        val typesById = types.associateBy { it.id }
+        val intervals = programs.associate { it.program.id to IntervalRepository.toPlan(it, typesById) }
         val routeNames = routes.associate { it.id to it.name }
         val usableGear = gear.filterNot { it.gear.retired }.associate { it.gear.id to it.gear.name }
         presets.map { preset ->
@@ -88,14 +100,20 @@ class PresetsViewModel(app: GuruApplication) : ViewModel() {
             val gearNames = gearIds.mapNotNull { usableGear[it] }.sorted()
             PresetItem(
                 preset = preset,
-                icon = PresetIcon.fromName(preset.icon),
+                icon = StartPresets.icon(preset.icon),
                 routeName = preset.routeId?.let { routeNames[it] },
                 routeMissing = preset.routeId != null && preset.routeId !in routeNames,
                 gearNames = gearNames,
                 unavailableGear = gearIds.size - gearNames.size,
+                interval = preset.intervalId?.let { intervals[it] },
+                intervalMissing = preset.intervalId != null && preset.intervalId !in intervals,
+                goal = ActivityGoals.decode(preset.goal),
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val units: StateFlow<UnitSystem> = container.settingsRepository.settings.map { it.units }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnitSystem.METRIC)
 
     /** Presets can't be used while an activity is being tracked. */
     val tracking: StateFlow<Boolean> = container.trackingState.state

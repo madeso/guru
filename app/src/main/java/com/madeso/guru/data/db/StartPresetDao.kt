@@ -1,5 +1,6 @@
 package com.madeso.guru.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -16,13 +17,19 @@ import kotlinx.coroutines.flow.Flow
 data class StartPresetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    /** [com.madeso.guru.domain.PresetIcon] name. */
+    /** [com.madeso.guru.domain.DisplayIcon] id; empty for the activity type's icon. */
     val icon: String,
     val type: ActivityType,
     val routeId: Long? = null,
     /** Comma separated gear ids, see [com.madeso.guru.domain.StartPresets.encodeGearIds]. */
     val gearIds: String = "",
     val createdAt: Long,
+    /** Interval program, not a foreign key so a deleted program can be reported. */
+    @ColumnInfo(defaultValue = "NULL") val intervalId: Long? = null,
+    /** [com.madeso.guru.domain.ActivityGoals.encode]d goal; empty for none. */
+    @ColumnInfo(defaultValue = "") val goal: String = "",
+    /** Start countdown to switch to; null keeps the current one. */
+    @ColumnInfo(defaultValue = "NULL") val countdownSeconds: Int? = null,
 )
 
 @Dao

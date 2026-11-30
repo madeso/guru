@@ -1,6 +1,7 @@
 package com.madeso.guru.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StartPresetsTest {
@@ -13,23 +14,46 @@ class StartPresetsTest {
     }
 
     @Test
-    fun iconFromUnknownName_fallsBackToActivity() {
-        assertEquals(PresetIcon.STAR, PresetIcon.fromName("STAR"))
-        assertEquals(PresetIcon.ACTIVITY, PresetIcon.fromName("REMOVED_ICON"))
-        assertEquals(PresetIcon.ACTIVITY, PresetIcon.fromName(null))
+    fun legacyIcons_mapToExistingDisplayIconsOrTheActivityIcon() {
+        val ids = java.io.File("src/main/assets/display_icons.tsv").readLines().map { it.substringBefore('\t') }.toSet()
+        for ((name, id) in StartPresets.LEGACY_ICONS) {
+            if (name == "ACTIVITY") assertEquals(null, StartPresets.icon(id)) else assertTrue("$name -> $id", id in ids)
+        }
     }
 
     @Test
     fun resolve_keepsWhatExists() {
-        val resolved = StartPresets.resolve(ActivityType.RUN, 4, setOf(1, 2), setOf(4, 5), setOf(1, 2, 3))
-        assertEquals(StartSelection(ActivityType.RUN, 4, setOf(1, 2)), resolved.selection)
+        val goal = ActivityGoal(timeMs = 1_800_000)
+        val resolved = StartPresets.resolve(
+            StartSelection(ActivityType.RUN, 4, setOf(1, 2), goal = goal, countdownSeconds = 5),
+            setOf(4, 5),
+            setOf(1, 2, 3),
+        )
+        assertEquals(StartSelection(ActivityType.RUN, 4, setOf(1, 2), goal = goal, countdownSeconds = 5), resolved.selection)
         assertEquals(emptyList<String>(), resolved.warnings)
     }
 
     @Test
-    fun resolve_dropsMissingRouteAndUnavailableGear() {
-        val resolved = StartPresets.resolve(ActivityType.CYCLE, 9, setOf(1, 2, 7), setOf(4), setOf(1))
+    fun resolve_dropsMissingRouteIntervalAndUnavailableGear() {
+        val resolved = StartPresets.resolve(
+            StartSelection(ActivityType.CYCLE, 9, setOf(1, 2, 7), intervalId = 3),
+            setOf(4),
+            setOf(1),
+            existingIntervalIds = setOf(8),
+        )
         assertEquals(StartSelection(ActivityType.CYCLE, null, setOf(1)), resolved.selection)
-        assertEquals(listOf("Route no longer exists", "2 gear items unavailable"), resolved.warnings)
+        assertEquals(listOf("Route no longer exists", "Interval no longer exists", "2 gear items unavailable"), resolved.warnings)
+    }
+
+    @Test
+    fun resolve_dropsGoalWhenAnIntervalIsUsed() {
+        val resolved = StartPresets.resolve(
+            StartSelection(ActivityType.RUN, null, emptySet(), intervalId = 3, goal = ActivityGoal(timeMs = 60_000)),
+            emptySet(),
+            emptySet(),
+            existingIntervalIds = setOf(3),
+        )
+        assertEquals(3L, resolved.selection.intervalId)
+        assertEquals(null, resolved.selection.goal)
     }
 }

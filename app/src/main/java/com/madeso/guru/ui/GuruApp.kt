@@ -90,6 +90,8 @@ import com.madeso.guru.ui.sync.SyncRunScreen
 import com.madeso.guru.ui.sync.SyncRunViewModel
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.StartPresets
+import com.madeso.guru.domain.ActivityGoals
+import com.madeso.guru.domain.StartSelection
 import com.madeso.guru.ui.transfer.ActivityExportScreen
 import com.madeso.guru.ui.transfer.ActivityExportViewModel
 import com.madeso.guru.ui.transfer.ActivityImportScreen
@@ -117,7 +119,9 @@ object Routes {
         "${PresetEditorViewModel.ARG_ID}={${PresetEditorViewModel.ARG_ID}}&" +
         "${PresetEditorViewModel.ARG_TYPE}={${PresetEditorViewModel.ARG_TYPE}}&" +
         "${PresetEditorViewModel.ARG_ROUTE}={${PresetEditorViewModel.ARG_ROUTE}}&" +
-        "${PresetEditorViewModel.ARG_GEAR}={${PresetEditorViewModel.ARG_GEAR}}"
+        "${PresetEditorViewModel.ARG_GEAR}={${PresetEditorViewModel.ARG_GEAR}}&" +
+        "${PresetEditorViewModel.ARG_INTERVAL}={${PresetEditorViewModel.ARG_INTERVAL}}&" +
+        "${PresetEditorViewModel.ARG_GOAL}={${PresetEditorViewModel.ARG_GOAL}}"
     const val ROUTES = "routes"
     const val GEAR = "gear"
     const val ACTIVITY_TYPES = "activity-types"
@@ -193,11 +197,14 @@ object Routes {
     fun editPreset(id: Long) = "preset/edit?${PresetEditorViewModel.ARG_ID}=$id"
 
     /** Editor for a new preset prefilled with the given start options. */
-    fun newPreset(type: ActivityType? = null, routeId: Long? = null, gearIds: Set<Long> = emptySet()): String {
+    fun newPreset(selection: StartSelection? = null): String {
         val args = buildList {
-            if (type != null) add("${PresetEditorViewModel.ARG_TYPE}=${type.name}")
-            if (routeId != null) add("${PresetEditorViewModel.ARG_ROUTE}=$routeId")
-            if (gearIds.isNotEmpty()) add("${PresetEditorViewModel.ARG_GEAR}=${StartPresets.encodeGearIds(gearIds)}")
+            if (selection == null) return@buildList
+            add("${PresetEditorViewModel.ARG_TYPE}=${Uri.encode(selection.type.name)}")
+            selection.routeId?.let { add("${PresetEditorViewModel.ARG_ROUTE}=$it") }
+            if (selection.gearIds.isNotEmpty()) add("${PresetEditorViewModel.ARG_GEAR}=${StartPresets.encodeGearIds(selection.gearIds)}")
+            selection.intervalId?.let { add("${PresetEditorViewModel.ARG_INTERVAL}=$it") }
+            selection.goal?.takeIf { it.isSet }?.let { add("${PresetEditorViewModel.ARG_GOAL}=${Uri.encode(ActivityGoals.encode(it))}") }
         }
         return "preset/edit" + if (args.isEmpty()) "" else "?" + args.joinToString("&")
     }
@@ -291,7 +298,7 @@ fun GuruApp(
                 TrackScreen(
                     onFinished = { id -> navController.navigate(Routes.detail(id)) },
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
-                    onSavePreset = { type, routeId, gearIds -> navController.navigate(Routes.newPreset(type, routeId, gearIds)) },
+                    onSavePreset = { navController.navigate(Routes.newPreset(it)) },
                     typePick = rememberActivityTypePick(entry, navController, Routes::activityTypePicker),
                     onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
                     onOpenPlans = { navController.navigate(Routes.PLANS) },
@@ -451,11 +458,15 @@ fun GuruApp(
                     navArgument(PresetEditorViewModel.ARG_TYPE) { type = NavType.StringType; nullable = true; defaultValue = null },
                     navArgument(PresetEditorViewModel.ARG_ROUTE) { type = NavType.LongType; defaultValue = 0L },
                     navArgument(PresetEditorViewModel.ARG_GEAR) { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument(PresetEditorViewModel.ARG_INTERVAL) { type = NavType.LongType; defaultValue = 0L },
+                    navArgument(PresetEditorViewModel.ARG_GOAL) { type = NavType.StringType; nullable = true; defaultValue = null },
                 ),
             ) {
                 PresetEditorScreen(
                     onDone = { navController.popBackStack() },
                     typePick = rememberActivityTypePick(it, navController, Routes::activityTypePicker),
+                    iconPick = rememberDisplayIconPick(it, navController, DisplayIconPickerArgs::route),
+                    onOpenIntervals = { navController.navigate(Routes.INTERVALS) },
                 )
             }
             composable(Routes.SETTINGS) {

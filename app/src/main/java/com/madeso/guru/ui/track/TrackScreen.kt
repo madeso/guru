@@ -90,6 +90,7 @@ import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.HeartRateSensor
 import com.madeso.guru.domain.ActivityGoal
 import com.madeso.guru.domain.ActivityType
+import com.madeso.guru.domain.StartSelection
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
@@ -135,7 +136,7 @@ private val TrackingPermissions = arrayOf(
 fun TrackScreen(
     onFinished: (activityId: Long) -> Unit,
     onOpenPresets: () -> Unit,
-    onSavePreset: (ActivityType, routeId: Long?, gearIds: Set<Long>) -> Unit,
+    onSavePreset: (StartSelection) -> Unit,
     onOpenIntervals: () -> Unit = {},
     onOpenPlans: () -> Unit = {},
     onOpenStartOptions: () -> Unit = {},
@@ -176,7 +177,7 @@ fun TrackScreen(
     val menu = if (state == TrackingState.Idle) {
         listOf(
             MenuAction("Save as preset", Icons.Filled.BookmarkAdd) {
-                onSavePreset(selectedType, selectedRouteId, selectedGear)
+                onSavePreset(viewModel.presetSelection())
             },
             MenuAction("Start presets", Icons.Filled.Bookmarks, onClick = onOpenPresets),
             MenuAction("Intervals", Icons.Filled.Timer, onClick = onOpenIntervals),

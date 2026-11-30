@@ -95,6 +95,7 @@ fun GoalDialog(
     units: UnitSystem,
     onDismiss: () -> Unit,
     onConfirm: (goal: ActivityGoal?, remember: Boolean) -> Unit,
+    showRemember: Boolean = true,
 ) {
     var time by rememberSaveable { mutableStateOf(initial?.timeMs?.let(ActivityGoals::hoursMinutesInput).orEmpty()) }
     var distance by rememberSaveable { mutableStateOf(initial?.distanceMeters?.let { IntervalEditorViewModel.formatDistanceInput(it, units) }.orEmpty()) }
@@ -181,7 +182,7 @@ fun GoalDialog(
                     MinutesSecondsField("Slowest pace $perUnit", maxPace, { maxPace = it }, Modifier.fillMaxWidth())
                     MinutesSecondsField("Fastest pace $perUnit", minPace, { minPace = it }, Modifier.fillMaxWidth(), lastField = true)
                 }
-                Row(
+                if (showRemember) Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

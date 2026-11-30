@@ -9,7 +9,10 @@ import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.db.StartPresetEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityType
-import com.madeso.guru.domain.PresetIcon
+import com.madeso.guru.data.IntervalRepository
+import com.madeso.guru.domain.ActivityGoal
+import com.madeso.guru.domain.ActivityGoals
+import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.StartPresets
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,10 +26,15 @@ import kotlinx.coroutines.launch
 
 data class PresetDraft(
     val name: String = "",
-    val icon: PresetIcon = PresetIcon.ACTIVITY,
+    /** A [com.madeso.guru.domain.DisplayIcon] id, or null for the activity type's icon. */
+    val icon: String? = null,
     val type: ActivityType = ActivityType.RUN,
     val routeId: Long? = null,
     val gearIds: Set<Long> = emptySet(),
+    val intervalId: Long? = null,
+    val goal: ActivityGoal? = null,
+    /** Null keeps the current countdown. */
+    val countdownSeconds: Int? = null,
 )
 
 class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel() {
@@ -42,6 +50,8 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
                 ?: ActivityType.defaultFor(),
             routeId = handle.get<Long>(ARG_ROUTE)?.takeIf { it > 0 },
             gearIds = handle.get<String>(ARG_GEAR)?.let(StartPresets::decodeGearIds).orEmpty(),
+            intervalId = handle.get<Long>(ARG_INTERVAL)?.takeIf { it > 0 },
+            goal = ActivityGoals.decode(handle.get<String>(ARG_GOAL)),
         ),
     )
     val draft: StateFlow<PresetDraft> = _draft.asStateFlow()
@@ -58,6 +68,15 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
         all.filter { !it.gear.retired || it.gear.id in draft.gearIds }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Interval programs to pick from. */
+    val intervals: StateFlow<List<IntervalPlan>> = combine(
+        container.intervalRepository.observePrograms(),
+        container.intervalRepository.observeTypes(),
+    ) { programs, types ->
+        val byId = types.associateBy { it.id }
+        programs.map { IntervalRepository.toPlan(it, byId) }.filter { it.sections.isNotEmpty() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val settings: StateFlow<AppSettings> = container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
@@ -68,10 +87,13 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
                     createdAt = preset.createdAt
                     _draft.value = PresetDraft(
                         name = preset.name,
-                        icon = PresetIcon.fromName(preset.icon),
+                        icon = StartPresets.icon(preset.icon)?.id,
                         type = preset.type,
                         routeId = preset.routeId,
                         gearIds = StartPresets.decodeGearIds(preset.gearIds),
+                        intervalId = preset.intervalId,
+                        goal = ActivityGoals.decode(preset.goal),
+                        countdownSeconds = preset.countdownSeconds,
                     )
                 }
                 _loaded.value = true
@@ -87,11 +109,15 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
             StartPresetEntity(
                 id = presetId,
                 name = draft.name.trim(),
-                icon = draft.icon.name,
+                icon = draft.icon.orEmpty(),
                 type = draft.type,
                 routeId = draft.routeId,
                 gearIds = StartPresets.encodeGearIds(draft.gearIds),
                 createdAt = createdAt,
+                intervalId = draft.intervalId,
+                // A goal is only used without an interval.
+                goal = draft.goal?.takeIf { it.isSet && draft.intervalId == null }?.let(ActivityGoals::encode).orEmpty(),
+                countdownSeconds = draft.countdownSeconds,
             ),
         )
     }
@@ -101,6 +127,8 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
         const val ARG_TYPE = "type"
         const val ARG_ROUTE = "routeId"
         const val ARG_GEAR = "gear"
+        const val ARG_INTERVAL = "interval"
+        const val ARG_GOAL = "goal"
 
         val Factory = guruViewModelFactory { app, handle -> PresetEditorViewModel(app, handle) }
     }

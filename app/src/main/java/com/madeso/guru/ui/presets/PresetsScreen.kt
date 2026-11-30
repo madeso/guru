@@ -46,8 +46,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madeso.guru.domain.ActivityGoals
+import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.icon
+import com.madeso.guru.ui.icons.vector
 import com.madeso.guru.ui.intervals.IntervalBar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +67,7 @@ fun PresetsScreen(
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
     val planPresets by viewModel.planPresets.collectAsStateWithLifecycle()
+    val units by viewModel.units.collectAsStateWithLifecycle()
     var selectedPlan by remember { mutableStateOf<PlanPreset?>(null) }
     var selected by remember { mutableStateOf<PresetItem?>(null) }
     var deleting by remember { mutableStateOf<PresetItem?>(null) }
@@ -105,7 +109,7 @@ fun PresetsScreen(
                     if (list.isNotEmpty()) item(key = "presets-header") { SectionHeader("Presets") }
                 }
                 items(list, key = { it.preset.id }) { item ->
-                    PresetCard(item, onClick = { selected = item })
+                    PresetCard(item, units, onClick = { selected = item })
                 }
             }
         }
@@ -234,11 +238,11 @@ private fun PlanPresetCard(item: PlanPreset, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PresetCard(item: PresetItem, onClick: () -> Unit) {
+private fun PresetCard(item: PresetItem, units: UnitSystem, onClick: () -> Unit) {
     val preset = item.preset
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(item.icon.imageFor(preset.type), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(item.icon?.vector ?: preset.type.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(preset.name, style = MaterialTheme.typography.titleMedium)
@@ -248,8 +252,14 @@ private fun PresetCard(item: PresetItem, onClick: () -> Unit) {
                         item.routeName != null -> add(item.routeName)
                         item.routeMissing -> add("route deleted")
                     }
+                    when {
+                        item.interval != null -> add(item.interval.name)
+                        item.intervalMissing -> add("interval deleted")
+                    }
+                    item.goal?.let { add("Goal: ${ActivityGoals.describe(it, units)}") }
                     addAll(item.gearNames)
                     if (item.unavailableGear > 0) add("${item.unavailableGear} gear unavailable")
+                    preset.countdownSeconds?.let { add(if (it == 0) "no countdown" else "$it s countdown") }
                 }
                 Text(
                     details.joinToString(" · "),
@@ -258,6 +268,7 @@ private fun PresetCard(item: PresetItem, onClick: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                item.interval?.let { IntervalBar(it.sections.map { s -> s.color to s.goal }, Modifier.padding(top = 4.dp)) }
             }
         }
     }

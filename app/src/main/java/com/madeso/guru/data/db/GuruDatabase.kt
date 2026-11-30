@@ -7,7 +7,9 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.AutoMigrationSpec
 import androidx.room.migration.Migration
+import com.madeso.guru.domain.StartPresets
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.DisplayIcon
@@ -52,7 +54,7 @@ class Converters {
         ActivityTypeEntity::class,
         HealthConnectTypeMapEntity::class,
     ],
-    version = 25,
+    version = 26,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -77,6 +79,7 @@ class Converters {
         AutoMigration(from = 22, to = 23),
         AutoMigration(from = 23, to = 24),
         AutoMigration(from = 24, to = 25),
+        AutoMigration(from = 25, to = 26, spec = GuruDatabase.PresetIconsSpec::class),
     ],
 )
 @TypeConverters(Converters::class)
@@ -94,6 +97,13 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun planDao(): PlanDao
     abstract fun duplicateDao(): DuplicateDao
     abstract fun activityTypeDao(): ActivityTypeDao
+
+    /** Adds the preset interval, goal and countdown, and moves preset icons from enum names to [DisplayIcon] ids. */
+    class PresetIconsSpec : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL(DisplayIcons.legacyUpdateSql("start_presets", "icon", StartPresets.LEGACY_ICONS))
+        }
+    }
 
     companion object {
         fun create(context: Context): GuruDatabase =

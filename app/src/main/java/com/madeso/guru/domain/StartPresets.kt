@@ -1,61 +1,58 @@
 package com.madeso.guru.domain
 
-/**
- * Icons a start preset can show. Persisted by [name]; [ACTIVITY] means "use the activity type's icon".
- */
-enum class PresetIcon(val label: String) {
-    ACTIVITY("Activity"),
-    STAR("Star"),
-    HEART("Heart"),
-    HOME("Home"),
-    WORK("Work"),
-    SCHOOL("School"),
-    SUN("Sun"),
-    MOON("Moon"),
-    FIRE("Fire"),
-    TROPHY("Trophy"),
-    TIMER("Timer"),
-    PARK("Park"),
-    WATER("Water"),
-    PET("Pet"),
-    BOLT("Bolt"),
-    FLAG("Flag"),
-    ;
-
-    companion object {
-        fun fromName(name: String?): PresetIcon = entries.firstOrNull { it.name == name } ?: ACTIVITY
-    }
-}
-
-/** The start options a preset fills in on the Track screen. */
-data class StartSelection(val type: ActivityType, val routeId: Long?, val gearIds: Set<Long>)
+/** The start options a preset fills in on the Track screen; [countdownSeconds] null keeps the current countdown. */
+data class StartSelection(
+    val type: ActivityType,
+    val routeId: Long?,
+    val gearIds: Set<Long>,
+    val intervalId: Long? = null,
+    val goal: ActivityGoal? = null,
+    val countdownSeconds: Int? = null,
+)
 
 /** A preset applied to what currently exists, with notes about what had to be left out. */
 data class ResolvedPreset(val selection: StartSelection, val warnings: List<String>)
 
 object StartPresets {
+    /**
+     * [DisplayIcon] ids for the names of the old `PresetIcon` enum. `ACTIVITY` meant the activity type's
+     * icon, now an empty icon.
+     */
+    val LEGACY_ICONS: Map<String, String?> = mapOf(
+        "ACTIVITY" to "", "STAR" to "star", "HEART" to "favorite", "HOME" to "home", "WORK" to "work",
+        "SCHOOL" to "school", "SUN" to "wb_sunny", "MOON" to "bedtime", "FIRE" to "local_fire_department",
+        "TROPHY" to "emoji_events", "TIMER" to "timer", "PARK" to "park", "WATER" to "water_drop",
+        "PET" to "pets", "BOLT" to "bolt", "FLAG" to "flag",
+    )
+
+    /** The preset's own icon, or null to show the activity type's. */
+    fun icon(stored: String?): DisplayIcon? = DisplayIcon.fromStored(stored)
+
     fun encodeGearIds(ids: Collection<Long>): String = ids.sorted().joinToString(",")
 
     fun decodeGearIds(value: String): Set<Long> =
         value.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
 
     /**
-     * Drops a route that no longer exists and gear that was deleted or retired ([availableGearIds]
-     * holds usable gear only), describing each omission.
+     * Drops a route or interval that no longer exists and gear that was deleted or retired
+     * ([availableGearIds] holds usable gear only), describing each omission. A goal is only kept
+     * without an interval, as on the Track screen.
      */
     fun resolve(
-        type: ActivityType,
-        routeId: Long?,
-        gearIds: Set<Long>,
+        selection: StartSelection,
         existingRouteIds: Set<Long>,
         availableGearIds: Set<Long>,
+        existingIntervalIds: Set<Long> = emptySet(),
     ): ResolvedPreset {
         val warnings = mutableListOf<String>()
-        val route = routeId?.takeIf { it in existingRouteIds }
-        if (routeId != null && route == null) warnings += "Route no longer exists"
-        val gear = gearIds.filter { it in availableGearIds }.toSet()
-        val missing = gearIds.size - gear.size
+        val route = selection.routeId?.takeIf { it in existingRouteIds }
+        if (selection.routeId != null && route == null) warnings += "Route no longer exists"
+        val interval = selection.intervalId?.takeIf { it in existingIntervalIds }
+        if (selection.intervalId != null && interval == null) warnings += "Interval no longer exists"
+        val gear = selection.gearIds.filter { it in availableGearIds }.toSet()
+        val missing = selection.gearIds.size - gear.size
         if (missing > 0) warnings += if (missing == 1) "1 gear item unavailable" else "$missing gear items unavailable"
-        return ResolvedPreset(StartSelection(type, route, gear), warnings)
+        val goal = selection.goal?.takeIf { it.isSet && interval == null }
+        return ResolvedPreset(selection.copy(routeId = route, gearIds = gear, intervalId = interval, goal = goal), warnings)
     }
 }
