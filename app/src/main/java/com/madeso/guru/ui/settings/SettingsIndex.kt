@@ -1,0 +1,120 @@
+package com.madeso.guru.ui.settings
+
+import com.madeso.guru.domain.SearchEntry
+
+/** Where a settings search result leads. */
+sealed interface SettingsTarget {
+    data class Section(val section: SettingsSection) : SettingsTarget
+    data object Gear : SettingsTarget
+    data object Intervals : SettingsTarget
+    data object Plans : SettingsTarget
+    data object Presets : SettingsTarget
+    data object HealthConnect : SettingsTarget
+    data object ErrorLog : SettingsTarget
+}
+
+/**
+ * Everything the settings search finds: every category and the settings on each sub-screen. When adding a
+ * setting to a section, add it here too.
+ */
+internal object SettingsIndex {
+    private fun section(section: SettingsSection, group: String, vararg settings: Pair<String, List<String>>, keywords: List<String> = emptyList()) =
+        listOf(SearchEntry(section.title, group, keywords, SettingsTarget.Section(section) as SettingsTarget)) +
+            settings.map { (title, words) -> SearchEntry(title, "$group › ${section.title}", words, SettingsTarget.Section(section) as SettingsTarget) }
+
+    private fun screen(title: String, group: String, target: SettingsTarget, vararg keywords: String) =
+        SearchEntry(title, group, keywords.toList(), target)
+
+    private fun s(title: String, vararg keywords: String) = title to keywords.toList()
+
+    val entries: List<SearchEntry<SettingsTarget>> =
+        section(
+            SettingsSection.GENERAL, "App",
+            s("Units", "metric", "imperial", "km", "miles", "kilometers"),
+            s("Theme", "dark", "light", "night", "appearance"),
+            s("Week starts on", "monday", "sunday", "first day"),
+            s("Show week numbers in statistics", "stats", "iso"),
+            s("Start screen", "open", "launch", "first tab"),
+            s("Open Track while recording", "start screen", "launch"),
+        ) + section(
+            SettingsSection.CALENDAR, "App",
+            s("Activities open as", "list", "map", "calendar", "view"),
+            s("Routes open as", "list", "map", "view"),
+            s("Recent weeks: weeks before this one", "calendar", "past"),
+            s("Recent weeks: weeks after this one", "calendar", "future", "upcoming"),
+            s("Show week numbers", "calendar"),
+            s("Ghost activities", "faded", "last week", "routine", "calendar"),
+        ) + section(
+            SettingsSection.MAPS, "App",
+            s("Map", "style", "simple", "openstreetmap", "osm"),
+            s("Map providers", "tile server", "tiles", "openstreetmap", "custom", "attribution"),
+            s("Offline maps", "download", "area", "mbtiles", "import", "map data", "wi-fi"),
+            s("Map colors", "night", "dark", "invert", "auto"),
+            s("Routing", "osrm", "server", "route planner", "url"),
+        ) + section(
+            SettingsSection.PROFILE, "App",
+            s("Weight", "body", "kg", "pounds", "calories"),
+            s("Birth year", "age", "calories"),
+            s("Sex", "gender", "calories"),
+            keywords = listOf("body", "calories", "water loss"),
+        ) + section(
+            SettingsSection.TRACKING, "Tracking",
+            s("Location provider", "gps", "fused", "play services", "location manager"),
+            s("Accuracy", "gps", "battery", "precise"),
+            s("Update interval", "gps", "seconds", "frequency"),
+            s("Keep screen on while tracking", "display", "awake"),
+            s("Rotate map to direction of travel", "heading", "north", "bearing"),
+            keywords = listOf("gps"),
+        ) + section(
+            SettingsSection.HEART_RATE, "Tracking",
+            s("Find sensor", "pair", "scan", "bluetooth", "chest strap", "watch", "fitbit"),
+            s("Forget sensor", "unpair", "bluetooth"),
+            s("Sensor details", "diagnostics", "connection", "troubleshooting", "bluetooth"),
+            keywords = listOf("hr", "bpm", "bluetooth", "pulse"),
+        ) + section(
+            SettingsSection.HOME_AGAIN, "Tracking",
+            s("React when I get home", "home again", "wi-fi", "wifi", "auto stop"),
+            s("Home Wi-Fi networks", "wifi", "ssid", "choose network", "enter name", "homes"),
+            s("Remember networks I connect to", "wifi", "remembered", "forget"),
+            s("I'm home", "connected", "in range", "wifi"),
+            s("Stop after at least", "minutes"),
+            s("When home", "pause", "complete", "action"),
+            s("Notify me", "notification", "repeat"),
+            s("Notify every", "notification", "seconds", "repeat"),
+            keywords = listOf("wifi", "wi-fi", "automatic"),
+        ) + section(
+            SettingsSection.WEATHER, "Tracking",
+            s("Look up weather for activities", "open-meteo", "temperature", "wind"),
+        ) + listOf(
+            screen("Gear", "Training", SettingsTarget.Gear, "shoes", "bike", "equipment", "distance"),
+            screen("Intervals", "Training", SettingsTarget.Intervals, "programs", "section types", "workout"),
+        ) + section(
+            SettingsSection.VOICE, "Training",
+            s("Speech rate", "tts", "text-to-speech", "speed"),
+            s("Pitch", "tts", "text-to-speech"),
+            s("Engine, voice and language", "tts", "text-to-speech"),
+            s("Text to test", "tts", "speak", "test"),
+            s("Speak at each new section", "intervals", "tts"),
+            s("Play a sound at each new section", "intervals", "beep"),
+            s("What is said", "pattern", "intervals", "announcement"),
+            keywords = listOf("tts", "text-to-speech", "speech", "speak"),
+        ) + section(
+            SettingsSection.GOALS, "Training",
+            s("Show a notification", "goal reached"),
+            s("Play a sound", "goal reached", "beep"),
+            s("Speak", "goal reached", "tts", "what is said"),
+            s("Then", "goal reached", "keep tracking", "pause", "complete"),
+            s("Remember the last goal", "target", "next time"),
+            keywords = listOf("target", "time", "distance", "pace", "speed"),
+        ) + listOf(
+            screen("Training plans", "Training", SettingsTarget.Plans, "plan", "5k", "weeks", "schedule"),
+            screen("Start presets", "Training", SettingsTarget.Presets, "preset", "quick start"),
+            screen("Health Connect", "Sharing and data", SettingsTarget.HealthConnect, "sync", "import", "export", "google", "fitbit", "sync history"),
+        ) + section(
+            SettingsSection.DATA, "Sharing and data",
+            s("Export all activities (GPX)", "backup", "gpx"),
+            s("Delete all data", "reset", "erase", "clear"),
+        ) + listOf(
+            screen("Error log", "Sharing and data", SettingsTarget.ErrorLog, "troubleshooting", "crash", "bug", "errors"),
+        )
+}

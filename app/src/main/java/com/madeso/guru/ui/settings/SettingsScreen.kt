@@ -1,5 +1,10 @@
 package com.madeso.guru.ui.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import com.madeso.guru.domain.SettingsSearch
 import android.Manifest
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
@@ -157,8 +162,53 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val errorCount by viewModel.errorCount.collectAsStateWithLifecycle()
 
+    var query by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = query.isNotEmpty()) { query = "" }
+    fun open(target: SettingsTarget) = when (target) {
+        is SettingsTarget.Section -> onOpenSection(target.section)
+        SettingsTarget.Gear -> onOpenGear()
+        SettingsTarget.Intervals -> onOpenIntervals()
+        SettingsTarget.Plans -> onOpenPlans()
+        SettingsTarget.Presets -> onOpenPresets()
+        SettingsTarget.HealthConnect -> onOpenHealthConnect()
+        SettingsTarget.ErrorLog -> onOpenTroubleshooting()
+    }
+
     Scaffold(topBar = { TitleTopBar("Settings") }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search settings") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear search") } }
+                } else {
+                    null
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (query.isNotBlank()) {
+                val results = remember(query) { SettingsSearch.search(query, SettingsIndex.entries) }
+                if (results.isEmpty()) {
+                    Text(
+                        "No settings match \u201c${query.trim()}\u201d",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                for (result in results) {
+                    ListItem(
+                        headlineContent = { Text(result.title) },
+                        supportingContent = { Text(result.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.clickable { open(result.value) },
+                    )
+                }
+                return@Column
+            }
             SettingsGroup("App")
             SettingsEntry(
                 Icons.Filled.Tune,
