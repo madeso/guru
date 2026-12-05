@@ -384,6 +384,8 @@ enum class SoundUse(val id: String, val title: String, val description: String, 
         "Played at each repeated Home again reminder. The first notification on getting home plays the notification's own sound.",
         "Play a sound at each reminder",
     ),
+    GPS_LOST("gps_lost", "GPS lost sound", "Played when the GPS signal is lost while tracking.", "Play a sound"),
+    GPS_REGAINED("gps_regained", "GPS back sound", "Played when the GPS signal comes back.", "Play a sound"),
     ;
 
     companion object {

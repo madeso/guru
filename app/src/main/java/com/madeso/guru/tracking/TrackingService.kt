@@ -1,5 +1,8 @@
 package com.madeso.guru.tracking
 
+import com.madeso.guru.domain.GpsAlerts
+import com.madeso.guru.domain.GpsSignalEvent
+import com.madeso.guru.domain.GpsSignalWatch
 import com.madeso.guru.domain.SoundUse
 import android.app.Notification
 import android.app.NotificationChannel
@@ -87,6 +90,10 @@ class TrackingService : LifecycleService() {
     private var goalJob: Job? = null
     private var countdownJob: Job? = null
     private var encouragementJob: Job? = null
+    private var gpsAlertJob: Job? = null
+
+    /** `SystemClock.elapsedRealtime()` of the last fix accurate enough to record; null while paused or before the first. */
+    private var lastUsableFixAt: Long? = null
     private var speaker: Speaker? = null
 
     /** Cadence while moving, for the stored average and max; new for every activity. */
@@ -238,6 +245,7 @@ class TrackingService : LifecycleService() {
             // A goal is for activities without an interval.
             if (intervalId == null) goal?.let { startGoal(it, settings) }
             startEncouragement(settings)
+            startGpsAlerts(settings)
         }
     }
 
@@ -367,6 +375,7 @@ class TrackingService : LifecycleService() {
         val s = holder.value as? TrackingState.Active ?: return stopIfIdle()
         if (s.paused) return
         locationJob?.cancel()
+        lastUsableFixAt = null
         // No fixes arrive while paused, so don't show a stale position.
         val paused = s.copy(paused = true, accumulatedMs = s.elapsedMs(), resumedAtElapsed = null, fix = null, satellites = null)
         holder.value = paused
@@ -411,6 +420,7 @@ class TrackingService : LifecycleService() {
         intervalJob?.cancel()
         goalJob?.cancel()
         encouragementJob?.cancel()
+        gpsAlertJob?.cancel()
         stopVoice()
         stopTracking()
         container.appScope.launch { container.activityRepository.delete(s.activityId) }
@@ -442,6 +452,7 @@ class TrackingService : LifecycleService() {
         intervalJob?.cancel()
         goalJob?.cancel()
         encouragementJob?.cancel()
+        gpsAlertJob?.cancel()
         stopVoice()
         container.appScope.launch {
             // The section still running is kept too, marked as not completed.
@@ -497,6 +508,7 @@ class TrackingService : LifecycleService() {
             holder.value = s.copy(fix = fix.copy(recorded = false))
             return
         }
+        lastUsableFixAt = SystemClock.elapsedRealtime()
         val previous = s.points.lastOrNull()?.takeIf { it.segment == s.segment }
         val delta = previous?.let {
             Geo.distanceMeters(it.latitude, it.longitude, location.latitude, location.longitude)
@@ -776,6 +788,43 @@ class TrackingService : LifecycleService() {
         }
     }
 
+    /**
+     * Plays a sound and/or speaks when no usable fix came for a while (the signal is lost) and when one comes
+     * again, as the GPS alert settings say. Pausing starts over, so resuming doesn't report the signal as back.
+     */
+    private fun startGpsAlerts(settings: AppSettings) {
+        gpsAlertJob?.cancel()
+        val alerts = settings.gpsAlerts
+        if (!alerts.enabled) return
+        val watch = GpsSignalWatch(GpsAlerts.lostAfterMs(alerts.lostSeconds, settings.gpsIntervalSeconds))
+        gpsAlertJob = lifecycleScope.launch {
+            if (alerts.lostVoice || alerts.regainedVoice) startVoice()
+            while (true) {
+                delay(GPS_ALERT_TICK_MS)
+                val s = holder.value as? TrackingState.Active ?: return@launch
+                if (s.paused) {
+                    watch.reset()
+                    continue
+                }
+                when (watch.check(SystemClock.elapsedRealtime(), lastUsableFixAt)) {
+                    GpsSignalEvent.LOST -> {
+                        if (alerts.lostSound) Sounds.play(this@TrackingService, settings, SoundUse.GPS_LOST)
+                        if (alerts.lostVoice && alerts.lostText.isNotBlank()) {
+                            speaker?.speak(alerts.lostText, settings.speechRate, settings.speechPitch, queue = true)
+                        }
+                    }
+                    GpsSignalEvent.REGAINED -> {
+                        if (alerts.regainedSound) Sounds.play(this@TrackingService, settings, SoundUse.GPS_REGAINED)
+                        if (alerts.regainedVoice && alerts.regainedText.isNotBlank()) {
+                            speaker?.speak(alerts.regainedText, settings.speechRate, settings.speechPitch, queue = true)
+                        }
+                    }
+                    null -> {}
+                }
+            }
+        }
+    }
+
     /** Stores a section with its average heart rate from the samples recorded during it. */
     private suspend fun recordSection(state: TrackingState.Active, status: IntervalStatus, completed: Boolean) {
         val section = status.current ?: return
@@ -950,6 +999,7 @@ class TrackingService : LifecycleService() {
         private const val SENSOR_STORE_INTERVAL_MS = 15_000L
         private const val GOAL_TICK_MS = 1_000L
         private const val ENCOURAGEMENT_TICK_MS = 1_000L
+        private const val GPS_ALERT_TICK_MS = 1_000L
         private const val GOAL_SPEECH_MS = 4_000L
         private const val EXTRA_GOAL = "goal"
         private const val EXTRA_TYPE = "type"

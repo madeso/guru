@@ -88,6 +88,14 @@ internal object SettingsIndex {
             s("Home again reminder sound", "repeat", "beep", "melody", "notification sound", "tune", "music"),
             keywords = listOf("wifi", "wi-fi", "automatic"),
         ) + section(
+            SettingsSection.GPS_ALERTS, "Tracking",
+            s("Alert when the GPS signal is lost or back", "gps lost", "signal", "tunnel", "no fix"),
+            s("Lost after", "seconds", "timeout"),
+            s("GPS lost sound", "beep", "melody", "notification sound"),
+            s("GPS back sound", "regained", "beep", "melody", "notification sound"),
+            s("What is said", "tts", "speak", "voice"),
+            keywords = listOf("gps", "signal", "lost", "regained", "back", "alert"),
+        ) + section(
             SettingsSection.WEATHER, "Tracking",
             s("Look up weather for activities", "open-meteo", "temperature", "wind"),
         ) + listOf(

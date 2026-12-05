@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.GpsOff
 import androidx.compose.material.icons.filled.LibraryMusic
 import com.madeso.guru.domain.Encouragement
 import com.madeso.guru.tracking.AlertNotifications
@@ -144,6 +145,7 @@ enum class SettingsSection(val id: String, val title: String) {
     TRACKING("tracking", "GPS and tracking"),
     HEART_RATE("heart-rate", "Heart rate sensor"),
     HOME_AGAIN("home-again", "Home again"),
+    GPS_ALERTS("gps-alerts", "GPS signal alerts"),
     WEATHER("weather", "Weather"),
     VOICE("voice", "Voice"),
     GOALS("goals", "Goals"),
@@ -278,6 +280,15 @@ fun SettingsScreen(
                 },
             ) { onOpenSection(SettingsSection.HOME_AGAIN) }
             SettingsEntry(
+                Icons.Filled.GpsOff,
+                SettingsSection.GPS_ALERTS.title,
+                if (settings.gpsAlerts.enabled) {
+                    "On, lost after ${com.madeso.guru.domain.GpsAlerts.secondsLabel(settings.gpsAlerts.lostSeconds)}"
+                } else {
+                    "Off; a sound or speech when GPS is lost or back"
+                },
+            ) { onOpenSection(SettingsSection.GPS_ALERTS) }
+            SettingsEntry(
                 Icons.Filled.WbSunny,
                 SettingsSection.WEATHER.title,
                 if (settings.weatherEnabled) "Looked up on Open-Meteo after each activity" else "Off, nothing is sent",
@@ -399,6 +410,7 @@ fun SettingsSectionScreen(
                 SettingsSection.TRACKING -> TrackingSettings(settings, viewModel, isTracking)
                 SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
                 SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.HOME_AGAIN) }
+                SettingsSection.GPS_ALERTS -> GpsAlertSettings(settings, viewModel, onOpenSound)
                 SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
                 SettingsSection.VOICE -> VoiceSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.INTERVAL) }
                 SettingsSection.GOALS -> GoalSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.GOAL) }

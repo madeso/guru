@@ -156,6 +156,10 @@ data class AppSettings(
     /** Home again's repeated reminders; the first notification uses its channel's sound. */
     val homeAgainRepeatSound: Boolean = true,
     val homeAgainAlert: AlertSound = AlertSound(SoundKind.NOTIFICATION),
+    /** Alerts when the GPS signal is lost and comes back while tracking, with their sounds. */
+    val gpsAlerts: com.madeso.guru.domain.GpsAlertSettings = com.madeso.guru.domain.GpsAlertSettings(),
+    val gpsLostAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}fall"),
+    val gpsRegainedAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}rise"),
     /** The user's own melodies, which every [SoundUse] can play. */
     val songs: List<com.madeso.guru.domain.Song> = emptyList(),
     /** What is said when a section starts; see [Speech.render]. */
@@ -227,6 +231,8 @@ data class AppSettings(
         SoundUse.GOAL -> goalAlert
         SoundUse.ENCOURAGEMENT -> encouragementAlert
         SoundUse.HOME_AGAIN -> homeAgainAlert
+        SoundUse.GPS_LOST -> gpsLostAlert
+        SoundUse.GPS_REGAINED -> gpsRegainedAlert
     }
 
     /** Whether [use] plays its sound at all. */
@@ -235,6 +241,8 @@ data class AppSettings(
         SoundUse.GOAL -> goalSound
         SoundUse.ENCOURAGEMENT -> encouragementSound
         SoundUse.HOME_AGAIN -> homeAgainRepeatSound
+        SoundUse.GPS_LOST -> gpsAlerts.lostSound
+        SoundUse.GPS_REGAINED -> gpsAlerts.regainedSound
     }
 
     fun profile(currentYear: Int = Year.now().value): BodyProfile = BodyProfile(
@@ -311,6 +319,20 @@ class SettingsRepository(context: Context) {
         val HOME_AGAIN_SOUND_KIND = stringPreferencesKey("home_again_sound_kind")
         val HOME_AGAIN_NOTIFICATION_SOUND = stringPreferencesKey("home_again_notification_sound")
         val HOME_AGAIN_MELODY = stringPreferencesKey("home_again_melody")
+        val GPS_ALERTS = booleanPreferencesKey("gps_alerts_enabled")
+        val GPS_LOST_SECONDS = intPreferencesKey("gps_lost_seconds")
+        val GPS_LOST_SOUND = booleanPreferencesKey("gps_lost_sound")
+        val GPS_LOST_VOICE = booleanPreferencesKey("gps_lost_voice")
+        val GPS_LOST_TEXT = stringPreferencesKey("gps_lost_text")
+        val GPS_REGAINED_SOUND = booleanPreferencesKey("gps_regained_sound")
+        val GPS_REGAINED_VOICE = booleanPreferencesKey("gps_regained_voice")
+        val GPS_REGAINED_TEXT = stringPreferencesKey("gps_regained_text")
+        val GPS_LOST_SOUND_KIND = stringPreferencesKey("gps_lost_sound_kind")
+        val GPS_LOST_NOTIFICATION_SOUND = stringPreferencesKey("gps_lost_notification_sound")
+        val GPS_LOST_MELODY = stringPreferencesKey("gps_lost_melody")
+        val GPS_REGAINED_SOUND_KIND = stringPreferencesKey("gps_regained_sound_kind")
+        val GPS_REGAINED_NOTIFICATION_SOUND = stringPreferencesKey("gps_regained_notification_sound")
+        val GPS_REGAINED_MELODY = stringPreferencesKey("gps_regained_melody")
         val INTERVAL_SONGS = stringPreferencesKey("interval_songs")
         val INTERVAL_SPEECH = stringPreferencesKey("interval_speech_pattern")
         val SPEECH_PHRASES = stringPreferencesKey("speech_phrases")
@@ -433,6 +455,18 @@ class SettingsRepository(context: Context) {
             encouragementAlert = readSound(prefs, SoundUse.ENCOURAGEMENT, defaults.encouragementAlert),
             homeAgainRepeatSound = prefs[Keys.HOME_AGAIN_REPEAT_SOUND] ?: defaults.homeAgainRepeatSound,
             homeAgainAlert = readSound(prefs, SoundUse.HOME_AGAIN, defaults.homeAgainAlert),
+            gpsAlerts = com.madeso.guru.domain.GpsAlertSettings(
+                enabled = prefs[Keys.GPS_ALERTS] ?: defaults.gpsAlerts.enabled,
+                lostSeconds = prefs[Keys.GPS_LOST_SECONDS] ?: defaults.gpsAlerts.lostSeconds,
+                lostSound = prefs[Keys.GPS_LOST_SOUND] ?: defaults.gpsAlerts.lostSound,
+                lostVoice = prefs[Keys.GPS_LOST_VOICE] ?: defaults.gpsAlerts.lostVoice,
+                lostText = prefs[Keys.GPS_LOST_TEXT] ?: defaults.gpsAlerts.lostText,
+                regainedSound = prefs[Keys.GPS_REGAINED_SOUND] ?: defaults.gpsAlerts.regainedSound,
+                regainedVoice = prefs[Keys.GPS_REGAINED_VOICE] ?: defaults.gpsAlerts.regainedVoice,
+                regainedText = prefs[Keys.GPS_REGAINED_TEXT] ?: defaults.gpsAlerts.regainedText,
+            ),
+            gpsLostAlert = readSound(prefs, SoundUse.GPS_LOST, defaults.gpsLostAlert),
+            gpsRegainedAlert = readSound(prefs, SoundUse.GPS_REGAINED, defaults.gpsRegainedAlert),
             songs = com.madeso.guru.domain.Songs.decode(prefs[Keys.INTERVAL_SONGS]),
             intervalSpeech = Speech.decode(prefs[Keys.INTERVAL_SPEECH]),
             speechPhrases = Speech.decodePhrases(prefs[Keys.SPEECH_PHRASES]),
@@ -542,6 +576,8 @@ class SettingsRepository(context: Context) {
         SoundUse.GOAL -> SoundKeys(Keys.GOAL_SOUND_KIND, Keys.GOAL_NOTIFICATION_SOUND, Keys.GOAL_MELODY)
         SoundUse.ENCOURAGEMENT -> SoundKeys(Keys.ENCOURAGEMENT_SOUND_KIND, Keys.ENCOURAGEMENT_NOTIFICATION_SOUND, Keys.ENCOURAGEMENT_MELODY)
         SoundUse.HOME_AGAIN -> SoundKeys(Keys.HOME_AGAIN_SOUND_KIND, Keys.HOME_AGAIN_NOTIFICATION_SOUND, Keys.HOME_AGAIN_MELODY)
+        SoundUse.GPS_LOST -> SoundKeys(Keys.GPS_LOST_SOUND_KIND, Keys.GPS_LOST_NOTIFICATION_SOUND, Keys.GPS_LOST_MELODY)
+        SoundUse.GPS_REGAINED -> SoundKeys(Keys.GPS_REGAINED_SOUND_KIND, Keys.GPS_REGAINED_NOTIFICATION_SOUND, Keys.GPS_REGAINED_MELODY)
     }
 
     private fun readSound(prefs: Preferences, use: SoundUse, default: AlertSound): AlertSound {
@@ -559,6 +595,19 @@ class SettingsRepository(context: Context) {
         SoundUse.GOAL -> setGoalSound(value)
         SoundUse.ENCOURAGEMENT -> setEncouragementSound(value)
         SoundUse.HOME_AGAIN -> dataStore.edit { it[Keys.HOME_AGAIN_REPEAT_SOUND] = value }
+        SoundUse.GPS_LOST -> dataStore.edit { it[Keys.GPS_LOST_SOUND] = value }
+        SoundUse.GPS_REGAINED -> dataStore.edit { it[Keys.GPS_REGAINED_SOUND] = value }
+    }
+
+    suspend fun setGpsAlerts(value: com.madeso.guru.domain.GpsAlertSettings) = dataStore.edit {
+        it[Keys.GPS_ALERTS] = value.enabled
+        it[Keys.GPS_LOST_SECONDS] = value.lostSeconds
+        it[Keys.GPS_LOST_SOUND] = value.lostSound
+        it[Keys.GPS_LOST_VOICE] = value.lostVoice
+        it[Keys.GPS_LOST_TEXT] = value.lostText
+        it[Keys.GPS_REGAINED_SOUND] = value.regainedSound
+        it[Keys.GPS_REGAINED_VOICE] = value.regainedVoice
+        it[Keys.GPS_REGAINED_TEXT] = value.regainedText
     }
 
     suspend fun setSoundKind(use: SoundUse, value: SoundKind) = dataStore.edit { it[soundKeys(use).kind] = value.name }
