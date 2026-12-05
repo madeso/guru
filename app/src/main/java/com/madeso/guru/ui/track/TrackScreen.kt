@@ -1,5 +1,7 @@
 package com.madeso.guru.ui.track
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -265,6 +267,7 @@ fun TrackScreen(
             onResume = viewModel::resume,
             onChangeType = changeType,
             onExpandStats = { viewModel.setTrackStatsCollapsed(false) },
+            onCollapseStats = { viewModel.setTrackStatsCollapsed(true) },
             sensor = sensorDiagnostics.takeIf { s.heartRate != null },
             onComplete = {
                 viewModel.stop()
@@ -507,6 +510,7 @@ private fun ActiveContent(
     onResume: () -> Unit,
     onChangeType: () -> Unit,
     onExpandStats: () -> Unit,
+    onCollapseStats: () -> Unit,
     sensor: SensorDiagnostics?,
     onComplete: () -> Unit,
 ) {
@@ -534,7 +538,7 @@ private fun ActiveContent(
 
     // Stopping only pauses; the activity is completed from the pause screen.
     if (state.paused) {
-        PausedContent(state, settings, menu, elapsed, calories, onResume, onChangeType, onExpandStats, sensor, onComplete)
+        PausedContent(state, settings, menu, elapsed, calories, onResume, onChangeType, onExpandStats, onCollapseStats, sensor, onComplete)
         return
     }
 
@@ -553,61 +557,64 @@ private fun ActiveContent(
 
     Box(Modifier.fillMaxSize()) {
         val fix = state.fix
+        val notice = "Notifications are off: stop and complete only from here.".takeIf { !notificationsAllowed }
         if (dataView) {
-            DataViewBackground()
-        } else RouteMap(
-            bearing = mapBearing,
-            points = state.points,
-            style = settings.mapStyle,
-            followLatest = following,
-            onUserPan = { following = false },
-            modifier = Modifier.fillMaxSize(),
-            plannedRoute = state.route?.points.orEmpty(),
-            edgeToEdge = true,
-            position = fix?.let { AccuracyCircle(LatLon(it.latitude, it.longitude), (it.accuracyMeters ?: 0f).toDouble()) },
-            emptyText = if (state.paused) "Paused" else "Waiting for GPS…",
-            overlayPadding = PaddingValues(bottom = controlsHeight),
-        )
-        Column(
-            Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                // Without the map the numbers may need the whole screen above the button.
-                .then(if (dataView) Modifier.padding(bottom = controlsHeight).verticalScroll(rememberScrollState()) else Modifier)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.Top) {
-                if (collapsed) {
-                    CollapsedStats(state, settings, elapsed, onExpandStats, Modifier.weight(1f))
-                } else {
-                    ElevatedCard(
-                        Modifier.weight(1f),
-                        colors = CardDefaults.elevatedCardColors(containerColor = floatingColor()),
-                    ) {
-                        LiveStats(state, settings, elapsed, calories, onChangeType, sensor)
+            DataDashboard(
+                state, settings, elapsed, calories, onChangeType, sensor, menu,
+                bottomPadding = controlsHeight,
+                notice = notice,
+                gpsRows = if (settings.showGpsDetails) GpsInfo.rows(fix, state.satellites, settings.units, now) else null,
+            )
+        } else {
+            RouteMap(
+                bearing = mapBearing,
+                points = state.points,
+                style = settings.mapStyle,
+                followLatest = following,
+                onUserPan = { following = false },
+                modifier = Modifier.fillMaxSize(),
+                plannedRoute = state.route?.points.orEmpty(),
+                edgeToEdge = true,
+                position = fix?.let { AccuracyCircle(LatLon(it.latitude, it.longitude), (it.accuracyMeters ?: 0f).toDouble()) },
+                emptyText = "Waiting for GPS…",
+                overlayPadding = PaddingValues(bottom = controlsHeight),
+            )
+            Column(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Top) {
+                    if (collapsed) {
+                        CollapsedStats(state, settings, elapsed, onExpandStats, Modifier.weight(1f))
+                    } else {
+                        ExpandedStatsCard(onCollapseStats, Modifier.weight(1f)) {
+                            LiveStats(state, settings, elapsed, calories, onChangeType, sensor)
+                        }
+                    }
+                    if (menu.isNotEmpty()) {
+                        Spacer(Modifier.size(8.dp))
+                        FloatingMenuButton(menu)
                     }
                 }
-                if (menu.isNotEmpty()) {
-                    Spacer(Modifier.size(8.dp))
-                    FloatingMenuButton(menu)
+                notice?.let {
+                    Surface(shape = MaterialTheme.shapes.small, color = floatingColor(), shadowElevation = 2.dp) {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
                 }
-            }
-            if (!notificationsAllowed) {
-                Surface(shape = MaterialTheme.shapes.small, color = floatingColor(), shadowElevation = 2.dp) {
-                    Text(
-                        "Notifications are off: stop and complete only from here.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
+                if (settings.showGpsDetails) {
+                    GpsDetailsOverlay(rows = GpsInfo.rows(fix, state.satellites, settings.units, now))
                 }
+                if (settings.showSensorDetails && sensor != null) SensorDetailsOverlay(sensor)
             }
-            if (settings.showGpsDetails && !state.paused) {
-                GpsDetailsOverlay(rows = GpsInfo.rows(fix, state.satellites, settings.units, now))
-            }
-            if (settings.showSensorDetails && sensor != null) SensorDetailsOverlay(sensor)
         }
         Column(
             Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = controlsHeight + 8.dp),
@@ -658,6 +665,7 @@ private fun PausedContent(
     onResume: () -> Unit,
     onChangeType: () -> Unit,
     onExpandStats: () -> Unit,
+    onCollapseStats: () -> Unit,
     sensor: SensorDiagnostics?,
     onComplete: () -> Unit,
 ) {
@@ -668,7 +676,7 @@ private fun PausedContent(
         if (collapsed) {
             CollapsedStats(state, settings, elapsed, onExpandStats, modifier)
         } else {
-            ElevatedCard(modifier, colors = CardDefaults.elevatedCardColors(containerColor = floatingColor())) {
+            ExpandedStatsCard(onCollapseStats, modifier) {
                 Column(Modifier.padding(top = 12.dp)) {
                     Text(
                         "Paused",
@@ -682,32 +690,13 @@ private fun PausedContent(
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
                     LiveStats(state, settings, elapsed, calories, onChangeType, sensor)
-                    // In the data view the card is the whole screen; on the map the details float at the top.
-                    if (dataView && settings.showSensorDetails && sensor != null) {
-                        SensorDiagnosticsPanel(sensor, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
-                    }
                 }
             }
         }
     }
     Box(Modifier.fillMaxSize()) {
         if (dataView) {
-            DataViewBackground()
-            // The numbers at the top next to the menu, like while tracking.
-            Row(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(bottom = controlsHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                pausedCard(Modifier.weight(1f))
-                Spacer(Modifier.size(8.dp))
-                FloatingMenuButton(menu)
-            }
+            DataDashboard(state, settings, elapsed, calories, onChangeType, sensor, menu, bottomPadding = controlsHeight)
         } else RouteMap(
             points = state.points,
             style = settings.mapStyle,
@@ -756,17 +745,175 @@ private fun PausedContent(
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text("Complete activity")
+                    Text("Complete")
                 }
             }
         }
     }
 }
 
-/** Fills the screen instead of the map in the data only view. */
+/** The expanded stats card floating over the map; tapping it (outside its own buttons) collapses it. */
 @Composable
-private fun DataViewBackground() {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer))
+private fun ExpandedStatsCard(onCollapse: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    ElevatedCard(
+        modifier.clip(CardDefaults.elevatedShape).clickable(onClickLabel = "Collapse stats", onClick = onCollapse),
+        colors = CardDefaults.elevatedCardColors(containerColor = floatingColor()),
+    ) { content() }
+}
+
+/**
+ * The "Data only" view: instead of the map, the numbers as large tiles on a plain background, the time first,
+ * then distance and pace, then the rest two by two, followed by the interval, goal and route.
+ */
+@Composable
+private fun DataDashboard(
+    state: TrackingState.Active,
+    settings: AppSettings,
+    elapsed: Long,
+    calories: Double,
+    onChangeType: () -> Unit,
+    sensor: SensorDiagnostics?,
+    menu: List<MenuAction>,
+    bottomPadding: Dp,
+    notice: String? = null,
+    gpsRows: List<Pair<String, String>>? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(colors.surface)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Tapping the type picks another, for an activity started with the wrong one.
+            Surface(onClick = onChangeType, shape = CircleShape, color = colors.secondaryContainer) {
+                Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(state.type.icon, contentDescription = null, Modifier.size(20.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(state.type.label, style = MaterialTheme.typography.titleSmall)
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change activity type", Modifier.size(20.dp))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            val accuracy = state.lastAccuracy
+            Surface(shape = CircleShape, color = if (state.paused) colors.tertiaryContainer else colors.surfaceContainerHigh) {
+                Text(
+                    when {
+                        state.paused -> "Paused"
+                        state.fix == null -> "Waiting for GPS…"
+                        accuracy == null -> "GPS"
+                        else -> "GPS ±" + GpsInfo.length(accuracy.toDouble(), settings.units)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (state.paused) colors.onTertiaryContainer else colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            if (menu.isNotEmpty()) {
+                Spacer(Modifier.size(4.dp))
+                TopBarMenu(menu)
+            }
+        }
+        notice?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.error) }
+        if (state.paused) {
+            Text(
+                "Resume to keep tracking, or complete the activity to save it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        DataTile(
+            "Time",
+            Formatters.duration(elapsed),
+            Modifier.fillMaxWidth(),
+            valueStyle = MaterialTheme.typography.displayLarge,
+            container = colors.primaryContainer,
+            content = colors.onPrimaryContainer,
+            centered = true,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DataTile(
+                "Distance",
+                Formatters.distance(state.distanceMeters, settings.units),
+                Modifier.weight(1f),
+                valueStyle = MaterialTheme.typography.headlineLarge,
+            )
+            DataTile(
+                if (state.type.showsSpeed) "Avg speed" else "Avg pace",
+                Formatters.paceOrSpeed(state.type, elapsed, state.distanceMeters, settings.units),
+                Modifier.weight(1f),
+                valueStyle = MaterialTheme.typography.headlineLarge,
+            )
+        }
+        val tiles = listOfNotNull(
+            state.heartRate?.let { hr -> Stat(if (hr.connected) "Heart rate" else "Connecting…", hr.bpm?.let { "$it bpm" } ?: "--") },
+            state.heartRate?.averageBpm?.let { Stat("Avg heart rate", "$it bpm") },
+            state.heartRate?.maxBpm?.let { Stat("Max heart rate", "$it bpm") },
+            state.steps?.let { Stat("Steps", Formatters.steps(it)) },
+            state.cadence?.let { Stat("Cadence", "$it spm") },
+            Stat("Calories", Formatters.calories(calories)),
+            Stat("Water loss", Formatters.water(Energy.waterMl(calories), settings.units)),
+            state.sensors.ascentMeters?.let { Stat("Ascent", GpsInfo.length(it, settings.units)) },
+            state.sensors.temperatureC?.let { Stat("Air", WeatherFormat.temperature(it, settings.units)) },
+            state.sensors.humidityPercent?.let { Stat("Humidity", "${it.roundToInt()}%") },
+        )
+        for (pair in tiles.chunked(2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (stat in pair) DataTile(stat.label, stat.value, Modifier.weight(1f))
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        state.interval?.let { interval ->
+            DataPanel { IntervalCard(interval, state.heartRate?.bpm, settings.units) }
+        }
+        state.goal?.let { goal ->
+            DataPanel { GoalCard(goal, elapsed, state.distanceMeters, state.heartRate?.bpm, settings.units) }
+        }
+        state.route?.let { route ->
+            DataPanel { Box(Modifier.padding(16.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) } }
+        }
+        sensor?.let {
+            Text(
+                "Heart rate sensor: " + sensorSummary(it, rememberNow()),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+            )
+            if (settings.showSensorDetails) DataPanel { SensorDiagnosticsPanel(it, Modifier.padding(16.dp)) }
+        }
+        gpsRows?.let { GpsDetailsOverlay(it, Modifier.fillMaxWidth()) }
+    }
+}
+
+/** One number in the data only view: a label over a large value, on a rounded tile. */
+@Composable
+private fun DataTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueStyle: TextStyle = MaterialTheme.typography.headlineMedium,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    content: Color = MaterialTheme.colorScheme.onSurface,
+    centered: Boolean = false,
+) {
+    Surface(modifier, shape = MaterialTheme.shapes.large, color = container, contentColor = content) {
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = content.copy(alpha = 0.75f))
+            Text(value, style = valueStyle, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A wider part of the data only view, such as the interval or goal card. */
+@Composable
+private fun DataPanel(content: @Composable () -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) { content() }
 }
 
 /** The stats card collapsed to one line: type, time and distance; tapping it expands the card again. */
