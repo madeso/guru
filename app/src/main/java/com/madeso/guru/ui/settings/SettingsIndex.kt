@@ -53,6 +53,7 @@ internal object SettingsIndex {
             s("Map providers", "tile server", "tiles", "openstreetmap", "custom", "attribution"),
             s("Offline maps", "download", "area", "mbtiles", "import", "map data", "wi-fi"),
             s("Map colors", "night", "dark", "invert", "auto"),
+            s("Line colors", "track", "tracked path", "route", "gps accuracy", "position", "colour", "example"),
             s("Routing", "osrm", "server", "route planner", "url"),
         ) + section(
             SettingsSection.PROFILE, "App",

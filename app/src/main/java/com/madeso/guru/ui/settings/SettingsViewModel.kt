@@ -24,6 +24,7 @@ import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.HomeAgainNotify
 import com.madeso.guru.domain.HomeAgainTrigger
 import com.madeso.guru.domain.MapColors
+import com.madeso.guru.domain.MapLineColors
 import com.madeso.guru.domain.ServerUrls
 import com.madeso.guru.domain.Sex
 import com.madeso.guru.domain.UnitSystem
@@ -62,6 +63,7 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setLocationProvider(value: LocationProviderType) = update { repo.setLocationProvider(value) }
     fun setMapStyle(value: MapStyle) = update { repo.setMapStyle(value) }
     fun setMapColors(value: MapColors) = update { repo.setMapColors(value) }
+    fun setMapLineColors(value: MapLineColors) = update { repo.setMapLineColors(value) }
     fun setGpsAccuracy(value: GpsAccuracy) = update { repo.setGpsAccuracy(value) }
     fun setGpsIntervalSeconds(value: Int) = update { repo.setGpsIntervalSeconds(value) }
     fun setKeepScreenOn(value: Boolean) = update { repo.setKeepScreenOn(value) }

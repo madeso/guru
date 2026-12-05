@@ -51,7 +51,7 @@ fun RoutePlannerMap(
     callbacks: EditCallbacks,
     modifier: Modifier = Modifier,
     style: PointEditSettings = PointEditSettings(),
-    lineColor: Color = PlannedRouteColor,
+    lineColor: Color = rememberRouteColor(),
 ) {
     val mapView = rememberMapView()
     val overlay = remember(mapView) {

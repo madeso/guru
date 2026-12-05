@@ -58,7 +58,7 @@ import com.madeso.guru.export.GpxImporter
 import android.net.Uri
 import com.madeso.guru.ui.map.CollectionMap
 import com.madeso.guru.ui.map.MapLine
-import com.madeso.guru.ui.map.PlannedRouteColor
+import com.madeso.guru.ui.map.rememberRouteColor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -219,7 +219,7 @@ fun RoutesScreen(
                     CollectionMap(
                         lines = lines,
                         style = settings.mapStyle,
-                        color = PlannedRouteColor,
+                        color = rememberRouteColor(),
                         onOpen = onOpenRoute,
                         modifier = Modifier.padding(padding).fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                     )

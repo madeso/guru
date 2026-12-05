@@ -57,6 +57,8 @@ import com.madeso.guru.domain.MergeSide
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.domain.WeatherCondition
 import com.madeso.guru.domain.WeatherFormat
+import com.madeso.guru.ui.common.ColorDialog
+import com.madeso.guru.ui.common.ColorSwatch
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.map.CollectionMap
@@ -199,9 +201,11 @@ private fun CompareMap(
     picking?.let { which ->
         ColorDialog(
             title = "Colour of $which",
+            palette = ActivityMerge.PALETTE,
             selected = if (which == NAME_FIRST) colors.first else colors.second,
             onDismiss = { picking = null },
-            onPick = { color ->
+            onPick = { picked ->
+                val color = picked ?: return@ColorDialog
                 if (which == NAME_FIRST) onColors(color, colors.second) else onColors(colors.first, color)
                 picking = null
             },
@@ -214,35 +218,9 @@ private fun LineToggle(label: String, color: Color, shown: Boolean, onShown: (Bo
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = shown, onCheckedChange = onShown)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Swatch(color, Modifier.clickable(onClick = onPickColor))
+        ColorSwatch(color, Modifier.clickable(onClick = onPickColor))
         TextButton(onClick = onPickColor) { Text("Colour") }
     }
-}
-
-@Composable
-private fun Swatch(color: Color, modifier: Modifier = Modifier, selected: Boolean = false) {
-    Box(
-        modifier
-            .size(28.dp)
-            .background(color, CircleShape)
-            .border(if (selected) 3.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
-    )
-}
-
-@Composable
-private fun ColorDialog(title: String, selected: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (color in ActivityMerge.PALETTE) {
-                    Swatch(Color(color), Modifier.size(40.dp).clickable { onPick(color) }, selected = color == selected)
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
 }
 
 @Composable
@@ -252,7 +230,7 @@ private fun SideHeaders(a: CompareSide, b: CompareSide, colors: Pair<Int, Int>, 
             OutlinedCard(Modifier.weight(1f).clickable { onOpen(side.activity.id) }) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Swatch(Color(color), Modifier.size(16.dp))
+                        ColorSwatch(Color(color), Modifier.size(16.dp))
                         Text(" $name: ${side.activity.type.label}", style = MaterialTheme.typography.titleSmall)
                     }
                     Text("From ${side.source}", style = MaterialTheme.typography.bodySmall)
@@ -416,7 +394,7 @@ private fun MergeSummary(a: CompareSide, b: CompareSide, choice: Map<MergePart, 
 private fun SwatchPreview() {
     GuruTheme {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActivityMerge.PALETTE.forEach { Swatch(Color(it), selected = it == ActivityMerge.DEFAULT_COLORS.first) }
+            ActivityMerge.PALETTE.forEach { ColorSwatch(Color(it), selected = it == ActivityMerge.DEFAULT_COLORS.first) }
         }
     }
 }

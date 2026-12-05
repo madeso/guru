@@ -36,6 +36,7 @@ import com.madeso.guru.domain.HomeAgainAction
 import com.madeso.guru.domain.HomeAgainNotify
 import com.madeso.guru.domain.HomeAgainTrigger
 import com.madeso.guru.domain.MapColors
+import com.madeso.guru.domain.MapLineColors
 import com.madeso.guru.domain.HealthDeleteBehavior
 import com.madeso.guru.domain.MapDataMode
 import com.madeso.guru.domain.OverlapBasis
@@ -221,6 +222,8 @@ data class AppSettings(
     val tileProvider: TileProvider = TileProviders.builtIn.first(),
     /** Recoloring applied to OpenStreetMap tiles. */
     val mapColors: MapColors = MapColors.NORMAL,
+    /** Colours of the track, planned route and GPS accuracy drawn on maps. */
+    val mapLineColors: MapLineColors = MapLineColors(),
     /** OSRM server used by the route planner's Foot and Bike routing. */
     val routingServerUrl: String = ServerUrls.DEFAULT_ROUTING_URL,
     val healthConnect: HealthConnectSettings = HealthConnectSettings(),
@@ -377,6 +380,9 @@ class SettingsRepository(context: Context) {
         val TILE_PROVIDER = stringPreferencesKey("tile_provider")
         val TILE_PROVIDERS = stringPreferencesKey("tile_providers")
         val MAP_COLORS = stringPreferencesKey("map_colors")
+        val MAP_TRACK_COLOR = intPreferencesKey("map_track_color")
+        val MAP_ROUTE_COLOR = intPreferencesKey("map_route_color")
+        val MAP_ACCURACY_COLOR = intPreferencesKey("map_accuracy_color")
         val ROUTING_URL = stringPreferencesKey("routing_server_url")
         val HC_ENABLED = booleanPreferencesKey("health_connect_enabled")
         val HC_TYPES = stringSetPreferencesKey("health_connect_write_types")
@@ -506,6 +512,7 @@ class SettingsRepository(context: Context) {
             tileProviders = providers,
             tileProvider = TileProviders.select(providers, providerId),
             mapColors = prefs[Keys.MAP_COLORS].toEnum(defaults.mapColors),
+            mapLineColors = MapLineColors(prefs[Keys.MAP_TRACK_COLOR], prefs[Keys.MAP_ROUTE_COLOR], prefs[Keys.MAP_ACCURACY_COLOR]),
             routingServerUrl = prefs[Keys.ROUTING_URL] ?: defaults.routingServerUrl,
             healthConnect = HealthConnectSettings(
                 enabled = prefs[Keys.HC_ENABLED] ?: false,
@@ -543,6 +550,16 @@ class SettingsRepository(context: Context) {
     suspend fun setLocationProvider(value: LocationProviderType) = dataStore.edit { it[Keys.PROVIDER] = value.name }
     suspend fun setMapStyle(value: MapStyle) = dataStore.edit { it[Keys.MAP_STYLE] = value.name }
     suspend fun setMapColors(value: MapColors) = dataStore.edit { it[Keys.MAP_COLORS] = value.name }
+
+    /** Null colours are removed, so the default applies. */
+    suspend fun setMapLineColors(value: MapLineColors) = dataStore.edit {
+        fun put(key: Preferences.Key<Int>, color: Int?) {
+            if (color == null) it.remove(key) else it[key] = color
+        }
+        put(Keys.MAP_TRACK_COLOR, value.track)
+        put(Keys.MAP_ROUTE_COLOR, value.route)
+        put(Keys.MAP_ACCURACY_COLOR, value.accuracy)
+    }
     suspend fun setGpsAccuracy(value: GpsAccuracy) = dataStore.edit { it[Keys.ACCURACY] = value.name }
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }

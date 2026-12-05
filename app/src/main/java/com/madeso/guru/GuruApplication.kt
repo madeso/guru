@@ -17,6 +17,7 @@ import com.madeso.guru.data.WeatherRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
 import com.madeso.guru.domain.MapColors
+import com.madeso.guru.domain.MapLineColors
 import com.madeso.guru.domain.TileProvider
 import com.madeso.guru.export.GpxExporter
 import com.madeso.guru.export.GpxImporter
@@ -61,6 +62,10 @@ class AppContainer(context: Context) {
         .map { it.mapColors }
         .distinctUntilChanged()
         .stateIn(appScope, SharingStarted.Eagerly, MapColors.NORMAL)
+    val mapLineColors: StateFlow<MapLineColors> = settingsRepository.settings
+        .map { it.mapLineColors }
+        .distinctUntilChanged()
+        .stateIn(appScope, SharingStarted.Eagerly, MapLineColors())
     val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
     val routeRepository = RouteRepository(database.routeDao())
     val gearRepository = GearRepository(database.gearDao())

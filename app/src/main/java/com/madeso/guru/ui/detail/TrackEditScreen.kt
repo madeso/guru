@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.EditTool
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.ui.common.BackTopBar
+import com.madeso.guru.ui.map.rememberMapLineColors
 import com.madeso.guru.ui.map.EditCallbacks
 import com.madeso.guru.ui.map.EditOptionsSheet
 import com.madeso.guru.ui.map.EditToolbar
@@ -99,7 +101,7 @@ fun TrackEditScreen(
                         onDelete = viewModel::delete,
                     ),
                     style = settings.pointEdit,
-                    lineColor = MaterialTheme.colorScheme.primary,
+                    lineColor = rememberMapLineColors().track?.let(::Color) ?: MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxSize(),
                 )
                 Surface(

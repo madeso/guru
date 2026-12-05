@@ -398,24 +398,30 @@ fun SettingsSectionScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isTracking by viewModel.isTracking.collectAsStateWithLifecycle()
     Scaffold(topBar = { BackTopBar(section.title, onBack) }) { padding ->
-        Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            when (section) {
-                SettingsSection.GENERAL -> GeneralSettings(settings, viewModel)
-                SettingsSection.CALENDAR -> CalendarSettings(settings, viewModel)
-                SettingsSection.MAPS -> MapSettings(settings, viewModel, onOpenMapProviders, onOpenOfflineMaps)
-                SettingsSection.PROFILE -> ProfileSettings(settings, viewModel)
-                SettingsSection.TRACKING -> TrackingSettings(settings, viewModel, isTracking)
-                SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
-                SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.HOME_AGAIN) }
-                SettingsSection.GPS_ALERTS -> GpsAlertSettings(settings, viewModel, onOpenSound)
-                SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
-                SettingsSection.VOICE -> VoiceSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.INTERVAL) }
-                SettingsSection.GOALS -> GoalSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.GOAL) }
-                SettingsSection.ENCOURAGEMENT -> EncouragementSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.ENCOURAGEMENT) }
-                SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            // The example map stays in view while scrolling, so every map setting can be seen as it changes.
+            if (section == SettingsSection.MAPS) {
+                MapSettingsExample(settings.mapStyle, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                when (section) {
+                    SettingsSection.GENERAL -> GeneralSettings(settings, viewModel)
+                    SettingsSection.CALENDAR -> CalendarSettings(settings, viewModel)
+                    SettingsSection.MAPS -> MapSettings(settings, viewModel, onOpenMapProviders, onOpenOfflineMaps)
+                    SettingsSection.PROFILE -> ProfileSettings(settings, viewModel)
+                    SettingsSection.TRACKING -> TrackingSettings(settings, viewModel, isTracking)
+                    SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
+                    SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.HOME_AGAIN) }
+                    SettingsSection.GPS_ALERTS -> GpsAlertSettings(settings, viewModel, onOpenSound)
+                    SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
+                    SettingsSection.VOICE -> VoiceSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.INTERVAL) }
+                    SettingsSection.GOALS -> GoalSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.GOAL) }
+                    SettingsSection.ENCOURAGEMENT -> EncouragementSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.ENCOURAGEMENT) }
+                    SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
+                }
             }
         }
     }
@@ -514,6 +520,7 @@ private fun MapSettings(
     onOpenMapProviders: () -> Unit,
     onOpenOfflineMaps: () -> Unit,
 ) {
+    Description("The map above shows an example activity with these settings: the route, the tracked path with a pause, and your position.")
     ChoiceSetting("Map", MapStyle.entries, settings.mapStyle, viewModel::setMapStyle) { it.label }
     Description(
         if (settings.mapStyle == MapStyle.SIMPLE) {
@@ -540,6 +547,15 @@ private fun MapSettings(
     )
     ChoiceSetting("Map colors", MapColors.entries, settings.mapColors, viewModel::setMapColors) { it.label }
     Description(mapColorsDescription(settings.mapColors))
+
+    HorizontalDivider()
+    SectionTitle("Line colors")
+    MapLineColorSettings(settings.mapLineColors, settings.mapStyle, settings.mapColors, viewModel::setMapLineColors)
+    Description(
+        "Colors of the tracked path, the planned route (drawn see-through under the path) and your position with " +
+            "the circle showing how accurate GPS is. Default follows the app theme and map colors.",
+    )
+    HorizontalDivider()
     UrlField(
         label = "Routing",
         value = settings.routingServerUrl,

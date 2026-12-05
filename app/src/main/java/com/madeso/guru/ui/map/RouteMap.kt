@@ -47,6 +47,7 @@ import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.MapColors
+import com.madeso.guru.domain.MapLineColors
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.TileProvider
 import com.madeso.guru.domain.TileProviders
@@ -66,12 +67,23 @@ import kotlin.math.min
 val MapShape = RoundedCornerShape(12.dp)
 private val StartColor = Color(0xFF2E7D32)
 
-/** The route uses a fixed high-contrast color, lighter when the tiles are recolored for night. */
+/** The default track colour on tiles: high contrast, lighter when the tiles are recolored for night. */
 private val OsmRouteColor = Color(0xFF1565C0)
 private val OsmNightRouteColor = Color(0xFF64B5F6)
 
-/** Planned routes are drawn wide and translucent beneath the recorded track. */
-internal val PlannedRouteColor = Color(0xB3EF6C00)
+/** The map line colours from settings. */
+@Composable
+internal fun rememberMapLineColors(): MapLineColors {
+    val context = LocalContext.current
+    val flow = remember(context) {
+        (context.applicationContext as? GuruApplication)?.container?.mapLineColors ?: MutableStateFlow(MapLineColors())
+    }
+    return flow.collectAsStateWithLifecycle().value
+}
+
+/** Planned routes are drawn wide and translucent beneath the recorded track, in the colour from settings. */
+@Composable
+fun rememberRouteColor(): Color = Color(MapLineColors.routeColor(rememberMapLineColors().route))
 
 /**
  * Shows a route either as a simple offline drawing or on OpenStreetMap tiles.
@@ -133,8 +145,10 @@ fun CanvasRouteMap(
     emptyText: String = "No GPS points yet",
     bearing: Float? = null,
 ) {
-    val lineColor = MaterialTheme.colorScheme.primary
-    val positionColor = MaterialTheme.colorScheme.primary
+    val colors = rememberMapLineColors()
+    val lineColor = colors.track?.let(::Color) ?: MaterialTheme.colorScheme.primary
+    val positionColor = colors.accuracy?.let(::Color) ?: MaterialTheme.colorScheme.primary
+    val plannedRouteColor = rememberRouteColor()
     val endColor = MaterialTheme.colorScheme.error
     val shape = if (edgeToEdge) RectangleShape else MapShape
     val insets = if (edgeToEdge) Modifier.systemBarsPadding() else Modifier
@@ -175,7 +189,7 @@ fun CanvasRouteMap(
                 }
                 drawPath(
                     planned,
-                    PlannedRouteColor,
+                    plannedRouteColor,
                     style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
@@ -375,9 +389,11 @@ fun OsmRouteMap(
         }
         onDispose { mapView.setOnTouchListener(null) }
     }
-    val positionColor = MaterialTheme.colorScheme.primary.toArgb()
+    val colors = rememberMapLineColors()
+    val positionColor = colors.accuracy ?: MaterialTheme.colorScheme.primary.toArgb()
     val viewState = remember { OsmViewState() }
-    val lineColor = (if (rememberMapColors() == MapColors.NIGHT) OsmNightRouteColor else OsmRouteColor).toArgb()
+    val lineColor = colors.track ?: (if (rememberMapColors() == MapColors.NIGHT) OsmNightRouteColor else OsmRouteColor).toArgb()
+    val plannedRouteColor = rememberRouteColor().toArgb()
     // A preview has no zoom gestures; the screen showing it covers it so touches never reach it.
     LaunchedEffect(mapView, interactive) {
         mapView.setMultiTouchControls(interactive)
@@ -391,7 +407,7 @@ fun OsmRouteMap(
             view.overlays.add(
                 Polyline(view).apply {
                     setPoints(plannedRoute.map { GeoPoint(it.latitude, it.longitude) })
-                    outlinePaint.color = PlannedRouteColor.toArgb()
+                    outlinePaint.color = plannedRouteColor
                     outlinePaint.strokeWidth = 22f
                     outlinePaint.strokeCap = Paint.Cap.ROUND
                     outlinePaint.strokeJoin = Paint.Join.ROUND
