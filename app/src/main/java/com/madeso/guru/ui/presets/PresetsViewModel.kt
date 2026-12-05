@@ -115,9 +115,9 @@ class PresetsViewModel(app: GuruApplication) : ViewModel() {
     val units: StateFlow<UnitSystem> = container.settingsRepository.settings.map { it.units }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnitSystem.METRIC)
 
-    /** Presets can't be used while an activity is being tracked. */
+    /** Presets can't be used while an activity is being tracked or counted down to. */
     val tracking: StateFlow<Boolean> = container.trackingState.state
-        .map { it is TrackingState.Active }
+        .map { it !is TrackingState.Idle }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun use(id: Long) = container.startPresetRepository.requestUse(id)

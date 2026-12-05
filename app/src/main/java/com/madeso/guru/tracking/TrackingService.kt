@@ -31,6 +31,9 @@ import com.madeso.guru.domain.AscentCounter
 import com.madeso.guru.domain.Barometer
 import com.madeso.guru.domain.CadenceMeter
 import com.madeso.guru.domain.CadenceStats
+import com.madeso.guru.domain.Encouragement
+import com.madeso.guru.domain.EncouragementSchedule
+import com.madeso.guru.domain.EncouragementStats
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.Geo
@@ -80,6 +83,8 @@ class TrackingService : LifecycleService() {
     private var environmentJob: Job? = null
     private var intervalJob: Job? = null
     private var goalJob: Job? = null
+    private var countdownJob: Job? = null
+    private var encouragementJob: Job? = null
     private var speaker: Speaker? = null
 
     /** Cadence while moving, for the stored average and max; new for every activity. */
@@ -106,8 +111,10 @@ class TrackingService : LifecycleService() {
                     intent.getLongExtra(EXTRA_PLAN_EVENT, -1L).takeIf { it >= 0 }
                         ?.let { PlanEventRef(it, intent.getIntExtra(EXTRA_PLAN_OCCURRENCE, 0)) },
                     ActivityGoals.decode(intent.getStringExtra(EXTRA_GOAL)),
+                    intent.getIntExtra(EXTRA_COUNTDOWN, 0),
                 )
             }
+            ACTION_CANCEL_COUNTDOWN -> cancelCountdown()
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
             ACTION_CHANGE_TYPE -> intent.getStringExtra(EXTRA_TYPE)?.let(ActivityType::fromName)?.let(::changeType)
@@ -127,12 +134,19 @@ class TrackingService : LifecycleService() {
         intervalId: Long? = null,
         planEvent: PlanEventRef? = null,
         goal: ActivityGoal? = null,
+        countdownSeconds: Int = 0,
     ) {
-        if (holder.value is TrackingState.Active) return
+        if (holder.value !is TrackingState.Idle) return
         try {
+            // Started right away, also for a countdown: the location service may only be started while the app is
+            // in the foreground, which it may no longer be when the countdown ends (e.g. the screen was locked).
             startForeground(
                 NOTIFICATION_ID,
-                buildNotification(type, paused = false, elapsedMs = 0),
+                if (countdownSeconds > 0) {
+                    buildCountdownNotification(TrackingState.Countdown(type, countdownSeconds, countdownSeconds))
+                } else {
+                    buildNotification(type, paused = false, elapsedMs = 0)
+                },
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
             )
         } catch (e: SecurityException) {
@@ -145,6 +159,43 @@ class TrackingService : LifecycleService() {
             stopTracking()
             return
         }
+        if (countdownSeconds <= 0) {
+            begin(type, routeId, gearIds, intervalId, planEvent, goal)
+            return
+        }
+        countdownJob?.cancel()
+        countdownJob = lifecycleScope.launch {
+            val notifications = getSystemService(NotificationManager::class.java)
+            for (left in countdownSeconds downTo 0) {
+                val counting = TrackingState.Countdown(type, left, countdownSeconds)
+                holder.value = counting
+                notifications.notify(NOTIFICATION_ID, buildCountdownNotification(counting))
+                // At 0 the screen shows "Go" briefly before the tracking screen takes over.
+                delay(if (left > 0) 1_000L else COUNTDOWN_GO_MS)
+            }
+            begin(type, routeId, gearIds, intervalId, planEvent, goal)
+        }
+    }
+
+    /** Stops a start countdown before the activity was created; nothing is stored. */
+    private fun cancelCountdown() {
+        if (holder.value !is TrackingState.Countdown) return stopIfIdle()
+        countdownJob?.cancel()
+        countdownJob = null
+        holder.value = TrackingState.Idle
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    /** Creates the activity and starts collecting; the service is already in the foreground. */
+    private fun begin(
+        type: ActivityType,
+        routeId: Long?,
+        gearIds: List<Long>,
+        intervalId: Long?,
+        planEvent: PlanEventRef?,
+        goal: ActivityGoal?,
+    ) {
         lifecycleScope.launch {
             val startTime = System.currentTimeMillis()
             val route = routeId?.let { container.routeRepository.get(it) }
@@ -184,6 +235,7 @@ class TrackingService : LifecycleService() {
             intervalId?.let { startInterval(it, settings) }
             // A goal is for activities without an interval.
             if (intervalId == null) goal?.let { startGoal(it, settings) }
+            startEncouragement(settings)
         }
     }
 
@@ -356,6 +408,7 @@ class TrackingService : LifecycleService() {
         holder.value = TrackingState.Idle
         intervalJob?.cancel()
         goalJob?.cancel()
+        encouragementJob?.cancel()
         stopVoice()
         stopTracking()
         container.appScope.launch { container.activityRepository.delete(s.activityId) }
@@ -366,6 +419,8 @@ class TrackingService : LifecycleService() {
     }
 
     private fun stopTracking() {
+        countdownJob?.cancel()
+        if (holder.value is TrackingState.Countdown) holder.value = TrackingState.Idle
         locationJob?.cancel()
         heartRateJob?.cancel()
         stepJob?.cancel()
@@ -384,6 +439,7 @@ class TrackingService : LifecycleService() {
         val end = System.currentTimeMillis()
         intervalJob?.cancel()
         goalJob?.cancel()
+        encouragementJob?.cancel()
         stopVoice()
         container.appScope.launch {
             // The section still running is kept too, marked as not completed.
@@ -470,6 +526,8 @@ class TrackingService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        countdownJob?.cancel()
+        if (holder.value is TrackingState.Countdown) holder.value = TrackingState.Idle
         locationJob?.cancel()
         heartRateJob?.cancel()
         stepJob?.cancel()
@@ -478,6 +536,7 @@ class TrackingService : LifecycleService() {
         environmentJob?.cancel()
         intervalJob?.cancel()
         goalJob?.cancel()
+        encouragementJob?.cancel()
         // Persist the activity if the service is torn down without an explicit stop.
         finishActiveActivity()
         super.onDestroy()
@@ -713,6 +772,47 @@ class TrackingService : LifecycleService() {
         }
     }
 
+    /**
+     * Encouragement: every set distance and/or time of active tracking (pauses don't count) speaks the user's text
+     * and/or beeps. Queued after anything being said, so it doesn't cut off an interval announcement.
+     */
+    private fun startEncouragement(settings: AppSettings) {
+        encouragementJob?.cancel()
+        if (!settings.encouragementEnabled || (!settings.encouragementVoice && !settings.encouragementSound)) return
+        val schedule = EncouragementSchedule(
+            settings.encouragementDistanceMeters.toDouble(),
+            settings.encouragementMinutes * 60_000L,
+        )
+        if (!schedule.enabled) return
+        encouragementJob = lifecycleScope.launch {
+            if (settings.encouragementVoice) startVoice()
+            while (true) {
+                delay(ENCOURAGEMENT_TICK_MS)
+                val s = holder.value as? TrackingState.Active ?: return@launch
+                if (s.paused) continue
+                val elapsed = s.elapsedMs()
+                if (!schedule.due(elapsed, s.distanceMeters)) continue
+                val (lapMs, lapMeters) = schedule.lap(elapsed, s.distanceMeters)
+                if (settings.encouragementSound) beep()
+                if (settings.encouragementVoice) {
+                    val stats = EncouragementStats(
+                        activity = s.type.label,
+                        elapsedMs = elapsed,
+                        meters = s.distanceMeters,
+                        lapMs = lapMs,
+                        lapMeters = lapMeters,
+                        heartRate = s.heartRate?.bpm,
+                        averageHeartRate = s.heartRate?.averageBpm,
+                        calories = s.calories(),
+                        units = settings.units,
+                    )
+                    val text = Encouragement.render(settings.encouragementText, stats, settings.speechPhrases)
+                    speaker?.speak(text, settings.speechRate, settings.speechPitch, queue = true)
+                }
+            }
+        }
+    }
+
     private fun showGoalNotification(state: TrackingState.Active, goal: ActivityGoal, action: GoalReachedAction) {
         val contentIntent = PendingIntent.getActivity(
             this,
@@ -883,6 +983,30 @@ class TrackingService : LifecycleService() {
         return builder.build()
     }
 
+    /** The foreground notification while counting down, with Cancel; public so it works from the lock screen. */
+    private fun buildCountdownNotification(state: TrackingState.Countdown): Notification {
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Starting ${state.type.label}")
+            .setContentText(if (state.remaining > 0) "Starts in ${state.remaining} s" else "Go")
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(R.drawable.ic_stop, "Cancel", serviceIntent(ACTION_CANCEL_COUNTDOWN, 13))
+            .build()
+    }
+
     private fun serviceIntent(action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
         this,
         requestCode,
@@ -897,6 +1021,11 @@ class TrackingService : LifecycleService() {
         private const val ACTION_RESUME = "com.madeso.guru.tracking.RESUME"
         private const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
         private const val ACTION_DISCARD = "com.madeso.guru.tracking.DISCARD"
+        private const val ACTION_CANCEL_COUNTDOWN = "com.madeso.guru.tracking.CANCEL_COUNTDOWN"
+        private const val EXTRA_COUNTDOWN = "countdown"
+
+        /** How long "Go" shows before tracking starts. */
+        private const val COUNTDOWN_GO_MS = 600L
         private const val ACTION_SHOW_NOTIFICATION = "com.madeso.guru.tracking.SHOW_NOTIFICATION"
         private const val NOTIFICATION_UPDATE_MS = 5_000L
         private const val HOME_AGAIN_CHECK_MS = 15_000L
@@ -907,6 +1036,7 @@ class TrackingService : LifecycleService() {
         private const val GOAL_NOTIFICATION_ID = 3
         private const val GOAL_CHANNEL_ID = "goal"
         private const val GOAL_TICK_MS = 1_000L
+        private const val ENCOURAGEMENT_TICK_MS = 1_000L
         private const val GOAL_SPEECH_MS = 4_000L
         private const val EXTRA_GOAL = "goal"
         private const val EXTRA_TYPE = "type"
@@ -953,6 +1083,7 @@ class TrackingService : LifecycleService() {
             intervalId: Long? = null,
             planEvent: PlanEventRef? = null,
             goal: ActivityGoal? = null,
+            countdownSeconds: Int = 0,
         ) {
             context.startForegroundService(
                 Intent(context, TrackingService::class.java)
@@ -963,9 +1094,13 @@ class TrackingService : LifecycleService() {
                     .putExtra(EXTRA_INTERVAL, intervalId ?: -1L)
                     .putExtra(EXTRA_PLAN_EVENT, planEvent?.eventId ?: -1L)
                     .putExtra(EXTRA_PLAN_OCCURRENCE, planEvent?.occurrence ?: 0)
-                    .putExtra(EXTRA_GOAL, goal?.takeIf { it.isSet }?.let(ActivityGoals::encode)),
+                    .putExtra(EXTRA_GOAL, goal?.takeIf { it.isSet }?.let(ActivityGoals::encode))
+                    .putExtra(EXTRA_COUNTDOWN, countdownSeconds),
             )
         }
+
+        /** Cancels a start countdown; the activity is never created. */
+        fun cancelCountdown(context: Context) = send(context, ACTION_CANCEL_COUNTDOWN)
 
         fun pause(context: Context) = send(context, ACTION_PAUSE)
         fun resume(context: Context) = send(context, ACTION_RESUME)

@@ -112,6 +112,14 @@ internal object SettingsIndex {
             s("Then", "goal reached", "keep tracking", "pause", "complete"),
             s("Remember the last goal", "target", "next time"),
             keywords = listOf("target", "time", "distance", "pace", "speed"),
+        ) + section(
+            SettingsSection.ENCOURAGEMENT, "Training",
+            s("Encourage me while tracking", "feedback", "motivation", "cheer"),
+            s("Every distance", "kilometer", "mile", "split", "lap"),
+            s("Every time", "minutes"),
+            s("Play a sound", "beep"),
+            s("Speak", "tts", "what is said", "text", "placeholders"),
+            keywords = listOf("encouragement", "voice", "feedback", "announce", "pace", "split", "lap"),
         ) + listOf(
             screen("Training plans", "Training", SettingsTarget.Plans, "plan", "5k", "weeks", "schedule"),
             screen("Start presets", "Training", SettingsTarget.Presets, "preset", "quick start"),

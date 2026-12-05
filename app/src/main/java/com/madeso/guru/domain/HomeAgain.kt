@@ -85,7 +85,12 @@ data class WifiChoice(
  */
 object HomeAgain {
     const val DEFAULT_MINUTES = 15
-    val MINUTE_OPTIONS = listOf(5, 10, 15, 20, 30, 45, 60)
+    /** Suggested minimum tracking times; any other whole number of minutes can be entered as a custom value. */
+    val MINUTE_OPTIONS = listOf(1, 3, 5, 10)
+    const val MAX_MINUTES = 24 * 60
+
+    /** A custom minimum tracking time, or null when [text] isn't a whole number from 1 to [MAX_MINUTES]. */
+    fun parseMinutes(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..MAX_MINUTES }
 
     const val DEFAULT_NOTIFY_SECONDS = 60
     val NOTIFY_SECONDS_OPTIONS = listOf(15, 30, 60, 120, 300, 600)

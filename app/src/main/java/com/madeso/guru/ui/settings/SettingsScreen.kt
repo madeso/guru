@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Campaign
+import com.madeso.guru.domain.Encouragement
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Home
@@ -140,6 +142,7 @@ enum class SettingsSection(val id: String, val title: String) {
     WEATHER("weather", "Weather"),
     VOICE("voice", "Voice"),
     GOALS("goals", "Goals"),
+    ENCOURAGEMENT("encouragement", "Encouragement"),
     DATA("data", "Export and delete"),
     ;
 
@@ -293,6 +296,15 @@ fun SettingsScreen(
                 SettingsSection.GOALS.title,
                 "When reached: " + settings.goalAction.label.lowercase() + if (settings.rememberGoal) ", remembered" else "",
             ) { onOpenSection(SettingsSection.GOALS) }
+            SettingsEntry(
+                Icons.Filled.Campaign,
+                SettingsSection.ENCOURAGEMENT.title,
+                if (settings.encouragementEnabled) {
+                    "On, " + Encouragement.describe(settings.encouragementDistanceMeters, settings.encouragementMinutes, settings.units)
+                } else {
+                    "Off; spoken feedback every so far or so long"
+                },
+            ) { onOpenSection(SettingsSection.ENCOURAGEMENT) }
             SettingsEntry(Icons.AutoMirrored.Filled.EventNote, "Training plans", "Weeks of workouts, such as a beginner 5K", onOpenPlans)
             SettingsEntry(Icons.Filled.PlayCircle, "Start presets", "Activity type, route and gear to start with", onOpenPresets)
 
@@ -372,6 +384,7 @@ fun SettingsSectionScreen(
                 SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
                 SettingsSection.VOICE -> VoiceSettings(settings, viewModel)
                 SettingsSection.GOALS -> GoalSettings(settings, viewModel)
+                SettingsSection.ENCOURAGEMENT -> EncouragementSettings(settings, viewModel)
                 SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
             }
         }
@@ -724,12 +737,17 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             viewModel::setHomeAgainTrigger,
         ) { it.label }
         Description(settings.homeAgainTrigger.description)
-        DropdownSetting(
-            "Stop after at least",
-            HomeAgain.MINUTE_OPTIONS,
-            settings.homeAgainMinutes,
-            viewModel::setHomeAgainMinutes,
-        ) { "$it min of tracking" }
+        CustomNumberSetting(
+            title = "Stop after at least",
+            options = HomeAgain.MINUTE_OPTIONS,
+            selected = settings.homeAgainMinutes,
+            onSelect = viewModel::setHomeAgainMinutes,
+            label = { "$it min of tracking" },
+            customTitle = "Minimum tracking time",
+            customSuffix = "min",
+            parse = HomeAgain::parseMinutes,
+            invalidMessage = "Enter 1 to ${HomeAgain.MAX_MINUTES} minutes",
+        )
         DropdownSetting(
             "When home",
             HomeAgainAction.CHOICES,
@@ -1026,6 +1044,89 @@ internal fun <T> DropdownSetting(
                 }
             }
         }
+    }
+}
+
+/**
+ * A dropdown of suggested [options] plus "Custom…", which asks for any value [parse] accepts. A selected
+ * value that isn't one of the suggestions is listed as well, so it stays visible and choosable.
+ */
+@Composable
+internal fun <T> CustomNumberSetting(
+    title: String,
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: (T) -> String,
+    customTitle: String,
+    customSuffix: String,
+    parse: (String) -> T?,
+    invalidMessage: String,
+    customText: (T) -> String = { it.toString() },
+    decimal: Boolean = false,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val shown = if (selected in options) options else options + selected
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Box {
+            OutlinedButton(onClick = { expanded = true }) {
+                Text(label(selected), maxLines = 1)
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                for (option in shown) {
+                    DropdownMenuItem(
+                        text = { Text(label(option)) },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Custom…") },
+                    onClick = {
+                        expanded = false
+                        editing = true
+                    },
+                )
+            }
+        }
+    }
+    if (editing) {
+        var text by rememberSaveable { mutableStateOf(customText(selected)) }
+        val value = parse(text)
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(customTitle) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    suffix = { Text(customSuffix) },
+                    singleLine = true,
+                    isError = value == null,
+                    supportingText = if (value == null) {
+                        { Text(invalidMessage) }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    value?.let(onSelect)
+                    editing = false
+                }, enabled = value != null) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } },
+        )
     }
 }
 

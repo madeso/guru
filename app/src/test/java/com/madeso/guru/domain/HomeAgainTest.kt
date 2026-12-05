@@ -9,6 +9,16 @@ class HomeAgainTest {
     private val minute = 60_000L
 
     @Test
+    fun customMinutesAreWholeMinutesFromOne() {
+        assertEquals(1, HomeAgain.parseMinutes("1"))
+        assertEquals(7, HomeAgain.parseMinutes(" 7 "))
+        assertNull(HomeAgain.parseMinutes("0"))
+        assertNull(HomeAgain.parseMinutes("2.5"))
+        assertNull(HomeAgain.parseMinutes(""))
+        assertNull(HomeAgain.parseMinutes((HomeAgain.MAX_MINUTES + 1).toString()))
+    }
+
+    @Test
     fun networkNamesLoseAndroidsQuotes() {
         assertEquals("Home", HomeAgain.normalizeSsid("\"Home\""))
         assertEquals("Home", HomeAgain.normalizeSsid(" Home "))

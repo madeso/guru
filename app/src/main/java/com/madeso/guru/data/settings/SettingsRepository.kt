@@ -162,6 +162,16 @@ data class AppSettings(
     val rememberGoal: Boolean = false,
     val savedGoal: ActivityGoal? = null,
     val speechPitch: Float = 1f,
+    /**
+     * Encouragement while tracking: every [encouragementDistanceMeters] and/or [encouragementMinutes] (0 = off),
+     * speak [encouragementText] and/or play a sound.
+     */
+    val encouragementEnabled: Boolean = false,
+    val encouragementDistanceMeters: Int = com.madeso.guru.domain.Encouragement.DEFAULT_DISTANCE_METERS,
+    val encouragementMinutes: Int = com.madeso.guru.domain.Encouragement.DEFAULT_MINUTES,
+    val encouragementVoice: Boolean = true,
+    val encouragementSound: Boolean = true,
+    val encouragementText: String = com.madeso.guru.domain.Encouragement.DEFAULT_TEXT,
     /** "Home again": react when the phone joins one of [homeWifis], after [homeAgainMinutes] of tracking. */
     val homeAgainEnabled: Boolean = false,
     /** Names of the home Wi-Fi networks, sorted. */
@@ -181,6 +191,8 @@ data class AppSettings(
     val trackWhileRecording: Boolean = true,
     /** Bottom bar tab shown most recently, for [StartScreen.LAST_USED]. */
     val lastTab: StartScreen? = null,
+    /** The Track start screen's last choices ([com.madeso.guru.domain.StartPresets.encodeLast]), restored on reopening. */
+    val lastStartSelection: String? = null,
     val heartRateSensor: HeartRateSensor? = null,
     val weightKg: Double? = null,
     val birthYear: Int? = null,
@@ -254,6 +266,12 @@ class SettingsRepository(context: Context) {
         val INTERVAL_SPEECH = stringPreferencesKey("interval_speech_pattern")
         val SPEECH_PHRASES = stringPreferencesKey("speech_phrases")
         val SPEECH_SAMPLE = stringPreferencesKey("speech_sample")
+        val ENCOURAGEMENT = booleanPreferencesKey("encouragement_enabled")
+        val ENCOURAGEMENT_DISTANCE = intPreferencesKey("encouragement_distance_meters")
+        val ENCOURAGEMENT_MINUTES = intPreferencesKey("encouragement_minutes")
+        val ENCOURAGEMENT_VOICE = booleanPreferencesKey("encouragement_voice")
+        val ENCOURAGEMENT_SOUND = booleanPreferencesKey("encouragement_sound")
+        val ENCOURAGEMENT_TEXT = stringPreferencesKey("encouragement_text")
         val GOAL_NOTIFY = booleanPreferencesKey("goal_notify")
         val GOAL_VOICE = booleanPreferencesKey("goal_voice")
         val GOAL_SPEECH = stringPreferencesKey("goal_speech")
@@ -277,6 +295,7 @@ class SettingsRepository(context: Context) {
         val START_SCREEN = stringPreferencesKey("start_screen")
         val TRACK_WHILE_RECORDING = booleanPreferencesKey("track_while_recording")
         val LAST_TAB = stringPreferencesKey("last_tab")
+        val LAST_START_SELECTION = stringPreferencesKey("last_start_selection")
         val HR_ADDRESS = stringPreferencesKey("heart_rate_sensor_address")
         val HR_NAME = stringPreferencesKey("heart_rate_sensor_name")
         val WEIGHT = doublePreferencesKey("weight_kg")
@@ -365,6 +384,12 @@ class SettingsRepository(context: Context) {
             rememberGoal = prefs[Keys.GOAL_REMEMBER] ?: defaults.rememberGoal,
             savedGoal = if (prefs[Keys.GOAL_REMEMBER] == true) ActivityGoals.decode(prefs[Keys.GOAL]) else null,
             speechPitch = prefs[Keys.SPEECH_PITCH] ?: defaults.speechPitch,
+            encouragementEnabled = prefs[Keys.ENCOURAGEMENT] ?: defaults.encouragementEnabled,
+            encouragementDistanceMeters = prefs[Keys.ENCOURAGEMENT_DISTANCE] ?: defaults.encouragementDistanceMeters,
+            encouragementMinutes = prefs[Keys.ENCOURAGEMENT_MINUTES] ?: defaults.encouragementMinutes,
+            encouragementVoice = prefs[Keys.ENCOURAGEMENT_VOICE] ?: defaults.encouragementVoice,
+            encouragementSound = prefs[Keys.ENCOURAGEMENT_SOUND] ?: defaults.encouragementSound,
+            encouragementText = prefs[Keys.ENCOURAGEMENT_TEXT] ?: defaults.encouragementText,
             homeAgainEnabled = prefs[Keys.HOME_AGAIN] ?: defaults.homeAgainEnabled,
             homeWifis = readHomeWifis(prefs),
             homeAgainMinutes = prefs[Keys.HOME_AGAIN_MINUTES] ?: defaults.homeAgainMinutes,
@@ -377,6 +402,7 @@ class SettingsRepository(context: Context) {
             startScreen = prefs[Keys.START_SCREEN].toEnum(defaults.startScreen),
             trackWhileRecording = prefs[Keys.TRACK_WHILE_RECORDING] ?: defaults.trackWhileRecording,
             lastTab = StartScreen.tabOrNull(prefs[Keys.LAST_TAB]),
+            lastStartSelection = prefs[Keys.LAST_START_SELECTION],
             heartRateSensor = prefs[Keys.HR_ADDRESS]?.let { HeartRateSensor(it, prefs[Keys.HR_NAME] ?: it) },
             weightKg = prefs[Keys.WEIGHT],
             birthYear = prefs[Keys.BIRTH_YEAR],
@@ -441,6 +467,12 @@ class SettingsRepository(context: Context) {
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
     suspend fun setIntervalVoice(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_VOICE] = value }
     suspend fun setIntervalSound(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_SOUND] = value }
+    suspend fun setEncouragementEnabled(value: Boolean) = dataStore.edit { it[Keys.ENCOURAGEMENT] = value }
+    suspend fun setEncouragementDistanceMeters(value: Int) = dataStore.edit { it[Keys.ENCOURAGEMENT_DISTANCE] = value.coerceAtLeast(0) }
+    suspend fun setEncouragementMinutes(value: Int) = dataStore.edit { it[Keys.ENCOURAGEMENT_MINUTES] = value.coerceAtLeast(0) }
+    suspend fun setEncouragementVoice(value: Boolean) = dataStore.edit { it[Keys.ENCOURAGEMENT_VOICE] = value }
+    suspend fun setEncouragementSound(value: Boolean) = dataStore.edit { it[Keys.ENCOURAGEMENT_SOUND] = value }
+    suspend fun setEncouragementText(value: String) = dataStore.edit { it[Keys.ENCOURAGEMENT_TEXT] = value }
     suspend fun setGoalNotify(value: Boolean) = dataStore.edit { it[Keys.GOAL_NOTIFY] = value }
     suspend fun setGoalVoice(value: Boolean) = dataStore.edit { it[Keys.GOAL_VOICE] = value }
     suspend fun setGoalSpeech(value: String) = dataStore.edit { it[Keys.GOAL_SPEECH] = value }
@@ -531,6 +563,9 @@ class SettingsRepository(context: Context) {
     suspend fun forgetKnownWifis() = dataStore.edit { it.remove(Keys.KNOWN_WIFIS) }
     suspend fun setStartScreen(value: StartScreen) = dataStore.edit { it[Keys.START_SCREEN] = value.name }
     suspend fun setTrackWhileRecording(value: Boolean) = dataStore.edit { it[Keys.TRACK_WHILE_RECORDING] = value }
+    suspend fun setLastStartSelection(value: String) = dataStore.edit {
+        if (it[Keys.LAST_START_SELECTION] != value) it[Keys.LAST_START_SELECTION] = value
+    }
     suspend fun setLastTab(value: StartScreen) = dataStore.edit {
         if (value.isTab && it[Keys.LAST_TAB] != value.name) it[Keys.LAST_TAB] = value.name
     }

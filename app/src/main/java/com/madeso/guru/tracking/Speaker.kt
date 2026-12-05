@@ -24,14 +24,15 @@ class Speaker(context: Context) {
         pending = null
     }
 
-    fun speak(text: String, rate: Float = 1f, pitch: Float = 1f) {
+    /** With [queue] the text is said after what is being said, instead of interrupting it. */
+    fun speak(text: String, rate: Float = 1f, pitch: Float = 1f, queue: Boolean = false) {
         if (text.isBlank()) return
         when (_state.value) {
             SpeakerState.STARTING -> pending = Triple(text, rate, pitch)
             SpeakerState.READY -> {
                 tts.setSpeechRate(rate)
                 tts.setPitch(pitch)
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guru")
+                tts.speak(text, if (queue) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "guru")
             }
             SpeakerState.UNAVAILABLE -> Unit
         }

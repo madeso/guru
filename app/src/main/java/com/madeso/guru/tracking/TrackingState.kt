@@ -21,6 +21,12 @@ import kotlinx.coroutines.flow.asStateFlow
 sealed interface TrackingState {
     data object Idle : TrackingState
 
+    /**
+     * Counting down before an activity of [type] starts: [remaining] seconds of [total] left, 0 showing "Go".
+     * The service already runs in the foreground, so locking the screen or leaving the app doesn't stop it.
+     */
+    data class Countdown(val type: ActivityType, val remaining: Int, val total: Int) : TrackingState
+
     data class Active(
         val activityId: Long,
         val type: ActivityType,

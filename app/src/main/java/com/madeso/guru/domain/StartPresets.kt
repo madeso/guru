@@ -33,6 +33,31 @@ object StartPresets {
     fun decodeGearIds(value: String): Set<Long> =
         value.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
 
+    private const val FIELD = ''
+
+    /**
+     * The start screen's last type, route, gear and interval, kept so reopening the app shows them again
+     * instead of the defaults. Goals and countdowns have their own settings.
+     */
+    fun encodeLast(selection: StartSelection): String = listOf(
+        selection.type.name,
+        selection.routeId?.toString().orEmpty(),
+        encodeGearIds(selection.gearIds),
+        selection.intervalId?.toString().orEmpty(),
+    ).joinToString(FIELD.toString())
+
+    /** Null when nothing was kept or its type no longer exists ([typeOf] returns null). */
+    fun decodeLast(text: String?, typeOf: (String) -> ActivityType? = ActivityType::fromName): StartSelection? {
+        val fields = text?.split(FIELD)?.takeIf { it.size >= 4 } ?: return null
+        val type = typeOf(fields[0]) ?: return null
+        return StartSelection(
+            type = type,
+            routeId = fields[1].toLongOrNull(),
+            gearIds = decodeGearIds(fields[2]),
+            intervalId = fields[3].toLongOrNull(),
+        )
+    }
+
     /**
      * Drops a route or interval that no longer exists and gear that was deleted or retired
      * ([availableGearIds] holds usable gear only), describing each omission. A goal is only kept

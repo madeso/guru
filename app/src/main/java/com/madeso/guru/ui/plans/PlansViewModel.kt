@@ -105,7 +105,7 @@ class PlanViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Plan events can't be started while an activity is being tracked. */
-    val tracking: StateFlow<Boolean> = container.trackingState.state.map { it is TrackingState.Active }
+    val tracking: StateFlow<Boolean> = container.trackingState.state.map { it !is TrackingState.Idle }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     init {

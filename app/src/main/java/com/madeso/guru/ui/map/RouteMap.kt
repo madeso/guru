@@ -1,6 +1,8 @@
 package com.madeso.guru.ui.map
 
 import android.graphics.Paint
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -95,6 +98,7 @@ fun RouteMap(
     emptyText: String = "No GPS points yet",
     overlayPadding: PaddingValues = PaddingValues(),
     bearing: Float? = null,
+    onUserPan: (() -> Unit)? = null,
 ) {
     when (style) {
         MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position, emptyText, bearing)
@@ -109,6 +113,7 @@ fun RouteMap(
             position,
             overlayPadding,
             bearing,
+            onUserPan,
         )
     }
 }
@@ -338,8 +343,38 @@ fun OsmRouteMap(
     position: AccuracyCircle? = null,
     overlayPadding: PaddingValues = PaddingValues(),
     bearing: Float? = null,
+    onUserPan: (() -> Unit)? = null,
 ) {
     val mapView = rememberMapView()
+    val currentOnUserPan by rememberUpdatedState(onUserPan)
+    // Report a one-finger drag, so a screen that follows the position can stop doing so. Pinching only
+    // zooms, which keeps following.
+    DisposableEffect(mapView) {
+        val slop = ViewConfiguration.get(mapView.context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var multiTouch = false
+        var reported = false
+        mapView.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    multiTouch = false
+                    reported = false
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> multiTouch = true
+                MotionEvent.ACTION_MOVE -> if (!multiTouch && !reported &&
+                    abs(event.x - downX) + abs(event.y - downY) > slop
+                ) {
+                    reported = true
+                    currentOnUserPan?.invoke()
+                }
+            }
+            false
+        }
+        onDispose { mapView.setOnTouchListener(null) }
+    }
     val positionColor = MaterialTheme.colorScheme.primary.toArgb()
     val viewState = remember { OsmViewState() }
     val lineColor = (if (rememberMapColors() == MapColors.NIGHT) OsmNightRouteColor else OsmRouteColor).toArgb()

@@ -71,6 +71,12 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setIntervalSpeech(parts: List<SpeechPart>) = update { repo.setIntervalSpeech(parts) }
     fun setSpeechPhrases(value: com.madeso.guru.domain.SpeechPhrases) = update { repo.setSpeechPhrases(value) }
     fun setSpeechSample(value: com.madeso.guru.domain.SpeechSample?) = update { repo.setSpeechSample(value) }
+    fun setEncouragementEnabled(value: Boolean) = update { repo.setEncouragementEnabled(value) }
+    fun setEncouragementDistanceMeters(value: Int) = update { repo.setEncouragementDistanceMeters(value) }
+    fun setEncouragementMinutes(value: Int) = update { repo.setEncouragementMinutes(value) }
+    fun setEncouragementVoice(value: Boolean) = update { repo.setEncouragementVoice(value) }
+    fun setEncouragementSound(value: Boolean) = update { repo.setEncouragementSound(value) }
+    fun setEncouragementText(value: String) = update { repo.setEncouragementText(value) }
     fun setGoalNotify(value: Boolean) = update { repo.setGoalNotify(value) }
     fun setGoalVoice(value: Boolean) = update { repo.setGoalVoice(value) }
     fun setGoalSpeech(value: String) = update { repo.setGoalSpeech(value) }

@@ -1,6 +1,5 @@
 package com.madeso.guru.ui.track
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SmallFloatingActionButton
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -67,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,7 +176,7 @@ fun TrackScreen(
     }
     var confirmDiscard by remember { mutableStateOf(false) }
     val paused = (state as? TrackingState.Active)?.paused == true
-    val menu = if (state == TrackingState.Idle) {
+    val menu = if (state !is TrackingState.Active) {
         listOf(
             MenuAction("Save as preset", Icons.Filled.BookmarkAdd) {
                 onSavePreset(viewModel.presetSelection())
@@ -226,8 +228,10 @@ fun TrackScreen(
         )
     }
     when (val s = state) {
-        TrackingState.Idle -> StartContent(
+        TrackingState.Idle, is TrackingState.Countdown -> StartContent(
             onStart = viewModel::start,
+            countdown = s as? TrackingState.Countdown,
+            onCancelCountdown = viewModel::cancelCountdown,
             heartRateSensor = settings.heartRateSensor,
             routes = routes,
             gear = gear,
@@ -280,6 +284,19 @@ private fun FloatingMenuButton(menu: List<MenuAction>, modifier: Modifier = Modi
     Surface(modifier, shape = CircleShape, color = floatingColor(), shadowElevation = 4.dp) { TopBarMenu(menu) }
 }
 
+/** Shown after the map was dragged away from the position: centers it again and resumes following. */
+@Composable
+private fun RecenterButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    SmallFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = floatingColor(),
+        contentColor = MaterialTheme.colorScheme.primary,
+    ) {
+        Icon(Icons.Filled.MyLocation, contentDescription = "Recenter on my position")
+    }
+}
+
 /** Measures floating controls so the map can keep its attribution clear of them. */
 @Composable
 private fun Modifier.measureHeight(onHeight: (Dp) -> Unit): Modifier {
@@ -290,6 +307,9 @@ private fun Modifier.measureHeight(onHeight: (Dp) -> Unit): Modifier {
 @Composable
 private fun StartContent(
     onStart: () -> Unit,
+    /** The tracking service's countdown before starting, null when not counting down. */
+    countdown: TrackingState.Countdown?,
+    onCancelCountdown: () -> Unit,
     heartRateSensor: HeartRateSensor?,
     routes: List<RouteEntity>,
     gear: List<GearUsage>,
@@ -329,29 +349,9 @@ private fun StartContent(
         notificationsAllowed = granted
         notificationsRefused = !granted
     }
-    // Seconds left before starting, null when not counting down. Permissions are asked before counting.
-    var countdown by remember { mutableStateOf<Int?>(null) }
-    // Leaving the screen cancels: tracking may only start while the app is in the foreground.
-    LifecycleResumeEffect(Unit) {
-        onPauseOrDispose { countdown = null }
-    }
-    val countdownTotal = settings.startCountdownSeconds
-    fun begin() {
-        if (countdownTotal > 0) countdown = countdownTotal else onStart()
-    }
-    LaunchedEffect(countdown) {
-        val left = countdown ?: return@LaunchedEffect
-        if (left > 0) {
-            delay(1_000)
-            countdown = left - 1
-        } else {
-            // Let the ring finish emptying and "Go" show before the tracking screen takes over.
-            delay(600)
-            countdown = null
-            onStart()
-        }
-    }
-    BackHandler(enabled = countdown != null) { countdown = null }
+    // Permissions are asked before counting. The countdown runs in the tracking service, which is started in the
+    // foreground right away, so locking the screen, Back or leaving the app don't interrupt it; only Cancel does.
+    fun begin() = onStart()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.hasLocationPermission()) {
             permissionDenied = false
@@ -362,13 +362,16 @@ private fun StartContent(
         }
     }
     var controlsHeight by remember { mutableStateOf(0.dp) }
+    // Dragging the map stops following the position until Recenter is tapped.
+    var following by rememberSaveable { mutableStateOf(true) }
 
     Box(Modifier.fillMaxSize()) {
         RouteMap(
             points = emptyList(),
             style = settings.mapStyle,
             // Show the whole route when one is picked, otherwise where the user is.
-            followLatest = selectedRoute == null,
+            followLatest = selectedRoute == null && following,
+            onUserPan = { following = false },
             modifier = Modifier.fillMaxSize(),
             plannedRoute = selectedRoute?.points.orEmpty(),
             edgeToEdge = true,
@@ -380,6 +383,12 @@ private fun StartContent(
             overlayPadding = PaddingValues(bottom = controlsHeight),
         )
         FloatingMenuButton(menu, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp))
+        if (!following && selectedRoute == null && lastKnown != null && countdown == null) {
+            RecenterButton(
+                onClick = { following = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = controlsHeight + 8.dp),
+            )
+        }
         if (countdown == null) {
             heartRate?.let {
                 HeartRatePill(it, onClick = onOpenOptions, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp))
@@ -393,13 +402,12 @@ private fun StartContent(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val left = countdown
-            if (left != null) {
+            if (countdown != null) {
                 StartCountdown(
-                    remaining = left,
-                    total = countdownTotal,
-                    title = "Starting ${selectedType.label}",
-                    onCancel = { countdown = null },
+                    remaining = countdown.remaining,
+                    total = countdown.total,
+                    title = "Starting ${countdown.type.label}",
+                    onCancel = onCancelCountdown,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 return@Column
@@ -423,7 +431,7 @@ private fun StartContent(
                         gear = gear,
                         selectedGear = selectedGear,
                         onGearSelected = onGearSelected,
-                        countdownSeconds = countdownTotal,
+                        countdownSeconds = settings.startCountdownSeconds,
                         onCountdownSelected = onCountdownSelected,
                         units = settings.units,
                         onMore = onOpenOptions,
@@ -536,6 +544,8 @@ private fun ActiveContent(
     val dataView = settings.trackDataView
     val collapsed = settings.trackStatsCollapsed && !dataView
     val mapBearing = bearing.takeIf { settings.rotateMap && !dataView }
+    // Dragging the map stops following the position until Recenter is tapped.
+    var following by rememberSaveable { mutableStateOf(true) }
 
     Box(Modifier.fillMaxSize()) {
         val fix = state.fix
@@ -545,7 +555,8 @@ private fun ActiveContent(
             bearing = mapBearing,
             points = state.points,
             style = settings.mapStyle,
-            followLatest = true,
+            followLatest = following,
+            onUserPan = { following = false },
             modifier = Modifier.fillMaxSize(),
             plannedRoute = state.route?.points.orEmpty(),
             edgeToEdge = true,
@@ -594,20 +605,22 @@ private fun ActiveContent(
             }
             if (settings.showSensorDetails && sensor != null) SensorDetailsOverlay(sensor)
         }
-        if (mapBearing != null) {
-            // Where north is, since the map no longer has it up.
-            Surface(
-                shape = CircleShape,
-                color = floatingColor(),
-                shadowElevation = 2.dp,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = controlsHeight + 8.dp),
-            ) {
-                Icon(
-                    Icons.Filled.Navigation,
-                    contentDescription = "North",
-                    modifier = Modifier.padding(8.dp).size(24.dp).rotate(-mapBearing),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = controlsHeight + 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!following && !dataView) RecenterButton(onClick = { following = true })
+            if (mapBearing != null) {
+                // Where north is, since the map no longer has it up.
+                Surface(shape = CircleShape, color = floatingColor(), shadowElevation = 2.dp) {
+                    Icon(
+                        Icons.Filled.Navigation,
+                        contentDescription = "North",
+                        modifier = Modifier.padding(8.dp).size(24.dp).rotate(-mapBearing),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
         Button(

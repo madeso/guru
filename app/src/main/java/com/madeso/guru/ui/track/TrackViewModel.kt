@@ -45,6 +45,15 @@ import kotlinx.coroutines.launch
 class TrackViewModel(private val app: GuruApplication, private val handle: SavedStateHandle) : ViewModel() {
     private val presets = app.container.startPresetRepository
 
+    /**
+     * Whether this is a new start screen rather than one restored with its saved state. Read before the
+     * selections below, since [SavedStateHandle.getStateFlow] stores their defaults.
+     */
+    private val freshStart = !handle.contains(KEY_TYPE)
+
+    /** Bumped on every choice made here, so restoring the last selection never overwrites a newer one. */
+    private var choices = 0
+
     val state: StateFlow<TrackingState> = app.container.trackingState.state
 
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
@@ -56,7 +65,8 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val sensorReadings: StateFlow<StartSensorReadings> = combine(
-        state.map { it is TrackingState.Idle }.distinctUntilChanged(),
+        // Also during a start countdown, so the tracking service takes this connection over.
+        state.map { it !is TrackingState.Active }.distinctUntilChanged(),
         // By name: a stored address change mustn't restart the connection that found it.
         settings.map { it.heartRateSensor }.distinctUntilChanged { a, b -> a?.name == b?.name },
     ) { idle, sensor -> idle to sensor }
@@ -131,6 +141,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
 
     fun selectInterval(id: Long?) {
         handle[KEY_INTERVAL] = id
+        rememberSelection()
     }
 
     /** Whether the goal came back with the saved state, rather than being loaded from settings. */
@@ -165,7 +176,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     private var gearRequest = 0
 
     init {
-        if (!handle.contains(KEY_GEAR)) loadDefaultGear(selectedType.value)
+        if (freshStart) restoreLastSelection()
         if (!goalRestored) {
             viewModelScope.launch {
                 val saved = app.container.settingsRepository.current().savedGoal
@@ -188,27 +199,66 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         }
     }
 
+    /**
+     * A new start screen (e.g. the app was reopened) shows the type, route, gear and interval chosen last time,
+     * rather than the defaults or a preset used before; without a kept selection, the default type's last gear.
+     */
+    private fun restoreLastSelection() {
+        val before = choices
+        viewModelScope.launch {
+            val last = StartPresets.decodeLast(app.container.settingsRepository.current().lastStartSelection)
+            // A preset, plan event or the user chose something meanwhile.
+            if (choices != before) return@launch
+            if (last == null) {
+                loadDefaultGear(selectedType.value, rememberResult = false)
+                return@launch
+            }
+            gearRequest++
+            handle[KEY_TYPE] = last.type
+            handle[KEY_ROUTE] = last.routeId
+            handle[KEY_GEAR] = last.gearIds.toLongArray()
+            handle[KEY_INTERVAL] = last.intervalId
+        }
+    }
+
+    /** Keeps the current choices for the next time the start screen is created. */
+    private fun rememberSelection() {
+        choices++
+        // A plan event's own interval goes with the event, so it isn't kept.
+        val intervalId = selectedIntervalId.value.takeIf { selectedPlanEventIds.value == null }
+        val text = StartPresets.encodeLast(
+            // Gear from the handle: selectedGear is derived and may not have caught up yet.
+            StartSelection(selectedType.value, selectedRouteId.value, handle.get<LongArray>(KEY_GEAR)?.toSet().orEmpty(), intervalId),
+        )
+        app.container.appScope.launch { app.container.settingsRepository.setLastStartSelection(text) }
+    }
+
     /** Selects [type] and preselects the gear used on the latest activity of that type. */
     fun selectType(type: ActivityType) {
         if (type == selectedType.value) return
         handle[KEY_TYPE] = type
+        rememberSelection()
         loadDefaultGear(type)
     }
 
     fun selectRoute(id: Long?) {
         handle[KEY_ROUTE] = id
+        rememberSelection()
     }
 
     fun setSelectedGear(ids: Set<Long>) {
         gearRequest++
         handle[KEY_GEAR] = ids.toLongArray()
+        rememberSelection()
     }
 
-    private fun loadDefaultGear(type: ActivityType) {
+    private fun loadDefaultGear(type: ActivityType, rememberResult: Boolean = true) {
         val request = ++gearRequest
         viewModelScope.launch {
             val ids = app.container.gearRepository.lastUsedFor(type)
-            if (request == gearRequest) handle[KEY_GEAR] = ids.toLongArray()
+            if (request != gearRequest) return@launch
+            handle[KEY_GEAR] = ids.toLongArray()
+            if (rememberResult) rememberSelection()
         }
     }
 
@@ -226,6 +276,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         }
         handle[KEY_INTERVAL] = event.intervalProgramId
         handle[KEY_PLAN_EVENT] = longArrayOf(request.ref.eventId, request.ref.occurrence.toLong())
+        rememberSelection()
         _message.value = planEventLabel(request.ref)?.let { "Using ${it.second}" }
     }
 
@@ -261,6 +312,7 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         handle[KEY_INTERVAL] = selection.intervalId
         handle[KEY_GOAL] = selection.goal?.let(ActivityGoals::encode).orEmpty()
         selection.countdownSeconds?.let { app.container.settingsRepository.setStartCountdownSeconds(it) }
+        rememberSelection()
         _message.value = buildList {
             add("Using ${preset.name}")
             addAll(resolved.warnings)
@@ -293,12 +345,33 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         val planEvent = selectedPlanEvent.value?.first
         // A goal is only for activities without an interval.
         val goal = selectedGoal.value.takeIf { intervalId == null }
-        TrackingService.start(app, selectedType.value, routeId, selectedGear.value.filter { it in available }, intervalId, planEvent, goal)
-        // A goal that isn't remembered is for this activity only.
-        if (goal != null && !settings.value.rememberGoal) handle[KEY_GOAL] = ""
-        // The occurrence is done now; the next activity starts unlinked.
-        if (planEvent != null) clearPlanEvent()
+        val countdown = settings.value.startCountdownSeconds
+        TrackingService.start(
+            app,
+            selectedType.value,
+            routeId,
+            selectedGear.value.filter { it in available },
+            intervalId,
+            planEvent,
+            goal,
+            countdown,
+        )
+        // Only once the activity really started: a cancelled countdown keeps the selections.
+        viewModelScope.launch {
+            var counting = false
+            val outcome = state.first { s ->
+                if (s is TrackingState.Countdown) counting = true
+                s is TrackingState.Active || (counting && s is TrackingState.Idle)
+            }
+            if (outcome !is TrackingState.Active) return@launch
+            // A goal that isn't remembered is for this activity only.
+            if (goal != null && !settings.value.rememberGoal) handle[KEY_GOAL] = ""
+            // The occurrence is done now; the next activity starts unlinked.
+            if (planEvent != null) clearPlanEvent()
+        }
     }
+
+    fun cancelCountdown() = TrackingService.cancelCountdown(app)
     fun setStartCountdownSeconds(value: Int) {
         viewModelScope.launch { app.container.settingsRepository.setStartCountdownSeconds(value) }
     }
