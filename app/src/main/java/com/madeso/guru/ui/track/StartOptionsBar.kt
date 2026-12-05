@@ -85,7 +85,7 @@ import com.madeso.guru.ui.plans.PlanEventChip
 
 /**
  * The compact start options on the Track screen: icons for the activity type, route, interval and chosen gear,
- * encouragement on or off, the countdown, and More for [StartOptionsScreen]. A chosen interval's colored bar is shown under the row.
+ * encouragement (a popup with on/off and how often), the countdown, and More for [StartOptionsScreen]. A chosen interval's colored bar is shown under the row.
  */
 @Composable
 fun StartOptionsBar(
@@ -106,8 +106,9 @@ fun StartOptionsBar(
     onGearSelected: (Set<Long>) -> Unit,
     countdownSeconds: Int,
     onCountdownSelected: (Int) -> Unit,
-    encouragement: Boolean,
-    onEncouragementChange: (Boolean) -> Unit,
+    /** For encouragement: whether it is on and how often. */
+    settings: AppSettings,
+    encouragement: EncouragementActions,
     units: UnitSystem,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
@@ -116,6 +117,7 @@ fun StartOptionsBar(
     var intervalMenu by remember { mutableStateOf(false) }
     var gearDialog by remember { mutableStateOf(false) }
     var countdownDialog by remember { mutableStateOf(false) }
+    var encouragementDialog by rememberSaveable { mutableStateOf(false) }
     var goalDialog by rememberSaveable { mutableStateOf(false) }
     val route = routes.firstOrNull { it.id == selectedRouteId }
     val chosenGear = gear.filter { it.gear.id in selectedGear }
@@ -180,13 +182,13 @@ fun StartOptionsBar(
                         }
                     }
                 }
-                if (encouragement) {
-                    FilledTonalIconButton(onClick = { onEncouragementChange(false) }) {
-                        Icon(Icons.Filled.Campaign, contentDescription = "Encouragement on. Turn off")
+                if (settings.encouragementEnabled) {
+                    FilledTonalIconButton(onClick = { encouragementDialog = true }) {
+                        Icon(Icons.Filled.Campaign, contentDescription = "Encouragement on. Change")
                     }
                 } else {
-                    IconButton(onClick = { onEncouragementChange(true) }) {
-                        Icon(Icons.Filled.Campaign, contentDescription = "Encouragement off. Turn on")
+                    IconButton(onClick = { encouragementDialog = true }) {
+                        Icon(Icons.Filled.Campaign, contentDescription = "Encouragement off. Change")
                     }
                 }
             }
@@ -233,6 +235,23 @@ fun StartOptionsBar(
                 onGearSelected(it)
                 gearDialog = false
             },
+        )
+    }
+    if (encouragementDialog) {
+        AlertDialog(
+            onDismissRequest = { encouragementDialog = false },
+            title = { Text("Encouragement") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EncouragementControls(settings, encouragement)
+                    Text(
+                        "What is said and the sound are set in Settings › Encouragement.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { encouragementDialog = false }) { Text("Done") } },
         )
     }
     if (countdownDialog) {
@@ -348,16 +367,7 @@ fun StartOptionsScreen(
             }
             GearPicker(gear, selectedGear, settings.units, onSelect = viewModel::setSelectedGear)
             CountdownOptions(selected = settings.startCountdownSeconds, onSelect = viewModel::setStartCountdownSeconds)
-            EncouragementOption(settings, onChange = viewModel::setEncouragementEnabled)
-            if (settings.encouragementEnabled) {
-                EncouragementFrequency(
-                    distanceMeters = settings.encouragementDistanceMeters,
-                    minutes = settings.encouragementMinutes,
-                    units = settings.units,
-                    onDistance = viewModel::setEncouragementDistanceMeters,
-                    onMinutes = viewModel::setEncouragementMinutes,
-                )
-            }
+            EncouragementControls(settings, viewModel.encouragementActions)
             val readings by viewModel.sensorReadings.collectAsStateWithLifecycle()
             SensorSection(readings, settings.units)
             if (settings.heartRateSensor != null) {
@@ -456,6 +466,30 @@ private fun InfoLine(icon: ImageVector, text: String, tint: Color) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         Spacer(Modifier.size(8.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Changes encouragement on the Track screen; it's the setting, so it carries over to later activities. */
+class EncouragementActions(
+    val onEnabled: (Boolean) -> Unit,
+    val onDistance: (Int) -> Unit,
+    val onMinutes: (Int) -> Unit,
+)
+
+/** Encouragement on or off, and how often while on; used in the start bar's popup and on Start options. */
+@Composable
+fun EncouragementControls(settings: AppSettings, actions: EncouragementActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        EncouragementOption(settings, onChange = actions.onEnabled)
+        if (settings.encouragementEnabled) {
+            EncouragementFrequency(
+                distanceMeters = settings.encouragementDistanceMeters,
+                minutes = settings.encouragementMinutes,
+                units = settings.units,
+                onDistance = actions.onDistance,
+                onMinutes = actions.onMinutes,
+            )
+        }
     }
 }
 

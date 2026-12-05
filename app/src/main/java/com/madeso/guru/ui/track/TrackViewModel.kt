@@ -388,6 +388,8 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         viewModelScope.launch { app.container.settingsRepository.setEncouragementEnabled(value) }
     }
 
+    val encouragementActions = EncouragementActions(::setEncouragementEnabled, ::setEncouragementDistanceMeters, ::setEncouragementMinutes)
+
     fun setEncouragementDistanceMeters(value: Int) {
         viewModelScope.launch { app.container.settingsRepository.setEncouragementDistanceMeters(value) }
     }
