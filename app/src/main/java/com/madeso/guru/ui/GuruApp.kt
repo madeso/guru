@@ -74,6 +74,7 @@ import com.madeso.guru.ui.health.HealthSharingScreen
 import com.madeso.guru.ui.health.HealthImportScreen
 import com.madeso.guru.ui.health.HealthImportViewModel
 import com.madeso.guru.ui.routes.RoutePlannerScreen
+import com.madeso.guru.ui.routes.RouteMapScreen
 import com.madeso.guru.ui.routes.RoutePreviewScreen
 import com.madeso.guru.ui.routes.RoutePreviewViewModel
 import com.madeso.guru.ui.routes.RoutePlannerViewModel
@@ -187,6 +188,7 @@ object Routes {
     const val ACTIVITY_EXPORT = "activity/{${ActivityExportViewModel.ARG_ID}}/export"
     const val ACTIVITY_IMPORT = "activity-import"
     const val ROUTE_PREVIEW = "route-preview/{${RoutePreviewViewModel.ARG_ID}}"
+    const val ROUTE_MAP = "route-preview/{${RoutePreviewViewModel.ARG_ID}}/map"
     const val ACTIVITY_TYPE_PICKER = "activity-type?selected={selected}"
     const val ARG_SELECTED_TYPE = "selected"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
@@ -207,6 +209,7 @@ object Routes {
     fun editTrack(id: Long) = "activity/$id/track"
     fun exportActivity(id: Long) = "activity/$id/export"
     fun routePreview(id: Long) = "route-preview/$id"
+    fun routeMap(id: Long) = "route-preview/$id/map"
     fun editInterval(id: Long = 0, hidden: Boolean = false, name: String? = null) =
         "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id&${IntervalEditorViewModel.ARG_HIDDEN}=$hidden" +
             (name?.let { "&${IntervalEditorViewModel.ARG_NAME}=${Uri.encode(it)}" } ?: "")
@@ -305,7 +308,7 @@ fun GuruApp(
         // The fullscreen map draws under the system bars and handles the insets itself.
         // Track draws its map behind the status bar too, but stays above the bottom bar.
         val navHostModifier = when (currentDestination?.route) {
-            Routes.ACTIVITY_MAP -> Modifier
+            Routes.ACTIVITY_MAP, Routes.ROUTE_MAP -> Modifier
             Routes.TRACK -> PaddingValues(bottom = padding.calculateBottomPadding()).let {
                 Modifier.padding(it).consumeWindowInsets(it)
             }
@@ -700,7 +703,14 @@ fun GuruApp(
                     onBack = { navController.popBackStack() },
                     onEdit = { navController.navigate(Routes.planner(routeId)) },
                     onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
+                    onOpenMap = { navController.navigate(Routes.routeMap(routeId)) },
                 )
+            }
+            composable(
+                Routes.ROUTE_MAP,
+                arguments = listOf(navArgument(RoutePreviewViewModel.ARG_ID) { type = NavType.LongType }),
+            ) {
+                RouteMapScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 Routes.ACTIVITY_MAP,

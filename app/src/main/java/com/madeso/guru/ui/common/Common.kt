@@ -107,3 +107,8 @@ private val dateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyl
 
 fun formatDateTime(epochMs: Long): String =
     dateTimeFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
+
+private val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+
+fun formatDate(epochMs: Long): String =
+    dateFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))

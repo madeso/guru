@@ -1,6 +1,25 @@
 package com.madeso.guru.ui.routes
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import com.madeso.guru.ui.map.MapShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.FontWeight
+import com.madeso.guru.domain.UnitSystem
+import com.madeso.guru.domain.RouteDetails
+import com.madeso.guru.domain.RouteRun
+import com.madeso.guru.ui.common.formatDate
+import com.madeso.guru.ui.common.icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +70,7 @@ fun RoutePreviewScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onOpenActivity: (Long) -> Unit,
+    onOpenMap: () -> Unit,
     viewModel: RoutePreviewViewModel = viewModel(factory = RoutePreviewViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -97,46 +117,41 @@ fun RoutePreviewScreen(
             return@Scaffold
         }
         Column(
-            Modifier.padding(padding).fillMaxSize().padding(16.dp),
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(vertical = 12.dp)) {
-                    StatRow(
-                        listOf(
-                            Stat("Distance", Formatters.distance(preview.route.distanceMeters, settings.units)),
-                            Stat("Segments", preview.segmentCount.toString()),
-                        ),
+            Box(Modifier.fillMaxWidth().height(280.dp)) {
+                RouteMap(
+                    points = emptyList(),
+                    style = settings.mapStyle,
+                    followLatest = false,
+                    modifier = Modifier.fillMaxSize(),
+                    plannedRoute = preview.route.points,
+                    interactive = false,
+                    // Refits the map when the route was edited.
+                    fitRequest = preview.route.points.hashCode(),
+                )
+                // Covers the map so drags scroll the page and a tap opens the fullscreen map.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clip(MapShape)
+                        .clickable(onClickLabel = "Open map", onClick = onOpenMap),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.OpenInFull,
+                        contentDescription = "Open map",
+                        modifier = Modifier.padding(8.dp).size(20.dp),
                     )
                 }
             }
-            val last = followed.firstOrNull()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (last == null) {
-                        "Not followed yet"
-                    } else {
-                        "Followed ${plural(followed.size, "time", "times")} • last ${formatDateTime(last.startTime)}"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (last != null) TextButton(onClick = { onOpenActivity(last.id) }) { Text("Open last") }
-            }
-            Text(
-                "Last changed ${formatDateTime(preview.entity.updatedAt)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            RouteMap(
-                points = emptyList(),
-                style = settings.mapStyle,
-                followLatest = false,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                plannedRoute = preview.route.points,
-                // Refits the map when the route was edited.
-                fitRequest = preview.route.points.hashCode(),
-            )
+            ShapeCard(preview, settings.units)
+            FollowedCard(followed, settings.units, onOpenActivity)
         }
     }
 
@@ -156,3 +171,127 @@ fun RoutePreviewScreen(
         )
     }
 }
+
+@Composable
+private fun DetailCard(title: String, content: @Composable () -> Unit) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Length, shape and extent of the route, and how it was entered in the planner. */
+@Composable
+private fun ShapeCard(preview: RoutePreview, units: UnitSystem) {
+    val shape = preview.shape
+    fun distance(meters: Double) = Formatters.distance(meters, units)
+    DetailCard("Route") {
+        StatRow(
+            listOf(
+                Stat("Distance", distance(shape.distanceMeters)),
+                Stat("Shape", if (shape.isLoop) "Loop" else "One way"),
+                Stat("Segments", shape.segments.sumOf { it.count }.toString()),
+            ),
+        )
+        DetailLine("Start to end", distance(shape.startToEndMeters))
+        DetailLine("Farthest from start", distance(shape.farthestFromStartMeters))
+        DetailLine("Area", "${distance(shape.widthMeters)} × ${distance(shape.heightMeters)}")
+        DetailLine("Points", shape.pointCount.toString())
+        DetailLine("Last changed", formatDateTime(preview.entity.updatedAt))
+        if (shape.segments.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            Text("How it was made", style = MaterialTheme.typography.labelLarge)
+            for (segment in shape.segments) {
+                DetailLine(
+                    "${segment.label} (${plural(segment.count, "segment", "segments")})",
+                    distance(segment.distanceMeters),
+                )
+            }
+        }
+    }
+}
+
+/** Statistics over the activities that followed the route, and the most recent of them. */
+@Composable
+private fun FollowedCard(runs: List<RouteRun>, units: UnitSystem, onOpenActivity: (Long) -> Unit) {
+    val stats = remember(runs) { RouteDetails.runStats(runs) }
+    DetailCard("Followed") {
+        if (stats == null) {
+            Text(
+                "Not followed yet. Pick this route when starting an activity to follow it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@DetailCard
+        }
+        StatRow(
+            listOf(
+                Stat("Times", stats.count.toString()),
+                Stat("Fastest", Formatters.duration(stats.fastest.durationMs)),
+                Stat("Average", Formatters.duration(stats.averageDurationMs)),
+            ),
+        )
+        fun pace(run: RouteRun) = Formatters.paceOrSpeed(run.type, run.durationMs, run.distanceMeters, units)
+        DetailLine("Fastest", "${pace(stats.fastest)} • ${formatDate(stats.fastest.startTime)}")
+        DetailLine("Slowest", "${Formatters.duration(stats.slowest.durationMs)} • ${formatDate(stats.slowest.startTime)}")
+        DetailLine("Total distance", Formatters.distance(stats.totalDistanceMeters, units))
+        DetailLine("Total time", Formatters.totalDuration(stats.totalDurationMs))
+        DetailLine("First followed", formatDate(stats.first.startTime))
+        DetailLine("Last followed", formatDate(stats.last.startTime))
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        var showAll by rememberSaveable { mutableStateOf(false) }
+        val shown = if (showAll) runs else runs.take(RECENT_RUNS)
+        Text(if (showAll) "All activities" else "Recent activities", style = MaterialTheme.typography.labelLarge)
+        for (run in shown) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpenActivity(run.id) }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(run.type.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text(formatDateTime(run.startTime), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        run.type.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        Formatters.duration(run.durationMs),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (run.id == stats.fastest.id) FontWeight.Bold else null,
+                    )
+                    Text(
+                        pace(run),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (runs.size > RECENT_RUNS) {
+            TextButton(onClick = { showAll = !showAll }) {
+                Text(if (showAll) "Show fewer" else "Show all ${runs.size}")
+            }
+        }
+    }
+}
+
+private const val RECENT_RUNS = 5
