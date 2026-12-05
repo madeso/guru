@@ -1,5 +1,8 @@
 package com.madeso.guru.data.settings
 
+import com.madeso.guru.domain.AlertSound
+import com.madeso.guru.domain.SoundKind
+import com.madeso.guru.domain.SoundUse
 import com.madeso.guru.domain.ActivityMerge
 import com.madeso.guru.domain.ExistingMatch
 import android.content.Context
@@ -144,13 +147,12 @@ data class AppSettings(
     /** When an interval moves to the next section: speak its prompt, and/or play a short sound. */
     val intervalVoice: Boolean = true,
     val intervalSound: Boolean = true,
-    /** What [intervalSound] plays: a notification sound ([intervalNotificationSound], null = the phone's default) or a melody. */
-    val intervalSoundKind: com.madeso.guru.domain.IntervalSoundKind = com.madeso.guru.domain.IntervalSoundKind.NOTIFICATION,
-    val intervalNotificationSound: String? = null,
-    /** The [com.madeso.guru.domain.Song] id played at each new section, built-in or one of [intervalSongs]. */
-    val intervalMelody: String = com.madeso.guru.domain.Songs.DEFAULT_ID,
-    /** The user's own melodies. */
-    val intervalSongs: List<com.madeso.guru.domain.Song> = emptyList(),
+    /** What [intervalSound], [goalSound] and [encouragementSound] play; see [alertSound]. */
+    val intervalAlert: AlertSound = AlertSound(SoundKind.NOTIFICATION),
+    val goalAlert: AlertSound = AlertSound(SoundKind.BEEP),
+    val encouragementAlert: AlertSound = AlertSound(SoundKind.BEEP),
+    /** The user's own melodies, which every [SoundUse] can play. */
+    val songs: List<com.madeso.guru.domain.Song> = emptyList(),
     /** What is said when a section starts; see [Speech.render]. */
     val intervalSpeech: List<SpeechPart> = Speech.DEFAULT_PATTERN,
     /** The wording of spoken values, such as "heart rate {min} to {max}". */
@@ -214,6 +216,20 @@ data class AppSettings(
     val routingServerUrl: String = ServerUrls.DEFAULT_ROUTING_URL,
     val healthConnect: HealthConnectSettings = HealthConnectSettings(),
 ) {
+    /** The sound chosen for [use]. */
+    fun alertSound(use: SoundUse): AlertSound = when (use) {
+        SoundUse.INTERVAL -> intervalAlert
+        SoundUse.GOAL -> goalAlert
+        SoundUse.ENCOURAGEMENT -> encouragementAlert
+    }
+
+    /** Whether [use] plays its sound at all. */
+    fun soundOn(use: SoundUse): Boolean = when (use) {
+        SoundUse.INTERVAL -> intervalSound
+        SoundUse.GOAL -> goalSound
+        SoundUse.ENCOURAGEMENT -> encouragementSound
+    }
+
     fun profile(currentYear: Int = Year.now().value): BodyProfile = BodyProfile(
         weightKg = weightKg ?: BodyProfile.DEFAULT_WEIGHT_KG,
         age = birthYear?.let { currentYear - it }?.takeIf { it in 1..120 },
@@ -274,6 +290,12 @@ class SettingsRepository(context: Context) {
         val INTERVAL_SOUND_KIND = stringPreferencesKey("interval_sound_kind")
         val INTERVAL_NOTIFICATION_SOUND = stringPreferencesKey("interval_notification_sound")
         val INTERVAL_MELODY = stringPreferencesKey("interval_melody")
+        val GOAL_SOUND_KIND = stringPreferencesKey("goal_sound_kind")
+        val GOAL_NOTIFICATION_SOUND = stringPreferencesKey("goal_notification_sound")
+        val GOAL_MELODY = stringPreferencesKey("goal_melody")
+        val ENCOURAGEMENT_SOUND_KIND = stringPreferencesKey("encouragement_sound_kind")
+        val ENCOURAGEMENT_NOTIFICATION_SOUND = stringPreferencesKey("encouragement_notification_sound")
+        val ENCOURAGEMENT_MELODY = stringPreferencesKey("encouragement_melody")
         val INTERVAL_SONGS = stringPreferencesKey("interval_songs")
         val INTERVAL_SPEECH = stringPreferencesKey("interval_speech_pattern")
         val SPEECH_PHRASES = stringPreferencesKey("speech_phrases")
@@ -385,10 +407,10 @@ class SettingsRepository(context: Context) {
             ),
             intervalVoice = prefs[Keys.INTERVAL_VOICE] ?: defaults.intervalVoice,
             intervalSound = prefs[Keys.INTERVAL_SOUND] ?: defaults.intervalSound,
-            intervalSoundKind = prefs[Keys.INTERVAL_SOUND_KIND].toEnum(defaults.intervalSoundKind),
-            intervalNotificationSound = prefs[Keys.INTERVAL_NOTIFICATION_SOUND],
-            intervalMelody = prefs[Keys.INTERVAL_MELODY] ?: defaults.intervalMelody,
-            intervalSongs = com.madeso.guru.domain.Songs.decode(prefs[Keys.INTERVAL_SONGS]),
+            intervalAlert = readSound(prefs, SoundUse.INTERVAL, defaults.intervalAlert),
+            goalAlert = readSound(prefs, SoundUse.GOAL, defaults.goalAlert),
+            encouragementAlert = readSound(prefs, SoundUse.ENCOURAGEMENT, defaults.encouragementAlert),
+            songs = com.madeso.guru.domain.Songs.decode(prefs[Keys.INTERVAL_SONGS]),
             intervalSpeech = Speech.decode(prefs[Keys.INTERVAL_SPEECH]),
             speechPhrases = Speech.decodePhrases(prefs[Keys.SPEECH_PHRASES]),
             speechSample = Speech.decodeSample(prefs[Keys.SPEECH_SAMPLE]),
@@ -484,13 +506,45 @@ class SettingsRepository(context: Context) {
     suspend fun setGhostMode(value: GhostMode) = dataStore.edit { it[Keys.GHOST_MODE] = value.name }
     suspend fun setIntervalVoice(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_VOICE] = value }
     suspend fun setIntervalSound(value: Boolean) = dataStore.edit { it[Keys.INTERVAL_SOUND] = value }
-    suspend fun setIntervalSoundKind(value: com.madeso.guru.domain.IntervalSoundKind) = dataStore.edit { it[Keys.INTERVAL_SOUND_KIND] = value.name }
+
+    /** The keys holding one [SoundUse]'s [AlertSound]. */
+    private class SoundKeys(
+        val kind: Preferences.Key<String>,
+        val notification: Preferences.Key<String>,
+        val melody: Preferences.Key<String>,
+    )
+
+    private fun soundKeys(use: SoundUse) = when (use) {
+        SoundUse.INTERVAL -> SoundKeys(Keys.INTERVAL_SOUND_KIND, Keys.INTERVAL_NOTIFICATION_SOUND, Keys.INTERVAL_MELODY)
+        SoundUse.GOAL -> SoundKeys(Keys.GOAL_SOUND_KIND, Keys.GOAL_NOTIFICATION_SOUND, Keys.GOAL_MELODY)
+        SoundUse.ENCOURAGEMENT -> SoundKeys(Keys.ENCOURAGEMENT_SOUND_KIND, Keys.ENCOURAGEMENT_NOTIFICATION_SOUND, Keys.ENCOURAGEMENT_MELODY)
+    }
+
+    private fun readSound(prefs: Preferences, use: SoundUse, default: AlertSound): AlertSound {
+        val keys = soundKeys(use)
+        return AlertSound(
+            kind = prefs[keys.kind].toEnum(default.kind),
+            notificationSound = prefs[keys.notification],
+            melody = prefs[keys.melody] ?: default.melody,
+        )
+    }
+
+    /** Turns [use]'s sound on or off. */
+    suspend fun setSoundOn(use: SoundUse, value: Boolean) = when (use) {
+        SoundUse.INTERVAL -> setIntervalSound(value)
+        SoundUse.GOAL -> setGoalSound(value)
+        SoundUse.ENCOURAGEMENT -> setEncouragementSound(value)
+    }
+
+    suspend fun setSoundKind(use: SoundUse, value: SoundKind) = dataStore.edit { it[soundKeys(use).kind] = value.name }
 
     /** Null is the phone's default notification sound. */
-    suspend fun setIntervalNotificationSound(uri: String?) = dataStore.edit {
-        if (uri == null) it.remove(Keys.INTERVAL_NOTIFICATION_SOUND) else it[Keys.INTERVAL_NOTIFICATION_SOUND] = uri
+    suspend fun setNotificationSound(use: SoundUse, uri: String?) = dataStore.edit {
+        val key = soundKeys(use).notification
+        if (uri == null) it.remove(key) else it[key] = uri
     }
-    suspend fun setIntervalMelody(id: String) = dataStore.edit { it[Keys.INTERVAL_MELODY] = id }
+
+    suspend fun setMelody(use: SoundUse, id: String) = dataStore.edit { it[soundKeys(use).melody] = id }
 
     /** Adds or replaces (by id) one of the user's melodies. */
     suspend fun saveSong(song: com.madeso.guru.domain.Song) = dataStore.edit {
@@ -499,11 +553,14 @@ class SettingsRepository(context: Context) {
         it[Keys.INTERVAL_SONGS] = com.madeso.guru.domain.Songs.encode(updated)
     }
 
-    /** Deletes one of the user's melodies; if it was chosen, the default melody is used again. */
+    /** Deletes one of the user's melodies; wherever it was chosen, the default melody is used again. */
     suspend fun deleteSong(id: String) = dataStore.edit {
         val songs = com.madeso.guru.domain.Songs.decode(it[Keys.INTERVAL_SONGS]).filterNot { s -> s.id == id }
         it[Keys.INTERVAL_SONGS] = com.madeso.guru.domain.Songs.encode(songs)
-        if (it[Keys.INTERVAL_MELODY] == id) it.remove(Keys.INTERVAL_MELODY)
+        for (use in SoundUse.entries) {
+            val key = soundKeys(use).melody
+            if (it[key] == id) it.remove(key)
+        }
     }
     suspend fun setEncouragementEnabled(value: Boolean) = dataStore.edit { it[Keys.ENCOURAGEMENT] = value }
     suspend fun setEncouragementDistanceMeters(value: Int) = dataStore.edit { it[Keys.ENCOURAGEMENT_DISTANCE] = value.coerceAtLeast(0) }

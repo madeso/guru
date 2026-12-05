@@ -1,5 +1,7 @@
 package com.madeso.guru.ui.settings
 
+import com.madeso.guru.domain.SoundUse
+import com.madeso.guru.ui.sound.SoundChoiceItem
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,7 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 
 /** What happens when the goal set on the start screen is reached, and whether it is filled in again next time. */
 @Composable
-internal fun GoalSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+internal fun GoalSettings(settings: AppSettings, viewModel: SettingsViewModel, onOpenSound: () -> Unit = {}) {
     Description(
         "A goal is a time and/or distance, optionally with heart rate and pace or speed ranges, set on the Track " +
             "screen for an activity without an interval. The goal is reached when every time and distance set is.",
@@ -57,7 +59,10 @@ internal fun GoalSettings(settings: AppSettings, viewModel: SettingsViewModel) {
             }
         },
     )
-    SwitchSetting("Play a sound", settings.goalSound, onCheckedChange = viewModel::setGoalSound, test = TestKind.SOUND to Sounds::beep)
+    SwitchSetting("Play a sound", settings.goalSound, onCheckedChange = viewModel::setGoalSound, test = TestKind.SOUND to {
+        Sounds.play(context, settings, SoundUse.GOAL)
+    })
+    SoundChoiceItem(settings, SoundUse.GOAL, onOpenSound)
     SwitchSetting("Speak", settings.goalVoice, viewModel::setGoalVoice)
     if (settings.goalVoice) {
         val speaker = rememberSpeaker()

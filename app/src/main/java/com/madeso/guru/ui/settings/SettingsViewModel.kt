@@ -1,5 +1,7 @@
 package com.madeso.guru.ui.settings
 
+import com.madeso.guru.domain.SoundKind
+import com.madeso.guru.domain.SoundUse
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -68,14 +70,15 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setWeatherEnabled(value: Boolean) = update { repo.setWeatherEnabled(value) }
     fun setIntervalVoice(value: Boolean) = update { repo.setIntervalVoice(value) }
     fun setIntervalSound(value: Boolean) = update { repo.setIntervalSound(value) }
-    fun setIntervalSoundKind(value: com.madeso.guru.domain.IntervalSoundKind) = update { repo.setIntervalSoundKind(value) }
-    fun setIntervalNotificationSound(uri: String?) = update { repo.setIntervalNotificationSound(uri) }
-    fun setIntervalMelody(id: String) = update { repo.setIntervalMelody(id) }
+    fun setSoundOn(use: SoundUse, value: Boolean) = update { repo.setSoundOn(use, value) }
+    fun setSoundKind(use: SoundUse, value: SoundKind) = update { repo.setSoundKind(use, value) }
+    fun setNotificationSound(use: SoundUse, uri: String?) = update { repo.setNotificationSound(use, uri) }
+    fun setMelody(use: SoundUse, id: String) = update { repo.setMelody(use, id) }
     fun deleteSong(id: String) = update { repo.deleteSong(id) }
 
     /** Saves a random melody as a new one of the user's and returns its id. */
     fun addRandomSong(): String {
-        val id = com.madeso.guru.domain.Songs.newId(settings.value.intervalSongs)
+        val id = com.madeso.guru.domain.Songs.newId(settings.value.songs)
         val song = com.madeso.guru.domain.Songs.random(kotlin.random.Random.Default, id, "Random ${id.removePrefix(com.madeso.guru.domain.Songs.CUSTOM_PREFIX)}")
         update { repo.saveSong(song) }
         return id

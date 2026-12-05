@@ -13,7 +13,9 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.madeso.guru.data.settings.AppSettings
-import com.madeso.guru.domain.IntervalSoundKind
+import com.madeso.guru.domain.AlertSound
+import com.madeso.guru.domain.SoundKind
+import com.madeso.guru.domain.SoundUse
 import com.madeso.guru.domain.Song
 import com.madeso.guru.domain.Songs
 import com.madeso.guru.domain.Synth
@@ -41,7 +43,7 @@ object Sounds {
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
-    /** The short beep used for goals and encouragement. */
+    /** A short beep, [SoundKind.BEEP]. */
     fun beep() {
         runCatching {
             val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, BEEP_VOLUME)
@@ -50,10 +52,16 @@ object Sounds {
         }.onFailure { Log.w(TAG, "Beep failed", it) }
     }
 
-    /** The sound at each new interval section, as the interval sound settings say. */
-    fun playIntervalSound(context: Context, settings: AppSettings) = when (settings.intervalSoundKind) {
-        IntervalSoundKind.NOTIFICATION -> playNotificationSound(context, settings.intervalNotificationSound)
-        IntervalSoundKind.MELODY -> playSong(Songs.find(settings.intervalMelody, settings.intervalSongs) ?: Songs.BUILT_IN.first())
+    /** [use]'s sound, as its sound settings say (whether it is on is up to the caller). */
+    fun play(context: Context, settings: AppSettings, use: SoundUse) = play(context, settings.alertSound(use), settings.songs)
+
+    fun play(context: Context, sound: AlertSound, songs: List<Song>) = when (sound.kind) {
+        SoundKind.BEEP -> {
+            stop()
+            beep()
+        }
+        SoundKind.NOTIFICATION -> playNotificationSound(context, sound.notificationSound)
+        SoundKind.MELODY -> playSong(Songs.find(sound.melody, songs) ?: Songs.BUILT_IN.first())
     }
 
     /** Plays a notification sound; null [uri] is the phone's default one. */

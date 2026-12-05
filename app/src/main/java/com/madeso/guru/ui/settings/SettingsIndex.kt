@@ -13,6 +13,7 @@ sealed interface SettingsTarget {
     data object Presets : SettingsTarget
     data object HealthConnect : SettingsTarget
     data object ErrorLog : SettingsTarget
+    data object Melodies : SettingsTarget
 }
 
 /**
@@ -100,7 +101,7 @@ internal object SettingsIndex {
             s("Text to test", "tts", "speak", "test"),
             s("Speak at each new section", "intervals", "tts"),
             s("Play a sound at each new section", "intervals", "beep", "test"),
-            s("Interval sound", "melody", "notification sound", "synth", "piano roll", "tune", "music", "random melody"),
+            s("Interval sound", "melody", "notification sound", "beep", "tune", "music"),
             s("What is said", "pattern", "intervals", "announcement"),
             s("Preview data", "example", "sample", "preview"),
             s("Wording", "phrases", "values", "units", "translate", "language"),
@@ -109,6 +110,7 @@ internal object SettingsIndex {
             SettingsSection.GOALS, "Training",
             s("Show a notification", "goal reached"),
             s("Play a sound", "goal reached", "beep"),
+            s("Goal sound", "melody", "notification sound", "beep", "tune", "music"),
             s("Speak", "goal reached", "tts", "what is said"),
             s("Then", "goal reached", "keep tracking", "pause", "complete"),
             s("Remember the last goal", "target", "next time"),
@@ -119,9 +121,11 @@ internal object SettingsIndex {
             s("Every distance", "kilometer", "mile", "split", "lap"),
             s("Every time", "minutes"),
             s("Play a sound", "beep"),
+            s("Encouragement sound", "melody", "notification sound", "beep", "tune", "music"),
             s("Speak", "tts", "what is said", "text", "placeholders"),
             keywords = listOf("encouragement", "voice", "feedback", "announce", "pace", "split", "lap"),
         ) + listOf(
+            screen("Melodies", "Training", SettingsTarget.Melodies, "melody", "song", "synth", "piano roll", "tune", "music", "random melody", "sound"),
             screen("Training plans", "Training", SettingsTarget.Plans, "plan", "5k", "weeks", "schedule"),
             screen("Start presets", "Training", SettingsTarget.Presets, "preset", "quick start"),
             screen("Health Connect", "Sharing and data", SettingsTarget.HealthConnect, "sync", "import", "export", "google", "fitbit", "sync history", "duplicate", "merge", "potential duplicate", "already in guru"),

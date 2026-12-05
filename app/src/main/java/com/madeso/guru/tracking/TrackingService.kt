@@ -1,5 +1,6 @@
 package com.madeso.guru.tracking
 
+import com.madeso.guru.domain.SoundUse
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -715,7 +716,7 @@ class TrackingService : LifecycleService() {
             }
             val s = holder.value as? TrackingState.Active ?: return@launch
             holder.value = s.copy(goal = s.goal?.copy(reached = true))
-            if (settings.goalSound) beep()
+            if (settings.goalSound) Sounds.play(this@TrackingService, settings, SoundUse.GOAL)
             val spoken = settings.goalVoice && settings.goalSpeech.isNotBlank()
             if (spoken) speak(settings.goalSpeech, settings)
             if (settings.goalNotify) AlertNotifications.showGoal(this@TrackingService, summary(s), goal, settings.goalAction)
@@ -752,7 +753,7 @@ class TrackingService : LifecycleService() {
                 val elapsed = s.elapsedMs()
                 if (!schedule.due(elapsed, s.distanceMeters)) continue
                 val (lapMs, lapMeters) = schedule.lap(elapsed, s.distanceMeters)
-                if (settings.encouragementSound) beep()
+                if (settings.encouragementSound) Sounds.play(this@TrackingService, settings, SoundUse.ENCOURAGEMENT)
                 if (settings.encouragementVoice) {
                     val stats = EncouragementStats(
                         activity = s.type.label,
@@ -805,7 +806,7 @@ class TrackingService : LifecycleService() {
 
     /** A short sound and/or the announcement pattern for section [index], as the interval settings say. */
     private fun announce(plan: IntervalPlan, index: Int, settings: AppSettings) {
-        if (settings.intervalSound) Sounds.playIntervalSound(this, settings)
+        if (settings.intervalSound) Sounds.play(this, settings, SoundUse.INTERVAL)
         val section = plan.sections.getOrNull(index) ?: return
         val text = Speech.render(
             settings.intervalSpeech,
@@ -816,15 +817,13 @@ class TrackingService : LifecycleService() {
     }
 
     private fun announceDone(settings: AppSettings) {
-        if (settings.intervalSound) Sounds.playIntervalSound(this, settings)
+        if (settings.intervalSound) Sounds.play(this, settings, SoundUse.INTERVAL)
         if (settings.intervalVoice) speak(settings.speechPhrases[com.madeso.guru.domain.SpeechPhrase.DONE], settings)
     }
 
     private fun speak(text: String, settings: AppSettings) {
         speaker?.speak(text, settings.speechRate, settings.speechPitch)
     }
-
-    private fun beep() = Sounds.beep()
 
     private fun summary(state: TrackingState.Active) =
         AlertNotifications.Summary(state.type.label, state.distanceMeters, state.elapsedMs(), units)

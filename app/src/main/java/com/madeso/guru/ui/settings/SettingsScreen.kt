@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.LibraryMusic
 import com.madeso.guru.domain.Encouragement
 import com.madeso.guru.tracking.AlertNotifications
 import com.madeso.guru.ui.common.TestIconButton
@@ -167,6 +168,7 @@ fun SettingsScreen(
     onOpenPlans: () -> Unit,
     onOpenHealthConnect: () -> Unit,
     onOpenTroubleshooting: () -> Unit,
+    onOpenMelodies: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -184,6 +186,7 @@ fun SettingsScreen(
         SettingsTarget.Presets -> onOpenPresets()
         SettingsTarget.HealthConnect -> onOpenHealthConnect()
         SettingsTarget.ErrorLog -> onOpenTroubleshooting()
+        SettingsTarget.Melodies -> onOpenMelodies()
     }
 
     Scaffold(topBar = { TitleTopBar("Settings") }) { padding ->
@@ -309,6 +312,16 @@ fun SettingsScreen(
                     "Off; spoken feedback every so far or so long"
                 },
             ) { onOpenSection(SettingsSection.ENCOURAGEMENT) }
+            SettingsEntry(
+                Icons.Filled.LibraryMusic,
+                "Melodies",
+                if (settings.songs.isEmpty()) {
+                    "${com.madeso.guru.domain.Songs.BUILT_IN.size} built in; make your own"
+                } else {
+                    "${settings.songs.size} of your own, ${com.madeso.guru.domain.Songs.BUILT_IN.size} built in"
+                },
+                onOpenMelodies,
+            )
             SettingsEntry(Icons.AutoMirrored.Filled.EventNote, "Training plans", "Weeks of workouts, such as a beginner 5K", onOpenPlans)
             SettingsEntry(Icons.Filled.PlayCircle, "Start presets", "Activity type, route and gear to start with", onOpenPresets)
 
@@ -368,7 +381,7 @@ fun SettingsSectionScreen(
     onBack: () -> Unit,
     onOpenMapProviders: () -> Unit,
     onOpenOfflineMaps: () -> Unit,
-    onOpenIntervalSound: () -> Unit = {},
+    onOpenSound: (com.madeso.guru.domain.SoundUse) -> Unit = {},
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -387,9 +400,9 @@ fun SettingsSectionScreen(
                 SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
                 SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel)
                 SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
-                SettingsSection.VOICE -> VoiceSettings(settings, viewModel, onOpenIntervalSound)
-                SettingsSection.GOALS -> GoalSettings(settings, viewModel)
-                SettingsSection.ENCOURAGEMENT -> EncouragementSettings(settings, viewModel)
+                SettingsSection.VOICE -> VoiceSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.INTERVAL) }
+                SettingsSection.GOALS -> GoalSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.GOAL) }
+                SettingsSection.ENCOURAGEMENT -> EncouragementSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.ENCOURAGEMENT) }
                 SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
             }
         }

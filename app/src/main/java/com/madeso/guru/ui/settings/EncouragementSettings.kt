@@ -1,5 +1,8 @@
 package com.madeso.guru.ui.settings
 
+import androidx.compose.ui.platform.LocalContext
+import com.madeso.guru.domain.SoundUse
+import com.madeso.guru.ui.sound.SoundChoiceItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,14 +37,14 @@ import com.madeso.guru.ui.common.TestKind
 /** Encouragement while tracking: how often, a sound and/or what is said. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EncouragementSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+internal fun EncouragementSettings(settings: AppSettings, viewModel: SettingsViewModel, onOpenSound: () -> Unit = {}) {
     val units = settings.units
     SwitchSetting("Encourage me while tracking", settings.encouragementEnabled, viewModel::setEncouragementEnabled)
     Description(
         "While tracking, Guru speaks how it's going and/or plays a sound every so far and every so long. Paused " +
-            "time doesn't count. It's said after an interval announcement, not over it.",
+            "time doesn't count. It's said after an interval announcement, not over it. It can also be turned on " +
+            "and off on the Track screen and by start presets, so the settings below are kept while it's off.",
     )
-    if (!settings.encouragementEnabled) return
 
     SectionTitle("How often")
     EncouragementFrequency(
@@ -54,7 +57,11 @@ internal fun EncouragementSettings(settings: AppSettings, viewModel: SettingsVie
 
     HorizontalDivider()
     SectionTitle("What happens")
-    SwitchSetting("Play a sound", settings.encouragementSound, onCheckedChange = viewModel::setEncouragementSound, test = TestKind.SOUND to Sounds::beep)
+    val context = LocalContext.current
+    SwitchSetting("Play a sound", settings.encouragementSound, onCheckedChange = viewModel::setEncouragementSound, test = TestKind.SOUND to {
+        Sounds.play(context, settings, SoundUse.ENCOURAGEMENT)
+    })
+    SoundChoiceItem(settings, SoundUse.ENCOURAGEMENT, onOpenSound)
     SwitchSetting("Speak", settings.encouragementVoice, viewModel::setEncouragementVoice)
     if (!settings.encouragementVoice) return
 

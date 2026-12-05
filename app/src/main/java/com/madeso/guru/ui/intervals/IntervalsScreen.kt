@@ -101,11 +101,11 @@ fun IntervalsScreen(
                         }
                         val context = androidx.compose.ui.platform.LocalContext.current
                         SwitchRow("Play a sound at each new section", settings.intervalSound, viewModel::setSound) {
-                            com.madeso.guru.sound.Sounds.playIntervalSound(context, settings)
+                            com.madeso.guru.sound.Sounds.play(context, settings, com.madeso.guru.domain.SoundUse.INTERVAL)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                com.madeso.guru.ui.sound.intervalSoundSummary(context, settings),
+                                com.madeso.guru.ui.sound.soundChoice(context, settings, com.madeso.guru.domain.SoundUse.INTERVAL),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),

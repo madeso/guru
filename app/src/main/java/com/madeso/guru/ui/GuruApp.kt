@@ -84,7 +84,8 @@ import com.madeso.guru.ui.settings.SettingsSectionScreen
 import com.madeso.guru.ui.presets.PresetEditorScreen
 import com.madeso.guru.ui.presets.PresetEditorViewModel
 import com.madeso.guru.ui.presets.PresetsScreen
-import com.madeso.guru.ui.sound.IntervalSoundScreen
+import com.madeso.guru.ui.sound.AlertSoundScreen
+import com.madeso.guru.ui.sound.MelodiesScreen
 import com.madeso.guru.ui.sound.MelodyEditorScreen
 import com.madeso.guru.ui.sound.MelodySongScreen
 import com.madeso.guru.ui.sound.MelodyTrackScreen
@@ -134,14 +135,21 @@ object Routes {
     fun activityTypeEditor(key: String?) = "activity-types/edit" + (key?.let { "?${ActivityTypeEditorViewModel.ARG_KEY}=${android.net.Uri.encode(it)}" } ?: "")
     const val HEALTH_TYPE_MAP = "health-connect/types"
     const val MAP_PROVIDERS = "map-providers"
-    const val INTERVAL_SOUND = "interval-sound"
-    const val MELODY_EDITOR = "melody?${MelodyEditorViewModel.ARG_ID}={${MelodyEditorViewModel.ARG_ID}}"
+    const val ARG_SOUND_USE = "use"
+    const val SOUND = "sound/{$ARG_SOUND_USE}"
+    fun sound(use: com.madeso.guru.domain.SoundUse) = "sound/${use.id}"
+    const val MELODIES = "melodies"
+    const val MELODY_EDITOR = "melody?${MelodyEditorViewModel.ARG_ID}={${MelodyEditorViewModel.ARG_ID}}&" +
+        "${MelodyEditorViewModel.ARG_FOR}={${MelodyEditorViewModel.ARG_FOR}}"
 
     /** The melody editor for [id]; null for a new melody. */
     const val MELODY_SONG = "melody/song"
     const val MELODY_TRACK = "melody/track?index={index}"
     fun melodyTrack(index: Int) = "melody/track?index=$index"
-    fun editMelody(id: String?) = "melody?${MelodyEditorViewModel.ARG_ID}=" + android.net.Uri.encode(id.orEmpty())
+    /** A new melody ([id] null) or a copy of a built-in one made from [forUse]'s sound screen becomes its melody. */
+    fun editMelody(id: String?, forUse: com.madeso.guru.domain.SoundUse? = null) =
+        "melody?${MelodyEditorViewModel.ARG_ID}=" + android.net.Uri.encode(id.orEmpty()) +
+            "&${MelodyEditorViewModel.ARG_FOR}=" + forUse?.id.orEmpty()
     const val OFFLINE_MAPS = "offline-maps"
     const val INTERVALS = "intervals"
     const val INTERVAL_TYPES = "intervals/types"
@@ -385,7 +393,7 @@ fun GuruApp(
                     onOpen = { id -> navController.navigate(Routes.editInterval(id)) },
                     onNew = { navController.navigate(Routes.editInterval()) },
                     onOpenTypes = { navController.navigate(Routes.INTERVAL_TYPES) },
-                    onOpenSound = { navController.navigate(Routes.INTERVAL_SOUND) },
+                    onOpenSound = { navController.navigate(Routes.sound(com.madeso.guru.domain.SoundUse.INTERVAL)) },
                 )
             }
             composable(Routes.INTERVAL_TYPES) { entry ->
@@ -494,6 +502,7 @@ fun GuruApp(
                     onOpenPlans = { navController.navigate(Routes.PLANS) },
                     onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
                     onOpenTroubleshooting = { navController.navigate(Routes.TROUBLESHOOTING) },
+                    onOpenMelodies = { navController.navigate(Routes.MELODIES) },
                 )
             }
             composable(
@@ -505,7 +514,7 @@ fun GuruApp(
                     onBack = { navController.popBackStack() },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
                     onOpenOfflineMaps = { navController.navigate(Routes.OFFLINE_MAPS) },
-                    onOpenIntervalSound = { navController.navigate(Routes.INTERVAL_SOUND) },
+                    onOpenSound = { navController.navigate(Routes.sound(it)) },
                 )
             }
             composable(Routes.HEALTH_CONNECT) {
@@ -561,15 +570,31 @@ fun GuruApp(
                 )
             }
             composable(Routes.MAP_PROVIDERS) { MapProvidersScreen(onBack = { navController.popBackStack() }) }
-            composable(Routes.INTERVAL_SOUND) {
-                IntervalSoundScreen(
+            composable(
+                Routes.SOUND,
+                arguments = listOf(navArgument(Routes.ARG_SOUND_USE) { type = NavType.StringType }),
+            ) { entry ->
+                val use = com.madeso.guru.domain.SoundUse.fromId(entry.arguments?.getString(Routes.ARG_SOUND_USE))
+                    ?: com.madeso.guru.domain.SoundUse.INTERVAL
+                AlertSoundScreen(
+                    use = use,
+                    onBack = { navController.popBackStack() },
+                    onEditMelody = { id -> navController.navigate(Routes.editMelody(id, use)) },
+                    onOpenMelodies = { navController.navigate(Routes.MELODIES) },
+                )
+            }
+            composable(Routes.MELODIES) {
+                MelodiesScreen(
                     onBack = { navController.popBackStack() },
                     onEditMelody = { id -> navController.navigate(Routes.editMelody(id)) },
                 )
             }
             composable(
                 Routes.MELODY_EDITOR,
-                arguments = listOf(navArgument(MelodyEditorViewModel.ARG_ID) { type = NavType.StringType; defaultValue = "" }),
+                arguments = listOf(
+                    navArgument(MelodyEditorViewModel.ARG_ID) { type = NavType.StringType; defaultValue = "" },
+                    navArgument(MelodyEditorViewModel.ARG_FOR) { type = NavType.StringType; defaultValue = "" },
+                ),
             ) {
                 MelodyEditorScreen(
                     onDone = { navController.popBackStack() },

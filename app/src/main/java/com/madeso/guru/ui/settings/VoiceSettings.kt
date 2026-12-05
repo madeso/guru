@@ -63,8 +63,8 @@ import com.madeso.guru.tracking.Speaker
 import com.madeso.guru.tracking.SpeakerState
 import com.madeso.guru.sound.Sounds
 import com.madeso.guru.ui.common.TestKind
-import com.madeso.guru.ui.sound.IntervalSoundIcon
-import com.madeso.guru.ui.sound.intervalSoundSummary
+import com.madeso.guru.domain.SoundUse
+import com.madeso.guru.ui.sound.SoundChoiceItem
 import androidx.compose.material3.ListItem
 import androidx.compose.foundation.clickable
 import com.madeso.guru.ui.common.MinutesSecondsField
@@ -130,14 +130,13 @@ internal fun VoiceSettings(settings: AppSettings, viewModel: SettingsViewModel, 
             say(Speech.render(settings.intervalSpeech, settings.speechSample.announcement(settings.units), settings.speechPhrases))
         },
     )
-    SwitchSetting("Play a sound at each new section", settings.intervalSound, onCheckedChange = viewModel::setIntervalSound, test = TestKind.SOUND to { Sounds.playIntervalSound(context, settings) },
+    SwitchSetting(
+        SoundUse.INTERVAL.switchLabel,
+        settings.intervalSound,
+        onCheckedChange = viewModel::setIntervalSound,
+        test = TestKind.SOUND to { Sounds.play(context, settings, SoundUse.INTERVAL) },
     )
-    ListItem(
-        headlineContent = { Text("Interval sound") },
-        supportingContent = { Text(intervalSoundSummary(context, settings)) },
-        leadingContent = { Icon(IntervalSoundIcon, contentDescription = null) },
-        modifier = Modifier.clickable(onClick = onOpenIntervalSound),
-    )
+    SoundChoiceItem(settings, SoundUse.INTERVAL, onOpenIntervalSound)
 
     // The draft keeps typing smooth; every change is also saved.
     var draft by remember { mutableStateOf<List<SpeechPart>?>(null) }

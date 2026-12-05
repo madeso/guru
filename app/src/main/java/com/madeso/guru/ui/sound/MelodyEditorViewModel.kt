@@ -7,6 +7,7 @@ import com.madeso.guru.GuruApplication
 import com.madeso.guru.domain.Song
 import com.madeso.guru.domain.Scale
 import com.madeso.guru.domain.Songs
+import com.madeso.guru.domain.SoundUse
 import com.madeso.guru.domain.SynthNote
 import com.madeso.guru.domain.SynthTrack
 import com.madeso.guru.domain.Synth
@@ -42,8 +43,8 @@ class MelodyEditorViewModel(private val app: GuruApplication, private val handle
         if (_song.value == null) {
             viewModelScope.launch {
                 val current = settings.current()
-                val source = Songs.find(sourceId, current.intervalSongs)
-                val newId = Songs.newId(current.intervalSongs)
+                val source = Songs.find(sourceId, current.songs)
+                val newId = Songs.newId(current.songs)
                 val song = when {
                     source == null -> Song(newId, "My melody", tracks = listOf(SynthTrack("Lead")))
                     source.isBuiltIn -> source.copy(id = newId, name = "${source.name} copy")
@@ -151,12 +152,12 @@ class MelodyEditorViewModel(private val app: GuruApplication, private val handle
         Sounds.playSong(Song("preview", "", song.bpm, note.length, listOf(sound.copy(notes = listOf(note.copy(start = 0))))))
     }
 
-    /** Saves the melody; a new one also becomes the interval sound's melody. */
+    /** Saves the melody; a new one also becomes the melody of the sound it was made for ([ARG_FOR]), if any. */
     fun save(onSaved: () -> Unit) {
         val song = _song.value ?: return
         viewModelScope.launch {
             settings.saveSong(song.copy(name = song.name.trim().ifEmpty { "Melody" }))
-            if (isNew) settings.setIntervalMelody(song.id)
+            if (isNew) SoundUse.fromId(handle.get<String>(ARG_FOR))?.let { settings.setMelody(it, song.id) }
             onSaved()
         }
     }
@@ -167,6 +168,9 @@ class MelodyEditorViewModel(private val app: GuruApplication, private val handle
 
     companion object {
         const val ARG_ID = "id"
+
+        /** The [SoundUse.id] a new melody is chosen for when saved; empty for none. */
+        const val ARG_FOR = "for"
         private const val KEY_DRAFT = "draft"
         private const val KEY_DIRTY = "dirty"
         private const val KEY_NEW = "new"

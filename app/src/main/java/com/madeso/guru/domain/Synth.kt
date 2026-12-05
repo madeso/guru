@@ -360,8 +360,35 @@ object Songs {
     }
 }
 
-/** Where the sound at each new interval section comes from. Stored by [name], so never rename constants. */
-enum class IntervalSoundKind(val label: String) {
+/** What an alert sound is. Stored by [name], so never rename constants. */
+enum class SoundKind(val label: String) {
     NOTIFICATION("Notification sound"),
     MELODY("Melody"),
+    BEEP("Short beep"),
+    ;
+
+    companion object {
+        /** The order the choices are offered in. */
+        val CHOICES = listOf(BEEP, NOTIFICATION, MELODY)
+    }
 }
+
+/** Where Guru plays an alert sound; each has its own [AlertSound]. [id] is used in routes, so never change it. */
+enum class SoundUse(val id: String, val title: String, val description: String, val switchLabel: String) {
+    INTERVAL("interval", "Interval sound", "Played when an interval section starts and when the interval is done.", "Play a sound at each new section"),
+    GOAL("goal", "Goal sound", "Played when the goal is reached.", "Play a sound when the goal is reached"),
+    ENCOURAGEMENT("encouragement", "Encouragement sound", "Played at each encouragement, before anything is said.", "Play a sound at each encouragement"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): SoundUse? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** One use's sound: a short beep, a notification sound ([notificationSound], null = the phone's default) or a melody. */
+data class AlertSound(
+    val kind: SoundKind,
+    val notificationSound: String? = null,
+    /** A [Song] id, built in or the user's own. */
+    val melody: String = Songs.DEFAULT_ID,
+)
