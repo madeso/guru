@@ -398,7 +398,7 @@ fun SettingsSectionScreen(
                 SettingsSection.PROFILE -> ProfileSettings(settings, viewModel)
                 SettingsSection.TRACKING -> TrackingSettings(settings, viewModel, isTracking)
                 SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
-                SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel)
+                SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.HOME_AGAIN) }
                 SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
                 SettingsSection.VOICE -> VoiceSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.INTERVAL) }
                 SettingsSection.GOALS -> GoalSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.GOAL) }
@@ -680,7 +680,7 @@ private fun HeartRateSettings(settings: AppSettings, viewModel: SettingsViewMode
 }
 
 @Composable
-private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewModel, onOpenSound: () -> Unit = {}) {
     val context = LocalContext.current
     var editHomeWifi by remember { mutableStateOf(false) }
     var chooseNetworks by remember { mutableStateOf(false) }
@@ -799,6 +799,19 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
                 settings.homeAgainNotifySeconds,
                 viewModel::setHomeAgainNotifySeconds,
             ) { HomeAgain.durationLabel(it) }
+            val use = com.madeso.guru.domain.SoundUse.HOME_AGAIN
+            SwitchSetting(
+                use.switchLabel,
+                settings.homeAgainRepeatSound,
+                onCheckedChange = { viewModel.setSoundOn(use, it) },
+                test = TestKind.SOUND to { com.madeso.guru.sound.Sounds.play(context, settings, use) },
+            )
+            com.madeso.guru.ui.sound.SoundChoiceItem(settings, use, onOpenSound)
+            Description(
+                "The first notification on getting home plays the notification's own sound (set in Android's " +
+                    "notification settings for Guru's \"Home again\" notifications). The reminders after it update " +
+                    "the notification quietly and play the sound above instead.",
+            )
         }
         Description(
             if (settings.homeAgainNotify == HomeAgainNotify.REPEAT && settings.homeAgainAction == HomeAgainAction.NOTIFY) {

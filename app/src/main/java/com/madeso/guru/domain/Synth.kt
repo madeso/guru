@@ -378,6 +378,12 @@ enum class SoundUse(val id: String, val title: String, val description: String, 
     INTERVAL("interval", "Interval sound", "Played when an interval section starts and when the interval is done.", "Play a sound at each new section"),
     GOAL("goal", "Goal sound", "Played when the goal is reached.", "Play a sound when the goal is reached"),
     ENCOURAGEMENT("encouragement", "Encouragement sound", "Played at each encouragement, before anything is said.", "Play a sound at each encouragement"),
+    HOME_AGAIN(
+        "home_again",
+        "Home again reminder sound",
+        "Played at each repeated Home again reminder. The first notification on getting home plays the notification's own sound.",
+        "Play a sound at each reminder",
+    ),
     ;
 
     companion object {

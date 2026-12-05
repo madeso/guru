@@ -153,6 +153,9 @@ data class AppSettings(
     val intervalAlert: AlertSound = AlertSound(SoundKind.NOTIFICATION),
     val goalAlert: AlertSound = AlertSound(SoundKind.BEEP),
     val encouragementAlert: AlertSound = AlertSound(SoundKind.BEEP),
+    /** Home again's repeated reminders; the first notification uses its channel's sound. */
+    val homeAgainRepeatSound: Boolean = true,
+    val homeAgainAlert: AlertSound = AlertSound(SoundKind.NOTIFICATION),
     /** The user's own melodies, which every [SoundUse] can play. */
     val songs: List<com.madeso.guru.domain.Song> = emptyList(),
     /** What is said when a section starts; see [Speech.render]. */
@@ -223,6 +226,7 @@ data class AppSettings(
         SoundUse.INTERVAL -> intervalAlert
         SoundUse.GOAL -> goalAlert
         SoundUse.ENCOURAGEMENT -> encouragementAlert
+        SoundUse.HOME_AGAIN -> homeAgainAlert
     }
 
     /** Whether [use] plays its sound at all. */
@@ -230,6 +234,7 @@ data class AppSettings(
         SoundUse.INTERVAL -> intervalSound
         SoundUse.GOAL -> goalSound
         SoundUse.ENCOURAGEMENT -> encouragementSound
+        SoundUse.HOME_AGAIN -> homeAgainRepeatSound
     }
 
     fun profile(currentYear: Int = Year.now().value): BodyProfile = BodyProfile(
@@ -302,6 +307,10 @@ class SettingsRepository(context: Context) {
         val ENCOURAGEMENT_SOUND_KIND = stringPreferencesKey("encouragement_sound_kind")
         val ENCOURAGEMENT_NOTIFICATION_SOUND = stringPreferencesKey("encouragement_notification_sound")
         val ENCOURAGEMENT_MELODY = stringPreferencesKey("encouragement_melody")
+        val HOME_AGAIN_REPEAT_SOUND = booleanPreferencesKey("home_again_repeat_sound")
+        val HOME_AGAIN_SOUND_KIND = stringPreferencesKey("home_again_sound_kind")
+        val HOME_AGAIN_NOTIFICATION_SOUND = stringPreferencesKey("home_again_notification_sound")
+        val HOME_AGAIN_MELODY = stringPreferencesKey("home_again_melody")
         val INTERVAL_SONGS = stringPreferencesKey("interval_songs")
         val INTERVAL_SPEECH = stringPreferencesKey("interval_speech_pattern")
         val SPEECH_PHRASES = stringPreferencesKey("speech_phrases")
@@ -422,6 +431,8 @@ class SettingsRepository(context: Context) {
             intervalAlert = readSound(prefs, SoundUse.INTERVAL, defaults.intervalAlert),
             goalAlert = readSound(prefs, SoundUse.GOAL, defaults.goalAlert),
             encouragementAlert = readSound(prefs, SoundUse.ENCOURAGEMENT, defaults.encouragementAlert),
+            homeAgainRepeatSound = prefs[Keys.HOME_AGAIN_REPEAT_SOUND] ?: defaults.homeAgainRepeatSound,
+            homeAgainAlert = readSound(prefs, SoundUse.HOME_AGAIN, defaults.homeAgainAlert),
             songs = com.madeso.guru.domain.Songs.decode(prefs[Keys.INTERVAL_SONGS]),
             intervalSpeech = Speech.decode(prefs[Keys.INTERVAL_SPEECH]),
             speechPhrases = Speech.decodePhrases(prefs[Keys.SPEECH_PHRASES]),
@@ -530,6 +541,7 @@ class SettingsRepository(context: Context) {
         SoundUse.INTERVAL -> SoundKeys(Keys.INTERVAL_SOUND_KIND, Keys.INTERVAL_NOTIFICATION_SOUND, Keys.INTERVAL_MELODY)
         SoundUse.GOAL -> SoundKeys(Keys.GOAL_SOUND_KIND, Keys.GOAL_NOTIFICATION_SOUND, Keys.GOAL_MELODY)
         SoundUse.ENCOURAGEMENT -> SoundKeys(Keys.ENCOURAGEMENT_SOUND_KIND, Keys.ENCOURAGEMENT_NOTIFICATION_SOUND, Keys.ENCOURAGEMENT_MELODY)
+        SoundUse.HOME_AGAIN -> SoundKeys(Keys.HOME_AGAIN_SOUND_KIND, Keys.HOME_AGAIN_NOTIFICATION_SOUND, Keys.HOME_AGAIN_MELODY)
     }
 
     private fun readSound(prefs: Preferences, use: SoundUse, default: AlertSound): AlertSound {
@@ -546,6 +558,7 @@ class SettingsRepository(context: Context) {
         SoundUse.INTERVAL -> setIntervalSound(value)
         SoundUse.GOAL -> setGoalSound(value)
         SoundUse.ENCOURAGEMENT -> setEncouragementSound(value)
+        SoundUse.HOME_AGAIN -> dataStore.edit { it[Keys.HOME_AGAIN_REPEAT_SOUND] = value }
     }
 
     suspend fun setSoundKind(use: SoundUse, value: SoundKind) = dataStore.edit { it[soundKeys(use).kind] = value.name }

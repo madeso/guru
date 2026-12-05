@@ -67,8 +67,8 @@ fun MelodiesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Description(
-                "Melodies can be played at each new interval section, when a goal is reached and at each " +
-                    "encouragement; choose which under each one's sound. Built-in melodies are edited as a copy.",
+                "Melodies can be played at each new interval section, when a goal is reached, at each " +
+                    "encouragement and at Home again reminders; choose which under each one's sound. Built-in melodies are edited as a copy.",
             )
             for ((index, song) in songs.withIndex()) {
                 if (index > 0) HorizontalDivider()

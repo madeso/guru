@@ -29,8 +29,10 @@ object AlertNotifications {
         val text: String get() = listOf(Formatters.distance(distanceMeters, units), Formatters.duration(elapsedMs)).joinToString(" • ")
     }
 
-    fun showHomeAgain(context: Context, summary: Summary, wifi: String, action: HomeAgainAction) {
+    /** [silent] updates the notification without its sound, for repeated reminders that play their own. */
+    fun showHomeAgain(context: Context, summary: Summary, wifi: String, action: HomeAgainAction, silent: Boolean = false) {
         val builder = NotificationCompat.Builder(context, HOME_AGAIN_CHANNEL_ID)
+            .setSilent(silent)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(
                 when {

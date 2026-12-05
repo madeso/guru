@@ -84,6 +84,8 @@ internal object SettingsIndex {
             s("When home", "pause", "complete", "action"),
             s("Notify me", "notification", "repeat"),
             s("Notify every", "notification", "seconds", "repeat"),
+            s("Play a sound at each reminder", "repeat", "beep", "melody", "notification sound"),
+            s("Home again reminder sound", "repeat", "beep", "melody", "notification sound", "tune", "music"),
             keywords = listOf("wifi", "wi-fi", "automatic"),
         ) + section(
             SettingsSection.WEATHER, "Tracking",

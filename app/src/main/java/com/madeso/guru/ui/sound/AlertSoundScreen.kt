@@ -164,7 +164,7 @@ fun AlertSoundScreen(
                     }
                     Description(
                         "New and Random make a melody and choose it here. Built-in melodies are edited as a copy. " +
-                            "The melodies are shared by intervals, goals and encouragement.",
+                            "The melodies are shared by intervals, goals, encouragement and Home again reminders.",
                     )
                     ListItem(
                         headlineContent = { Text("Melodies") },

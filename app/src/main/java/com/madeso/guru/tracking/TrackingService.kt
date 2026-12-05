@@ -606,7 +606,10 @@ class TrackingService : LifecycleService() {
                 delay(repeatMs)
                 val now = holder.value as? TrackingState.Active ?: break
                 if (now.paused) break
-                AlertNotifications.showHomeAgain(this@TrackingService, summary(now), reached, action)
+                // The reminders have their own sound setting, so the notification is only updated.
+                val current = container.settingsRepository.current()
+                AlertNotifications.showHomeAgain(this@TrackingService, summary(now), reached, action, silent = true)
+                if (current.homeAgainRepeatSound) Sounds.play(this@TrackingService, current, SoundUse.HOME_AGAIN)
             }
         }
     }
