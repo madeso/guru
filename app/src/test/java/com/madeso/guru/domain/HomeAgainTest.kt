@@ -2,6 +2,7 @@ package com.madeso.guru.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -107,9 +108,31 @@ class HomeAgainTest {
             "keeps tracking and notifies you every 2 min until you pause or complete it",
             HomeAgain.describe(HomeAgainAction.NOTIFY, HomeAgainNotify.REPEAT, 120),
         )
-        assertEquals("pauses tracking and notifies you", HomeAgain.describe(HomeAgainAction.PAUSE, HomeAgainNotify.REPEAT, 30))
+        assertEquals(
+            "pauses tracking and notifies you every 30 s until you complete it",
+            HomeAgain.describe(HomeAgainAction.PAUSE, HomeAgainNotify.REPEAT, 30),
+        )
+        assertEquals("completes and saves the activity and notifies you", HomeAgain.describe(HomeAgainAction.COMPLETE, HomeAgainNotify.REPEAT, 30))
         assertEquals("completes and saves the activity", HomeAgain.describe(HomeAgainAction.COMPLETE, HomeAgainNotify.NEVER, 30))
         assertEquals("45 s", HomeAgain.durationLabel(45))
+    }
+
+    @Test
+    fun repeatingDependsOnTheAction() {
+        // Keep tracking: until paused or completed.
+        assertTrue(HomeAgain.keepReminding(HomeAgainAction.NOTIFY, active = true, paused = false))
+        assertFalse(HomeAgain.keepReminding(HomeAgainAction.NOTIFY, active = true, paused = true))
+        assertFalse(HomeAgain.keepReminding(HomeAgainAction.NOTIFY, active = false, paused = false))
+        // Pause: until completed, also while paused or after resuming.
+        assertTrue(HomeAgain.keepReminding(HomeAgainAction.PAUSE, active = true, paused = true))
+        assertTrue(HomeAgain.keepReminding(HomeAgainAction.PAUSE, active = true, paused = false))
+        assertFalse(HomeAgain.keepReminding(HomeAgainAction.PAUSE, active = false, paused = false))
+        // Complete: not applicable.
+        assertFalse(HomeAgain.keepReminding(HomeAgainAction.COMPLETE, active = true, paused = false))
+        assertEquals(HomeAgainNotify.ONCE, HomeAgain.effectiveNotify(HomeAgainAction.COMPLETE, HomeAgainNotify.REPEAT))
+        assertEquals(HomeAgainNotify.REPEAT, HomeAgain.effectiveNotify(HomeAgainAction.PAUSE, HomeAgainNotify.REPEAT))
+        assertEquals(listOf(HomeAgainNotify.NEVER, HomeAgainNotify.ONCE), HomeAgainNotify.choicesFor(HomeAgainAction.COMPLETE))
+        assertEquals("Repeatedly, until completed", HomeAgainNotify.REPEAT.labelFor(HomeAgainAction.PAUSE))
     }
 
     @Test

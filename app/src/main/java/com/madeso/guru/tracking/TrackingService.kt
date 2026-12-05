@@ -560,14 +560,15 @@ class TrackingService : LifecycleService() {
      * "Home again": reacts once the phone is on (or, with [HomeAgainTrigger.IN_RANGE], sees) a home Wi-Fi and
      * the activity has been tracked long enough. Checked when the networks change and every
      * [HOME_AGAIN_CHECK_MS], since the time limit may pass while already at home. The action runs once per
-     * activity; [HomeAgainNotify.REPEAT] then notifies again until the activity is paused or completed.
+     * activity; [HomeAgainNotify.REPEAT] then notifies again while [HomeAgain.keepReminding]: until paused or
+     * completed when tracking goes on, until completed after pausing, and not at all after completing.
      */
     private fun startHomeAgain(settings: AppSettings) {
         homeAgainJob?.cancel()
         val homes = settings.homeWifis.takeIf { settings.homeAgainEnabled && it.isNotEmpty() } ?: return
         val minutes = settings.homeAgainMinutes
         val action = settings.homeAgainAction
-        val notify = settings.homeAgainNotify
+        val notify = HomeAgain.effectiveNotify(settings.homeAgainAction, settings.homeAgainNotify)
         val trigger = settings.homeAgainTrigger
         val repeatMs = settings.homeAgainNotifySeconds.coerceAtLeast(5) * 1_000L
         homeAgainJob = lifecycleScope.launch {
@@ -616,11 +617,14 @@ class TrackingService : LifecycleService() {
             if (notify != HomeAgainNotify.REPEAT) return@launch
             while (true) {
                 delay(repeatMs)
-                val now = holder.value as? TrackingState.Active ?: break
-                if (now.paused) break
+                val now = holder.value as? TrackingState.Active
+                if (!HomeAgain.keepReminding(action, active = now != null, paused = now?.paused == true)) break
+                now ?: break
+                // Resumed after pausing at home: still reminds, but no longer says it's paused.
+                val shown = if (action.pauses && !now.paused) HomeAgainAction.NOTIFY else action
                 // The reminders have their own sound setting, so the notification is only updated.
                 val current = container.settingsRepository.current()
-                AlertNotifications.showHomeAgain(this@TrackingService, summary(now), reached, action, silent = true)
+                AlertNotifications.showHomeAgain(this@TrackingService, summary(now), reached, shown, silent = true)
                 if (current.homeAgainRepeatSound) Sounds.play(this@TrackingService, current, SoundUse.HOME_AGAIN)
             }
         }

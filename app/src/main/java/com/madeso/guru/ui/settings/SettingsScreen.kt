@@ -784,12 +784,14 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             settings.homeAgainAction,
             viewModel::setHomeAgainAction,
         ) { it.label }
+        // Completing ends the activity, so it can't remind again; a stored "repeat" then notifies once.
+        val notify = HomeAgain.effectiveNotify(settings.homeAgainAction, settings.homeAgainNotify)
         DropdownSetting(
             "Notify me",
-            HomeAgainNotify.entries,
-            settings.homeAgainNotify,
+            HomeAgainNotify.choicesFor(settings.homeAgainAction),
+            notify,
             viewModel::setHomeAgainNotify,
-        ) { it.label }
+        ) { it.labelFor(settings.homeAgainAction) }
         val testNotification = rememberNotificationTester(AlertNotifications.HOME_AGAIN_CHANNEL_ID)
         OutlinedButton(onClick = {
             testNotification {
@@ -804,7 +806,7 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             Icon(TestKind.NOTIFICATION.icon, contentDescription = null)
             Text("Test notification", Modifier.padding(start = 8.dp))
         }
-        if (settings.homeAgainNotify == HomeAgainNotify.REPEAT) {
+        if (notify == HomeAgainNotify.REPEAT) {
             DropdownSetting(
                 "Notify every",
                 HomeAgain.NOTIFY_SECONDS_OPTIONS,
@@ -826,10 +828,11 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             )
         }
         Description(
-            if (settings.homeAgainNotify == HomeAgainNotify.REPEAT && settings.homeAgainAction == HomeAgainAction.NOTIFY) {
-                "Paused time doesn't count. The reminder repeats until you pause or complete the activity."
-            } else {
-                "Paused time doesn't count."
+            when {
+                notify != HomeAgainNotify.REPEAT -> "Paused time doesn't count."
+                settings.homeAgainAction.pauses ->
+                    "Paused time doesn't count. The reminder repeats until you complete the activity, also if you resume it."
+                else -> "Paused time doesn't count. The reminder repeats until you pause or complete the activity."
             },
         )
     }

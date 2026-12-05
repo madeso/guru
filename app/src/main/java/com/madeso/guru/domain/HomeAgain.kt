@@ -36,15 +36,30 @@ enum class HomeAgainAction(val label: String, val pauses: Boolean, val completes
     }
 }
 
-/** How often "Home again" notifies. Persisted by [name]. */
+/**
+ * How often "Home again" notifies. Persisted by [name]. [REPEAT] reminds until the activity is paused or
+ * completed when tracking goes on, and until it is completed when it was paused; it doesn't apply when the
+ * activity is completed on getting home (see [HomeAgain.effectiveNotify]).
+ */
 enum class HomeAgainNotify(val label: String) {
     NEVER("Never"),
     ONCE("Once, on getting home"),
-    REPEAT("Repeatedly, until paused or completed"),
+    REPEAT("Repeatedly"),
     ;
+
+    /** The label for [action], saying when repeating stops. */
+    fun labelFor(action: HomeAgainAction): String = when {
+        this != REPEAT -> label
+        action.pauses -> "Repeatedly, until completed"
+        else -> "Repeatedly, until paused or completed"
+    }
 
     companion object {
         val DEFAULT = ONCE
+
+        /** The choices offered for [action]: completing ends the activity, so there is nothing to repeat for. */
+        fun choicesFor(action: HomeAgainAction): List<HomeAgainNotify> =
+            if (action.completes) listOf(NEVER, ONCE) else entries
     }
 }
 
@@ -183,13 +198,25 @@ object HomeAgain {
         return action.base to notify
     }
 
+    /** [notify] as it applies to [action]: repeating after completing the activity is notifying once. */
+    fun effectiveNotify(action: HomeAgainAction, notify: HomeAgainNotify): HomeAgainNotify =
+        if (notify == HomeAgainNotify.REPEAT && action.completes) HomeAgainNotify.ONCE else notify
+
+    /**
+     * Whether [HomeAgainNotify.REPEAT] reminds again. The activity must still be tracked (completing ends it);
+     * after pausing on getting home it reminds until completed, otherwise only until paused.
+     */
+    fun keepReminding(action: HomeAgainAction, active: Boolean, paused: Boolean): Boolean =
+        active && !action.completes && (action.pauses || !paused)
+
     /** E.g. "completes and saves the activity and notifies you once", for the setting's description. */
     fun describe(action: HomeAgainAction, notify: HomeAgainNotify, seconds: Int): String {
-        val notifying = when (notify) {
+        val every = "notifies you every ${durationLabel(seconds)}"
+        val notifying = when (effectiveNotify(action, notify)) {
             HomeAgainNotify.NEVER -> null
             HomeAgainNotify.ONCE -> "notifies you"
             HomeAgainNotify.REPEAT ->
-                if (action.pauses || action.completes) "notifies you" else "notifies you every ${durationLabel(seconds)} until you pause or complete it"
+                if (action.pauses) "$every until you complete it" else "$every until you pause or complete it"
         }
         return when {
             notifying != null -> "${action.description} and $notifying"
