@@ -36,7 +36,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.madeso.guru.data.settings.AppSettings
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.madeso.guru.domain.StartCountdowns
 import com.madeso.guru.ui.theme.GuruTheme
 
 /** How long the ring takes to step down to the next second. */
@@ -118,14 +128,56 @@ fun CountdownOptions(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Countdown", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 4.dp))
-        for (seconds in AppSettings.COUNTDOWN_OPTIONS) {
+        var custom by rememberSaveable { mutableStateOf(false) }
+        for (seconds in StartCountdowns.choices(selected)) {
             FilterChip(
                 selected = seconds == selected,
                 onClick = { onSelect(seconds) },
-                label = { Text(if (seconds == 0) "Off" else "$seconds s") },
+                label = { Text(StartCountdowns.label(seconds)) },
             )
         }
+        FilterChip(selected = false, onClick = { custom = true }, label = { Text("Custom…") })
+        if (custom) {
+            CustomCountdownDialog(selected, onDismiss = { custom = false }, onConfirm = {
+                onSelect(it)
+                custom = false
+            })
+        }
     }
+}
+
+/** Enters a countdown of 1 to [StartCountdowns.MAX_SECONDS] seconds. */
+@Composable
+fun CustomCountdownDialog(initial: Int?, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial?.takeIf { it > 0 }?.toString().orEmpty()) }
+    val seconds = StartCountdowns.parse(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Countdown before starting") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { new -> text = new.filter(Char::isDigit).take(4) },
+                label = { Text("Seconds") },
+                suffix = { Text("s") },
+                singleLine = true,
+                isError = text.isNotEmpty() && seconds == null,
+                supportingText = {
+                    Text(
+                        if (text.isNotEmpty() && seconds == null) {
+                            "Enter 1 to ${StartCountdowns.MAX_SECONDS} seconds"
+                        } else {
+                            seconds?.let { "Counts down " + StartCountdowns.label(it) } ?: "Up to ${StartCountdowns.MAX_SECONDS / 60} minutes"
+                        },
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { seconds?.let(onConfirm) }),
+            )
+        },
+        confirmButton = { TextButton(onClick = { seconds?.let(onConfirm) }, enabled = seconds != null) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Preview

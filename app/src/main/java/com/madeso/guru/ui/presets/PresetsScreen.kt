@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.ActivityGoals
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.domain.Encouragement
+import com.madeso.guru.domain.StartCountdowns
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.icons.vector
@@ -260,7 +261,7 @@ private fun PresetCard(item: PresetItem, units: UnitSystem, onClick: () -> Unit)
                     item.goal?.let { add("Goal: ${ActivityGoals.describe(it, units)}") }
                     addAll(item.gearNames)
                     if (item.unavailableGear > 0) add("${item.unavailableGear} gear unavailable")
-                    preset.countdownSeconds?.let { add(if (it == 0) "no countdown" else "$it s countdown") }
+                    preset.countdownSeconds?.let { add(if (it == 0) "no countdown" else StartCountdowns.label(it) + " countdown") }
                     when (preset.encouragement) {
                         true -> add(
                             if (preset.encouragementDistanceMeters == null && preset.encouragementMinutes == null) {

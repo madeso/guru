@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import com.madeso.guru.ui.settings.EncouragementFrequency
 import androidx.compose.material3.Switch
 import com.madeso.guru.domain.Encouragement
+import com.madeso.guru.domain.StartCountdowns
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Home
@@ -247,17 +248,22 @@ fun StartOptionsBar(
 }
 
 
-private fun countdownLabel(seconds: Int) = if (seconds == 0) "Off" else "$seconds s"
+private fun countdownLabel(seconds: Int) = StartCountdowns.label(seconds)
 
-/** Picks the countdown before starting, from [AppSettings.COUNTDOWN_OPTIONS]. */
+/** Picks the countdown before starting: off, a suggestion, or Custom… for any number of seconds. */
 @Composable
 fun CountdownDialog(selected: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+    var custom by rememberSaveable { mutableStateOf(false) }
+    if (custom) {
+        CustomCountdownDialog(selected, onDismiss = onDismiss, onConfirm = onSelect)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Countdown before starting") },
         text = {
             Column(Modifier.selectableGroup()) {
-                for (seconds in AppSettings.COUNTDOWN_OPTIONS) {
+                for (seconds in StartCountdowns.choices(selected)) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -267,8 +273,19 @@ fun CountdownDialog(selected: Int, onDismiss: () -> Unit, onSelect: (Int) -> Uni
                     ) {
                         RadioButton(selected = seconds == selected, onClick = null)
                         Spacer(Modifier.width(12.dp))
-                        Text(if (seconds == 0) "Off" else "$seconds seconds")
+                        Text(if (seconds == 0) "Off" else if (seconds <= 60) "$seconds seconds" else StartCountdowns.label(seconds))
                     }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(false, role = Role.RadioButton) { custom = true }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = false, onClick = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Custom…")
                 }
             }
         },

@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import com.madeso.guru.ui.settings.EncouragementFrequency
+import com.madeso.guru.domain.StartCountdowns
+import com.madeso.guru.ui.track.CustomCountdownDialog
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -185,14 +187,22 @@ private fun PresetCountdown(selected: Int?, current: Int, onSelect: (Int?) -> Un
             FilterChip(
                 selected = selected == null,
                 onClick = { onSelect(null) },
-                label = { Text("Keep current (${if (current == 0) "off" else "$current s"})") },
+                label = { Text("Keep current (${StartCountdowns.label(current).lowercase()})") },
             )
-            for (seconds in AppSettings.COUNTDOWN_OPTIONS) {
+            for (seconds in StartCountdowns.choices(selected)) {
                 FilterChip(
                     selected = seconds == selected,
                     onClick = { onSelect(seconds) },
-                    label = { Text(if (seconds == 0) "Off" else "$seconds s") },
+                    label = { Text(StartCountdowns.label(seconds)) },
                 )
+            }
+            var custom by rememberSaveable { mutableStateOf(false) }
+            FilterChip(selected = false, onClick = { custom = true }, label = { Text("Custom…") })
+            if (custom) {
+                CustomCountdownDialog(selected, onDismiss = { custom = false }, onConfirm = {
+                    onSelect(it)
+                    custom = false
+                })
             }
         }
     }

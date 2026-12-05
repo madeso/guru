@@ -238,7 +238,7 @@ data class AppSettings(
 
     companion object {
         val GPS_INTERVAL_OPTIONS = listOf(1, 2, 5, 10)
-        val COUNTDOWN_OPTIONS = listOf(0, 3, 5, 10)
+        val COUNTDOWN_OPTIONS = com.madeso.guru.domain.StartCountdowns.OPTIONS
     }
 }
 
