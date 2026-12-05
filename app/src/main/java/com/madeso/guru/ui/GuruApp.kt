@@ -161,6 +161,7 @@ object Routes {
     /** A section of the interval open in [INTERVAL_EDITOR], which it shares the editor's view model with. */
     const val INTERVAL_SECTION = "intervals/section?key={key}"
     const val ACTIVITY_DISPLAY = "activities/display"
+    const val ROUTE_DISPLAY = "routes/display"
     const val PLAN = "plan/{${PlanViewModel.ARG_ID}}"
     const val PLAN_EXPORT = "plan/{${PlanExportViewModel.ARG_ID}}/export"
     const val PLAN_IMPORT = "plan-import"
@@ -461,8 +462,10 @@ fun GuruApp(
                 RoutesScreen(
                     onOpenRoute = { id -> navController.navigate(Routes.routePreview(id)) },
                     onNewRoute = { navController.navigate(Routes.planner()) },
+                    onOpenDisplay = { navController.navigate(Routes.ROUTE_DISPLAY) },
                 )
             }
+            composable(Routes.ROUTE_DISPLAY) { com.madeso.guru.ui.routes.RouteDisplayScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.STATS) { StatsScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.PRESETS) {
                 PresetsScreen(

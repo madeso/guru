@@ -5,7 +5,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +12,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -115,33 +112,6 @@ fun StartCountdown(remaining: Int, total: Int, title: String, onCancel: () -> Un
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-        }
-    }
-}
-
-/** Off or a number of seconds to count down before starting, as chips. */
-@Composable
-fun CountdownOptions(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Countdown", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 4.dp))
-        var custom by rememberSaveable { mutableStateOf(false) }
-        for (seconds in StartCountdowns.choices(selected)) {
-            FilterChip(
-                selected = seconds == selected,
-                onClick = { onSelect(seconds) },
-                label = { Text(StartCountdowns.label(seconds)) },
-            )
-        }
-        FilterChip(selected = false, onClick = { custom = true }, label = { Text("Custom…") })
-        if (custom) {
-            CustomCountdownDialog(selected, onDismiss = { custom = false }, onConfirm = {
-                onSelect(it)
-                custom = false
-            })
         }
     }
 }

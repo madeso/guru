@@ -22,6 +22,13 @@ interface ActivityDao {
     @Query("SELECT * FROM activities WHERE id = :id")
     fun observe(id: Long): Flow<ActivityEntity?>
 
+    /** Per planned route: how many finished activities followed it, the newest start and the shortest duration. */
+    @Query(
+        "SELECT routeId, COUNT(*) AS count, MAX(startTime) AS lastStart, MIN(durationMs) AS fastestMs " +
+            "FROM activities WHERE routeId IS NOT NULL AND endTime IS NOT NULL GROUP BY routeId",
+    )
+    fun observeRouteFollowStats(): Flow<List<RouteFollowRow>>
+
     /** Finished activities that followed planned route [routeId], newest first. */
     @Query("SELECT * FROM activities WHERE routeId = :routeId AND endTime IS NOT NULL ORDER BY startTime DESC")
     fun observeForRoute(routeId: Long): Flow<List<ActivityEntity>>
@@ -134,3 +141,6 @@ interface ActivityDao {
         return id
     }
 }
+
+/** One route's row of [ActivityDao.observeRouteFollowStats]. */
+data class RouteFollowRow(val routeId: Long, val count: Int, val lastStart: Long, val fastestMs: Long)

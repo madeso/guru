@@ -40,7 +40,12 @@ import com.madeso.guru.data.ErrorLogRepository
 import com.madeso.guru.data.db.RouteEntity
 import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.data.settings.CollectionView
-import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.Geo
+import com.madeso.guru.domain.RouteFollowStats
+import com.madeso.guru.domain.RowMap
+import com.madeso.guru.ui.activities.ActivityRowCard
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.runtime.produceState
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.ImportEvent
@@ -71,6 +76,7 @@ import kotlinx.coroutines.flow.stateIn
 class RoutesViewModel(
     routes: Flow<List<RouteEntity>>,
     settings: Flow<AppSettings>,
+    followStats: Flow<Map<Long, RouteFollowStats>>,
     private val importer: GpxImporter,
     private val errorLog: ErrorLogRepository,
     private val loadRoute: suspend (Long) -> List<LatLon>,
@@ -83,6 +89,17 @@ class RoutesViewModel(
 
     val settings: StateFlow<AppSettings> =
         settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    /** How often each route was followed, by route id, for the rows. */
+    val followStats: StateFlow<Map<Long, RouteFollowStats>> =
+        followStats.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Simplified lines for the rows' maps, keyed like [lineCache]. */
+    private val rowLines = java.util.concurrent.ConcurrentHashMap<Long, List<LatLon>>()
+
+    /** [route]'s simplified line for a row's map. */
+    suspend fun line(route: RouteEntity): List<LatLon> =
+        rowLines.getOrPut(route.id * 31 + route.updatedAt) { Geo.simplify(loadRoute(route.id), ROW_LINE_TOLERANCE_METERS) }
 
     private val viewOverride = handle.getStateFlow<String?>(KEY_VIEW, null)
 
@@ -134,11 +151,13 @@ class RoutesViewModel(
 
     companion object {
         private const val KEY_VIEW = "view"
+        private const val ROW_LINE_TOLERANCE_METERS = 10.0
 
         val Factory = guruViewModelFactory { app, handle ->
             RoutesViewModel(
                 app.container.routeRepository.observeAll(),
                 app.container.settingsRepository.settings,
+                app.container.activityRepository.observeRouteFollowStats(),
                 app.container.gpxImporter,
                 app.container.errorLog,
                 { id -> app.container.routeRepository.get(id)?.points.orEmpty() },
@@ -152,6 +171,7 @@ class RoutesViewModel(
 fun RoutesScreen(
     onOpenRoute: (Long) -> Unit,
     onNewRoute: () -> Unit,
+    onOpenDisplay: () -> Unit = {},
     viewModel: RoutesViewModel = viewModel(factory = RoutesViewModel.Factory),
 ) {
     val routes by viewModel.routes.collectAsStateWithLifecycle()
@@ -161,13 +181,16 @@ fun RoutesScreen(
     val importGpx = rememberImportGpxAction(viewModel::importGpx)
     val view by viewModel.view.collectAsStateWithLifecycle()
     val mapLines by viewModel.mapLines.collectAsStateWithLifecycle()
+    val followStats by viewModel.followStats.collectAsStateWithLifecycle()
     val viewToggle = if (view == CollectionView.MAP) {
         MenuAction("Show as list", Icons.AutoMirrored.Filled.List, onClick = viewModel::toggleView)
     } else {
         MenuAction("Show as map", Icons.Filled.Map, onClick = viewModel::toggleView)
     }
     Scaffold(
-        topBar = { TitleTopBar("Routes", menu = listOf(viewToggle, importGpx)) },
+        topBar = {
+            TitleTopBar("Routes", menu = listOf(viewToggle, importGpx, MenuAction("Route display", Icons.Filled.Tune, onClick = onOpenDisplay)))
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNewRoute,
@@ -208,29 +231,22 @@ fun RoutesScreen(
                 contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val row = settings.routeRow
                 items(list, key = { it.id }) { route ->
-                    RouteRow(route, settings.units, onClick = { onOpenRoute(route.id) })
+                    val line by produceState<List<LatLon>?>(null, route.id, route.updatedAt, row.map) {
+                        value = if (row.map == RowMap.NONE) null else viewModel.line(route)
+                    }
+                    ActivityRowCard(
+                        icon = Icons.Filled.Route,
+                        display = routeRowDisplay(route, row, settings.units, followStats[route.id]),
+                        weather = null,
+                        units = settings.units,
+                        onClick = { onOpenRoute(route.id) },
+                        mapLine = line,
+                        mapKind = row.map,
+                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun RouteRow(route: RouteEntity, units: UnitSystem, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Route, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.size(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(route.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    formatDateTime(route.updatedAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(Formatters.distance(route.distanceMeters, units), style = MaterialTheme.typography.titleMedium)
         }
     }
 }

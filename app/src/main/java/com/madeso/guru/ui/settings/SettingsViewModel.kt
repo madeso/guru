@@ -108,6 +108,7 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setCalendarFutureWeeks(value: Int) = update { repo.setCalendarFutureWeeks(value) }
     fun setGhostMode(value: GhostMode) = update { repo.setGhostMode(value) }
     fun setActivityRow(value: ActivityRowSettings) = update { repo.setActivityRow(value) }
+    fun setRouteRow(value: com.madeso.guru.domain.RouteRowSettings) = update { repo.setRouteRow(value) }
 
     /** Shows or hides ghosts of [type] when only some ghosts are shown. */
     fun setGhostShown(type: ActivityType, shown: Boolean) = update {

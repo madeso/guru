@@ -142,6 +142,8 @@ data class AppSettings(
     val ghostHiddenTypes: Set<ActivityType> = emptySet(),
     /** Title and info slots of the rows in the activity list. */
     val activityRow: ActivityRowSettings = ActivityRowSettings(),
+    /** Info slots and map of the rows in the route list. */
+    val routeRow: com.madeso.guru.domain.RouteRowSettings = com.madeso.guru.domain.RouteRowSettings(),
     /** Point size and color on the editing map, and how far proportional moves reach. */
     val pointEdit: PointEditSettings = PointEditSettings(),
     /** When an interval moves to the next section: speak its prompt, and/or play a short sound. */
@@ -282,6 +284,10 @@ class SettingsRepository(context: Context) {
         val ROW_TOP_RIGHT = stringPreferencesKey("row_top_right")
         val ROW_BOTTOM_RIGHT = stringPreferencesKey("row_bottom_right")
         val ROW_MAP = stringPreferencesKey("row_map")
+        val ROUTE_ROW_BOTTOM_LEFT = stringPreferencesKey("route_row_bottom_left")
+        val ROUTE_ROW_TOP_RIGHT = stringPreferencesKey("route_row_top_right")
+        val ROUTE_ROW_BOTTOM_RIGHT = stringPreferencesKey("route_row_bottom_right")
+        val ROUTE_ROW_MAP = stringPreferencesKey("route_row_map")
         val EDIT_POINT_SIZE = floatPreferencesKey("edit_point_size")
         val EDIT_POINT_COLOR = stringPreferencesKey("edit_point_color")
         val EDIT_INFLUENCE = doublePreferencesKey("edit_influence_meters")
@@ -399,6 +405,12 @@ class SettingsRepository(context: Context) {
                 topRight = prefs[Keys.ROW_TOP_RIGHT].toEnum(defaults.activityRow.topRight),
                 bottomRight = prefs[Keys.ROW_BOTTOM_RIGHT].toEnum(defaults.activityRow.bottomRight),
                 map = prefs[Keys.ROW_MAP].toEnum(defaults.activityRow.map),
+            ),
+            routeRow = com.madeso.guru.domain.RouteRowSettings(
+                bottomLeft = prefs[Keys.ROUTE_ROW_BOTTOM_LEFT].toEnum(defaults.routeRow.bottomLeft),
+                topRight = prefs[Keys.ROUTE_ROW_TOP_RIGHT].toEnum(defaults.routeRow.topRight),
+                bottomRight = prefs[Keys.ROUTE_ROW_BOTTOM_RIGHT].toEnum(defaults.routeRow.bottomRight),
+                map = prefs[Keys.ROUTE_ROW_MAP].toEnum(defaults.routeRow.map),
             ),
             pointEdit = PointEditSettings(
                 pointSizeDp = prefs[Keys.EDIT_POINT_SIZE] ?: defaults.pointEdit.pointSizeDp,
@@ -593,6 +605,13 @@ class SettingsRepository(context: Context) {
         it[Keys.EDIT_POINT_SIZE] = value.pointSizeDp
         it[Keys.EDIT_POINT_COLOR] = value.pointColor.name
         it[Keys.EDIT_INFLUENCE] = value.influenceMeters
+    }
+
+    suspend fun setRouteRow(value: com.madeso.guru.domain.RouteRowSettings) = dataStore.edit {
+        it[Keys.ROUTE_ROW_BOTTOM_LEFT] = value.bottomLeft.name
+        it[Keys.ROUTE_ROW_TOP_RIGHT] = value.topRight.name
+        it[Keys.ROUTE_ROW_BOTTOM_RIGHT] = value.bottomRight.name
+        it[Keys.ROUTE_ROW_MAP] = value.map.name
     }
 
     suspend fun setActivityRow(value: ActivityRowSettings) = dataStore.edit {

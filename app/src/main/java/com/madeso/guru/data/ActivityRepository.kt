@@ -32,6 +32,11 @@ class ActivityRepository(
 
     fun observeForRoute(routeId: Long): Flow<List<ActivityEntity>> = dao.observeForRoute(routeId)
 
+    /** How often each planned route was followed, by route id. */
+    fun observeRouteFollowStats(): Flow<Map<Long, com.madeso.guru.domain.RouteFollowStats>> = dao.observeRouteFollowStats().map { rows ->
+        rows.associate { it.routeId to com.madeso.guru.domain.RouteFollowStats(it.count, it.lastStart, it.fastestMs) }
+    }
+
     fun observeIdsWithPoints(): Flow<Set<Long>> = dao.observeIdsWithPoints().map { it.toSet() }
 
     fun observePoints(id: Long): Flow<List<TrackPointEntity>> = dao.observePoints(id)

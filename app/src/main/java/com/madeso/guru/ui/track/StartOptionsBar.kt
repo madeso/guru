@@ -25,6 +25,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backpack
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
@@ -237,23 +241,7 @@ fun StartOptionsBar(
             },
         )
     }
-    if (encouragementDialog) {
-        AlertDialog(
-            onDismissRequest = { encouragementDialog = false },
-            title = { Text("Encouragement") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    EncouragementControls(settings, encouragement)
-                    Text(
-                        "What is said and the sound are set in Settings › Encouragement.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { encouragementDialog = false }) { Text("Done") } },
-        )
-    }
+    if (encouragementDialog) EncouragementDialog(settings, encouragement, onDismiss = { encouragementDialog = false })
     if (countdownDialog) {
         CountdownDialog(
             selected = countdownSeconds,
@@ -366,8 +354,33 @@ fun StartOptionsScreen(
                 )
             }
             GearPicker(gear, selectedGear, settings.units, onSelect = viewModel::setSelectedGear)
-            CountdownOptions(selected = settings.startCountdownSeconds, onSelect = viewModel::setStartCountdownSeconds)
-            EncouragementControls(settings, viewModel.encouragementActions)
+            var encouragementDialog by rememberSaveable { mutableStateOf(false) }
+            OptionCard(
+                Icons.Filled.Campaign,
+                "Encouragement",
+                if (settings.encouragementEnabled) encouragementSummary(settings) else "Off",
+                onClick = { encouragementDialog = true },
+            )
+            if (encouragementDialog) {
+                EncouragementDialog(settings, viewModel.encouragementActions, onDismiss = { encouragementDialog = false })
+            }
+            var countdownDialog by rememberSaveable { mutableStateOf(false) }
+            OptionCard(
+                Icons.Filled.HourglassEmpty,
+                "Countdown before starting",
+                settings.startCountdownSeconds.let { if (it in 1..60) "$it seconds" else StartCountdowns.label(it) },
+                onClick = { countdownDialog = true },
+            )
+            if (countdownDialog) {
+                CountdownDialog(
+                    selected = settings.startCountdownSeconds,
+                    onDismiss = { countdownDialog = false },
+                    onSelect = {
+                        viewModel.setStartCountdownSeconds(it)
+                        countdownDialog = false
+                    },
+                )
+            }
             val readings by viewModel.sensorReadings.collectAsStateWithLifecycle()
             SensorSection(readings, settings.units)
             if (settings.heartRateSensor != null) {
@@ -469,6 +482,51 @@ private fun InfoLine(icon: ImageVector, text: String, tint: Color) {
     }
 }
 
+/** A start option as a card, like [GoalPicker]: icon, what it is, its current value; tapping changes it. */
+@Composable
+private fun OptionCard(icon: ImageVector, label: String, value: String, onClick: () -> Unit) {
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium)
+                Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+    }
+}
+
+/** E.g. "Every 1 km and every 5 min". */
+private fun encouragementSummary(settings: AppSettings): String =
+    if (settings.encouragementDistanceMeters <= 0 && settings.encouragementMinutes <= 0) {
+        "On, but no distance or time is set"
+    } else {
+        Encouragement.describe(settings.encouragementDistanceMeters, settings.encouragementMinutes, settings.units)
+            .replaceFirstChar { it.uppercase() }
+    }
+
+/** Encouragement on or off and how often, from the start bar or Start options. */
+@Composable
+fun EncouragementDialog(settings: AppSettings, actions: EncouragementActions, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Encouragement") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                EncouragementControls(settings, actions)
+                Text(
+                    "What is said and the sound are set in Settings › Encouragement.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
 /** Changes encouragement on the Track screen; it's the setting, so it carries over to later activities. */
 class EncouragementActions(
     val onEnabled: (Boolean) -> Unit,
@@ -476,7 +534,7 @@ class EncouragementActions(
     val onMinutes: (Int) -> Unit,
 )
 
-/** Encouragement on or off, and how often while on; used in the start bar's popup and on Start options. */
+/** Encouragement on or off, and how often while on, in [EncouragementDialog]. */
 @Composable
 fun EncouragementControls(settings: AppSettings, actions: EncouragementActions) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -508,8 +566,7 @@ private fun EncouragementOption(settings: AppSettings, onChange: (Boolean) -> Un
                 when {
                     !settings.encouragementEnabled -> "Off"
                     !often -> "Set a distance or a time below"
-                    else -> Encouragement.describe(settings.encouragementDistanceMeters, settings.encouragementMinutes, settings.units)
-                        .replaceFirstChar { it.uppercase() }
+                    else -> encouragementSummary(settings)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
