@@ -36,6 +36,13 @@ enum class RowField(val label: String) {
     GEAR("Gear"),
 }
 
+/** Whether activity rows with GPS points show their track under the details. Persisted by [name]. */
+enum class RowMap(val label: String) {
+    NONE("No map"),
+    TRACK("Track only"),
+    MAP("Track on a map"),
+}
+
 /** How activity rows are titled and which fields their three info slots show. */
 data class ActivityRowSettings(
     val timeOfDay: Boolean = false,
@@ -44,6 +51,7 @@ data class ActivityRowSettings(
     val bottomLeft: RowField = RowField.START_TIME,
     val topRight: RowField = RowField.DISTANCE,
     val bottomRight: RowField = RowField.DURATION,
+    val map: RowMap = RowMap.NONE,
 )
 
 object ActivityDisplay {

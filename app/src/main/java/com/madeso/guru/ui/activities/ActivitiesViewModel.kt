@@ -276,7 +276,11 @@ class ActivitiesViewModel(
     }
 
     /** Simplified lines, loaded once per activity. */
-    private val lineCache = mutableMapOf<Long, MapLine>()
+    private val lineCache = java.util.concurrent.ConcurrentHashMap<Long, MapLine>()
+
+    /** [id]'s simplified track for a row's map; empty without GPS points. */
+    suspend fun line(id: Long): List<LatLon> =
+        lineCache[id]?.points ?: MapLine(id, Geo.simplify(loadPoints(id), LINE_TOLERANCE_METERS)).also { lineCache[id] = it }.points
 
     /** The matching activities' tracks for the map view; null in the list view or while loading. */
     @OptIn(ExperimentalCoroutinesApi::class)

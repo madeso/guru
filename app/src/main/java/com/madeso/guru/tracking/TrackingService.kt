@@ -60,6 +60,7 @@ import com.madeso.guru.location.hasLocationPermission
 import com.madeso.guru.location.nearbyWifiNames
 import com.madeso.guru.location.wifiNetworkName
 import com.madeso.guru.steps.hasActivityRecognitionPermission
+import com.madeso.guru.sound.Sounds
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -593,7 +594,7 @@ class TrackingService : LifecycleService() {
             val reached = home ?: return@launch
             val s = holder.value as? TrackingState.Active ?: return@launch
             // Once per activity: after resuming at home it doesn't fire again.
-            if (notify != HomeAgainNotify.NEVER) showHomeAgainNotification(s, reached, action)
+            if (notify != HomeAgainNotify.NEVER) AlertNotifications.showHomeAgain(this@TrackingService, summary(s), reached, action)
             when {
                 // Completing cancels this job.
                 action.completes -> stop()
@@ -604,52 +605,10 @@ class TrackingService : LifecycleService() {
                 delay(repeatMs)
                 val now = holder.value as? TrackingState.Active ?: break
                 if (now.paused) break
-                showHomeAgainNotification(now, reached, action)
+                AlertNotifications.showHomeAgain(this@TrackingService, summary(now), reached, action)
             }
         }
     }
-    private fun showHomeAgainNotification(state: TrackingState.Active, wifi: String, action: HomeAgainAction) {
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            5,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val summary = listOf(
-            Formatters.distance(state.distanceMeters, units),
-            Formatters.duration(state.elapsedMs()),
-        ).joinToString(" • ")
-        val builder = NotificationCompat.Builder(this, HOME_AGAIN_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(
-                when {
-                    action.completes -> "Home again: ${state.type.label} saved"
-                    action.pauses -> "Home again: ${state.type.label} paused"
-                    else -> "Home again: you're at $wifi"
-                },
-            )
-            .setContentText(
-                when {
-                    action.completes -> "$summary. Completed on joining $wifi."
-                    action.pauses -> "$summary. Paused on joining $wifi; resume or complete it."
-                    else -> "$summary. Still tracking; complete the activity when you're done."
-                },
-            )
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-        if (!action.completes) {
-            if (action.pauses) {
-                builder.addAction(R.drawable.ic_play, "Resume", serviceIntent(ACTION_RESUME, 6))
-            } else {
-                builder.addAction(R.drawable.ic_pause, "Pause", serviceIntent(ACTION_PAUSE, 8))
-            }
-            builder.addAction(R.drawable.ic_stop, "Complete", serviceIntent(ACTION_STOP, 7))
-        }
-        val notification = builder.build()
-        getSystemService(NotificationManager::class.java).notify(HOME_AGAIN_NOTIFICATION_ID, notification)
-    }
-
     /**
      * Shows the phone's environment sensors while tracking: ascent from the barometer (not counted while
      * paused), air temperature and humidity where the phone has those sensors.
@@ -759,7 +718,7 @@ class TrackingService : LifecycleService() {
             if (settings.goalSound) beep()
             val spoken = settings.goalVoice && settings.goalSpeech.isNotBlank()
             if (spoken) speak(settings.goalSpeech, settings)
-            if (settings.goalNotify) showGoalNotification(s, goal, settings.goalAction)
+            if (settings.goalNotify) AlertNotifications.showGoal(this@TrackingService, summary(s), goal, settings.goalAction)
             when (settings.goalAction) {
                 GoalReachedAction.KEEP_GOING -> Unit
                 GoalReachedAction.PAUSE -> pause()
@@ -813,39 +772,6 @@ class TrackingService : LifecycleService() {
         }
     }
 
-    private fun showGoalNotification(state: TrackingState.Active, goal: ActivityGoal, action: GoalReachedAction) {
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            9,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val summary = listOf(
-            Formatters.distance(state.distanceMeters, units),
-            Formatters.duration(state.elapsedMs()),
-        ).joinToString(" • ")
-        val builder = NotificationCompat.Builder(this, GOAL_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(
-                when (action) {
-                    GoalReachedAction.KEEP_GOING -> "Goal reached"
-                    GoalReachedAction.PAUSE -> "Goal reached:  paused"
-                    GoalReachedAction.COMPLETE -> "Goal reached:  saved"
-                },
-            )
-            .setContentText(". ")
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-        when (action) {
-            GoalReachedAction.KEEP_GOING -> builder.addAction(R.drawable.ic_pause, "Pause", serviceIntent(ACTION_PAUSE, 10))
-            GoalReachedAction.PAUSE -> builder.addAction(R.drawable.ic_play, "Resume", serviceIntent(ACTION_RESUME, 11))
-            GoalReachedAction.COMPLETE -> Unit
-        }
-        if (action != GoalReachedAction.COMPLETE) builder.addAction(R.drawable.ic_stop, "Complete", serviceIntent(ACTION_STOP, 12))
-        getSystemService(NotificationManager::class.java).notify(GOAL_NOTIFICATION_ID, builder.build())
-    }
-
     /** Stores a section with its average heart rate from the samples recorded during it. */
     private suspend fun recordSection(state: TrackingState.Active, status: IntervalStatus, completed: Boolean) {
         val section = status.current ?: return
@@ -879,7 +805,7 @@ class TrackingService : LifecycleService() {
 
     /** A short sound and/or the announcement pattern for section [index], as the interval settings say. */
     private fun announce(plan: IntervalPlan, index: Int, settings: AppSettings) {
-        if (settings.intervalSound) beep()
+        if (settings.intervalSound) Sounds.playIntervalSound(this, settings)
         val section = plan.sections.getOrNull(index) ?: return
         val text = Speech.render(
             settings.intervalSpeech,
@@ -890,7 +816,7 @@ class TrackingService : LifecycleService() {
     }
 
     private fun announceDone(settings: AppSettings) {
-        if (settings.intervalSound) beep()
+        if (settings.intervalSound) Sounds.playIntervalSound(this, settings)
         if (settings.intervalVoice) speak(settings.speechPhrases[com.madeso.guru.domain.SpeechPhrase.DONE], settings)
     }
 
@@ -898,16 +824,10 @@ class TrackingService : LifecycleService() {
         speaker?.speak(text, settings.speechRate, settings.speechPitch)
     }
 
-    private fun beep() {
-        runCatching {
-            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, BEEP_VOLUME)
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, BEEP_MS)
-            lifecycleScope.launch {
-                delay(BEEP_MS + 200L)
-                tone.release()
-            }
-        }
-    }
+    private fun beep() = Sounds.beep()
+
+    private fun summary(state: TrackingState.Active) =
+        AlertNotifications.Summary(state.type.label, state.distanceMeters, state.elapsedMs(), units)
 
     private fun sensorTotals(state: TrackingState.Active) = SensorTotals(
         ascentMeters = state.sensors.ascentMeters,
@@ -1007,19 +927,14 @@ class TrackingService : LifecycleService() {
             .build()
     }
 
-    private fun serviceIntent(action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
-        this,
-        requestCode,
-        Intent(this, TrackingService::class.java).setAction(action),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
+    private fun serviceIntent(action: String, requestCode: Int): PendingIntent = actionIntent(this, action, requestCode)
 
     companion object {
         private const val TAG = "TrackingService"
         private const val ACTION_START = "com.madeso.guru.tracking.START"
-        private const val ACTION_PAUSE = "com.madeso.guru.tracking.PAUSE"
-        private const val ACTION_RESUME = "com.madeso.guru.tracking.RESUME"
-        private const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
+        internal const val ACTION_PAUSE = "com.madeso.guru.tracking.PAUSE"
+        internal const val ACTION_RESUME = "com.madeso.guru.tracking.RESUME"
+        internal const val ACTION_STOP = "com.madeso.guru.tracking.STOP"
         private const val ACTION_DISCARD = "com.madeso.guru.tracking.DISCARD"
         private const val ACTION_CANCEL_COUNTDOWN = "com.madeso.guru.tracking.CANCEL_COUNTDOWN"
         private const val EXTRA_COUNTDOWN = "countdown"
@@ -1031,10 +946,6 @@ class TrackingService : LifecycleService() {
         private const val HOME_AGAIN_CHECK_MS = 15_000L
         private const val CADENCE_CHECK_MS = 5_000L
         private const val SENSOR_STORE_INTERVAL_MS = 15_000L
-        private const val HOME_AGAIN_NOTIFICATION_ID = 2
-        private const val HOME_AGAIN_CHANNEL_ID = "home_again"
-        private const val GOAL_NOTIFICATION_ID = 3
-        private const val GOAL_CHANNEL_ID = "goal"
         private const val GOAL_TICK_MS = 1_000L
         private const val ENCOURAGEMENT_TICK_MS = 1_000L
         private const val GOAL_SPEECH_MS = 4_000L
@@ -1046,8 +957,6 @@ class TrackingService : LifecycleService() {
         private const val EXTRA_PLAN_EVENT = "plan_event"
         private const val EXTRA_PLAN_OCCURRENCE = "plan_occurrence"
         private const val INTERVAL_TICK_MS = 500L
-        private const val BEEP_VOLUME = 80
-        private const val BEEP_MS = 300
         private const val ACTION_CHANGE_TYPE = "com.madeso.guru.tracking.CHANGE_TYPE"
         private const val NOTIFICATION_ID = 1
         const val CHANNEL_ID = "tracking"
@@ -1064,12 +973,20 @@ class TrackingService : LifecycleService() {
         /** Steps are persisted at most this often; the final count is saved on pause and finish. */
         private const val STEP_STORE_INTERVAL_MS = 10_000L
 
+        /** A notification action sent to the service; when nothing is tracked it just stops again. */
+        fun actionIntent(context: Context, action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
+            context,
+            requestCode,
+            Intent(context, TrackingService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
         fun createNotificationChannel(context: Context) {
             val channel = NotificationChannel(CHANNEL_ID, "Activity tracking", NotificationManager.IMPORTANCE_LOW)
-            val homeAgain = NotificationChannel(HOME_AGAIN_CHANNEL_ID, "Home again", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            val homeAgain = NotificationChannel(AlertNotifications.HOME_AGAIN_CHANNEL_ID, "Home again", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Tells you when an activity was finished on reaching your home Wi-Fi"
             }
-            val goal = NotificationChannel(GOAL_CHANNEL_ID, "Goal reached", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            val goal = NotificationChannel(AlertNotifications.GOAL_CHANNEL_ID, "Goal reached", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Tells you when an activity reached the time or distance goal set when starting"
             }
             context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, homeAgain, goal))

@@ -18,6 +18,8 @@ import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.domain.RowField
+import com.madeso.guru.domain.RowMap
+import com.madeso.guru.domain.LatLon
 import com.madeso.guru.ui.common.BackTopBar
 import com.madeso.guru.ui.common.icon
 import com.madeso.guru.ui.settings.Description
@@ -51,6 +53,8 @@ fun ActivityDisplayScreen(onBack: () -> Unit, viewModel: SettingsViewModel = vie
                 weather = null,
                 units = settings.units,
                 onClick = {},
+                mapLine = SAMPLE_LINE,
+                mapKind = row.map,
             )
             HorizontalDivider()
             SectionTitle("Title")
@@ -63,8 +67,21 @@ fun ActivityDisplayScreen(onBack: () -> Unit, viewModel: SettingsViewModel = vie
             DropdownSetting("Under the title", RowField.entries, row.bottomLeft, { viewModel.setActivityRow(row.copy(bottomLeft = it)) }) { it.label }
             DropdownSetting("Top right", RowField.entries, row.topRight, { viewModel.setActivityRow(row.copy(topRight = it)) }) { it.label }
             DropdownSetting("Bottom right", RowField.entries, row.bottomRight, { viewModel.setActivityRow(row.copy(bottomRight = it)) }) { it.label }
+            HorizontalDivider()
+            SectionTitle("Map")
+            DropdownSetting("Map in the row", RowMap.entries, row.map, { viewModel.setActivityRow(row.copy(map = it)) }) { it.label }
+            Description(
+                "Activities with GPS points show their track under the details: drawn on its own, or on the map tiles " +
+                    "chosen under Maps (which downloads tiles like any other map).",
+            )
         }
     }
+}
+
+/** A small loop for the preview's map. */
+private val SAMPLE_LINE: List<LatLon> = (0..24).map { i ->
+    val angle = 2 * Math.PI * i / 24
+    LatLon(59.3293 + 0.006 * kotlin.math.sin(angle), 18.0686 + 0.012 * kotlin.math.cos(angle) + 0.002 * kotlin.math.sin(3 * angle))
 }
 
 /** A 5 km morning run following a route, for the preview. */

@@ -22,6 +22,10 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Campaign
 import com.madeso.guru.domain.Encouragement
+import com.madeso.guru.tracking.AlertNotifications
+import com.madeso.guru.ui.common.TestIconButton
+import com.madeso.guru.ui.common.TestKind
+import com.madeso.guru.ui.common.rememberNotificationTester
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Home
@@ -364,6 +368,7 @@ fun SettingsSectionScreen(
     onBack: () -> Unit,
     onOpenMapProviders: () -> Unit,
     onOpenOfflineMaps: () -> Unit,
+    onOpenIntervalSound: () -> Unit = {},
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -382,7 +387,7 @@ fun SettingsSectionScreen(
                 SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
                 SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel)
                 SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
-                SettingsSection.VOICE -> VoiceSettings(settings, viewModel)
+                SettingsSection.VOICE -> VoiceSettings(settings, viewModel, onOpenIntervalSound)
                 SettingsSection.GOALS -> GoalSettings(settings, viewModel)
                 SettingsSection.ENCOURAGEMENT -> EncouragementSettings(settings, viewModel)
                 SettingsSection.DATA -> DataSettings(settings, viewModel, isTracking)
@@ -760,6 +765,20 @@ private fun HomeAgainSettings(settings: AppSettings, viewModel: SettingsViewMode
             settings.homeAgainNotify,
             viewModel::setHomeAgainNotify,
         ) { it.label }
+        val testNotification = rememberNotificationTester(AlertNotifications.HOME_AGAIN_CHANNEL_ID)
+        OutlinedButton(onClick = {
+            testNotification {
+                AlertNotifications.showHomeAgain(
+                    context,
+                    AlertNotifications.Summary("Run", 5_200.0, 32 * 60_000L, settings.units),
+                    settings.homeWifis.firstOrNull() ?: "Home",
+                    settings.homeAgainAction,
+                )
+            }
+        }) {
+            Icon(TestKind.NOTIFICATION.icon, contentDescription = null)
+            Text("Test notification", Modifier.padding(start = 8.dp))
+        }
         if (settings.homeAgainNotify == HomeAgainNotify.REPEAT) {
             DropdownSetting(
                 "Notify every",
@@ -1131,9 +1150,20 @@ internal fun <T> CustomNumberSetting(
 }
 
 @Composable
-internal fun SwitchSetting(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun SwitchSetting(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) =
+    SwitchSetting(title, checked, onCheckedChange = onCheckedChange, test = null)
+
+/** A switch with a button that tries the notification or sound out, also while it is off, so the user can decide. */
+@Composable
+internal fun SwitchSetting(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    test: Pair<TestKind, () -> Unit>?,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        test?.let { (kind, onTest) -> TestIconButton(kind, "Test: $title", onTest) }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

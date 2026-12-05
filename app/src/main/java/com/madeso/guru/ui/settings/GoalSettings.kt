@@ -29,6 +29,12 @@ import com.madeso.guru.data.settings.AppSettings
 import com.madeso.guru.domain.ActivityGoals
 import com.madeso.guru.domain.GoalReachedAction
 import com.madeso.guru.tracking.SpeakerState
+import com.madeso.guru.tracking.AlertNotifications
+import com.madeso.guru.sound.Sounds
+import com.madeso.guru.domain.ActivityGoal
+import com.madeso.guru.ui.common.TestKind
+import com.madeso.guru.ui.common.rememberNotificationTester
+import androidx.compose.ui.platform.LocalContext
 
 /** What happens when the goal set on the start screen is reached, and whether it is filled in again next time. */
 @Composable
@@ -38,8 +44,20 @@ internal fun GoalSettings(settings: AppSettings, viewModel: SettingsViewModel) {
             "screen for an activity without an interval. The goal is reached when every time and distance set is.",
     )
     SectionTitle("When the goal is reached")
-    SwitchSetting("Show a notification", settings.goalNotify, viewModel::setGoalNotify)
-    SwitchSetting("Play a sound", settings.goalSound, viewModel::setGoalSound)
+    val context = LocalContext.current
+    val testNotification = rememberNotificationTester(AlertNotifications.GOAL_CHANNEL_ID)
+    SwitchSetting("Show a notification", settings.goalNotify, onCheckedChange = viewModel::setGoalNotify, test = TestKind.NOTIFICATION to {
+            testNotification {
+                AlertNotifications.showGoal(
+                    context,
+                    AlertNotifications.Summary("Run", 5_000.0, 30 * 60_000L, settings.units),
+                    settings.savedGoal ?: ActivityGoal(timeMs = 30 * 60_000L, distanceMeters = 5_000.0),
+                    settings.goalAction,
+                )
+            }
+        },
+    )
+    SwitchSetting("Play a sound", settings.goalSound, onCheckedChange = viewModel::setGoalSound, test = TestKind.SOUND to Sounds::beep)
     SwitchSetting("Speak", settings.goalVoice, viewModel::setGoalVoice)
     if (settings.goalVoice) {
         val speaker = rememberSpeaker()

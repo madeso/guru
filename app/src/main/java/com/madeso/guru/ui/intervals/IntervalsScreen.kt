@@ -34,6 +34,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +66,7 @@ fun IntervalsScreen(
     onOpen: (Long) -> Unit,
     onNew: () -> Unit,
     onOpenTypes: () -> Unit,
+    onOpenSound: () -> Unit = {},
     viewModel: IntervalsViewModel = viewModel(factory = IntervalsViewModel.Factory),
 ) {
     val programs by viewModel.programs.collectAsStateWithLifecycle()
@@ -84,8 +87,31 @@ fun IntervalsScreen(
             ) {
                 item {
                     Column {
-                        SwitchRow("Speak at each new section", settings.intervalVoice, viewModel::setVoice)
-                        SwitchRow("Play a sound at each new section", settings.intervalSound, viewModel::setSound)
+                        val speaker = com.madeso.guru.ui.settings.rememberSpeaker()
+                        SwitchRow("Speak at each new section", settings.intervalVoice, viewModel::setVoice) {
+                            speaker.speak(
+                                com.madeso.guru.domain.Speech.render(
+                                    settings.intervalSpeech,
+                                    settings.speechSample.announcement(settings.units),
+                                    settings.speechPhrases,
+                                ),
+                                settings.speechRate,
+                                settings.speechPitch,
+                            )
+                        }
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        SwitchRow("Play a sound at each new section", settings.intervalSound, viewModel::setSound) {
+                            com.madeso.guru.sound.Sounds.playIntervalSound(context, settings)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                com.madeso.guru.ui.sound.intervalSoundSummary(context, settings),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onOpenSound) { Text("Sound…") }
+                        }
                         Text(
                             "Pick an interval on the Track screen before starting. Section types set the colors and prompts.",
                             style = MaterialTheme.typography.bodySmall,
@@ -132,9 +158,10 @@ internal fun summary(goals: List<com.madeso.guru.domain.SectionGoal>, units: com
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, onTest: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        IconButton(onClick = onTest) { Icon(Icons.Filled.PlayCircle, contentDescription = "Test: $title") }
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }

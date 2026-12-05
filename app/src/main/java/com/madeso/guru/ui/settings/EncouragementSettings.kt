@@ -28,6 +28,8 @@ import com.madeso.guru.domain.Encouragement
 import com.madeso.guru.domain.EncouragementValue
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.tracking.SpeakerState
+import com.madeso.guru.sound.Sounds
+import com.madeso.guru.ui.common.TestKind
 
 /** Encouragement while tracking: how often, a sound and/or what is said. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -75,7 +77,7 @@ internal fun EncouragementSettings(settings: AppSettings, viewModel: SettingsVie
 
     HorizontalDivider()
     SectionTitle("What happens")
-    SwitchSetting("Play a sound", settings.encouragementSound, viewModel::setEncouragementSound)
+    SwitchSetting("Play a sound", settings.encouragementSound, onCheckedChange = viewModel::setEncouragementSound, test = TestKind.SOUND to Sounds::beep)
     SwitchSetting("Speak", settings.encouragementVoice, viewModel::setEncouragementVoice)
     if (!settings.encouragementVoice) return
 

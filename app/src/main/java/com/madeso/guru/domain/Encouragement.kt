@@ -62,7 +62,7 @@ object Encouragement {
     private const val MIN_PACE_METERS = 10.0
 
     private val BRACKETS = Regex("""\[([^\[\]]*)]""")
-    private val PLACEHOLDER = Regex("""\{([a-z_]+)}""")
+    private val PLACEHOLDER = Regex("""\{([a-z_]+)\}""")
 
     fun distanceOptions(units: UnitSystem) = if (units == UnitSystem.METRIC) DISTANCE_OPTIONS_METRIC else DISTANCE_OPTIONS_IMPERIAL
 

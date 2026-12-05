@@ -84,6 +84,11 @@ import com.madeso.guru.ui.settings.SettingsSectionScreen
 import com.madeso.guru.ui.presets.PresetEditorScreen
 import com.madeso.guru.ui.presets.PresetEditorViewModel
 import com.madeso.guru.ui.presets.PresetsScreen
+import com.madeso.guru.ui.sound.IntervalSoundScreen
+import com.madeso.guru.ui.sound.MelodyEditorScreen
+import com.madeso.guru.ui.sound.MelodySongScreen
+import com.madeso.guru.ui.sound.MelodyTrackScreen
+import com.madeso.guru.ui.sound.MelodyEditorViewModel
 import com.madeso.guru.ui.stats.StatsScreen
 import com.madeso.guru.ui.sync.SyncHistoryScreen
 import com.madeso.guru.ui.sync.SyncRunScreen
@@ -129,6 +134,14 @@ object Routes {
     fun activityTypeEditor(key: String?) = "activity-types/edit" + (key?.let { "?${ActivityTypeEditorViewModel.ARG_KEY}=${android.net.Uri.encode(it)}" } ?: "")
     const val HEALTH_TYPE_MAP = "health-connect/types"
     const val MAP_PROVIDERS = "map-providers"
+    const val INTERVAL_SOUND = "interval-sound"
+    const val MELODY_EDITOR = "melody?${MelodyEditorViewModel.ARG_ID}={${MelodyEditorViewModel.ARG_ID}}"
+
+    /** The melody editor for [id]; null for a new melody. */
+    const val MELODY_SONG = "melody/song"
+    const val MELODY_TRACK = "melody/track?index={index}"
+    fun melodyTrack(index: Int) = "melody/track?index=$index"
+    fun editMelody(id: String?) = "melody?${MelodyEditorViewModel.ARG_ID}=" + android.net.Uri.encode(id.orEmpty())
     const val OFFLINE_MAPS = "offline-maps"
     const val INTERVALS = "intervals"
     const val INTERVAL_TYPES = "intervals/types"
@@ -372,6 +385,7 @@ fun GuruApp(
                     onOpen = { id -> navController.navigate(Routes.editInterval(id)) },
                     onNew = { navController.navigate(Routes.editInterval()) },
                     onOpenTypes = { navController.navigate(Routes.INTERVAL_TYPES) },
+                    onOpenSound = { navController.navigate(Routes.INTERVAL_SOUND) },
                 )
             }
             composable(Routes.INTERVAL_TYPES) { entry ->
@@ -491,6 +505,7 @@ fun GuruApp(
                     onBack = { navController.popBackStack() },
                     onOpenMapProviders = { navController.navigate(Routes.MAP_PROVIDERS) },
                     onOpenOfflineMaps = { navController.navigate(Routes.OFFLINE_MAPS) },
+                    onOpenIntervalSound = { navController.navigate(Routes.INTERVAL_SOUND) },
                 )
             }
             composable(Routes.HEALTH_CONNECT) {
@@ -546,6 +561,35 @@ fun GuruApp(
                 )
             }
             composable(Routes.MAP_PROVIDERS) { MapProvidersScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.INTERVAL_SOUND) {
+                IntervalSoundScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditMelody = { id -> navController.navigate(Routes.editMelody(id)) },
+                )
+            }
+            composable(
+                Routes.MELODY_EDITOR,
+                arguments = listOf(navArgument(MelodyEditorViewModel.ARG_ID) { type = NavType.StringType; defaultValue = "" }),
+            ) {
+                MelodyEditorScreen(
+                    onDone = { navController.popBackStack() },
+                    onOpenSong = { navController.navigate(Routes.MELODY_SONG) },
+                    onOpenTrack = { index -> navController.navigate(Routes.melodyTrack(index)) },
+                )
+            }
+            composable(Routes.MELODY_SONG) { entry ->
+                // The editor's entry holds the draft being edited.
+                val editor = remember(entry) { navController.getBackStackEntry(Routes.MELODY_EDITOR) }
+                MelodySongScreen(onBack = { navController.popBackStack() }, viewModel = viewModel(editor, factory = MelodyEditorViewModel.Factory))
+            }
+            composable(Routes.MELODY_TRACK, arguments = listOf(navArgument("index") { type = NavType.IntType; defaultValue = 0 })) { entry ->
+                val editor = remember(entry) { navController.getBackStackEntry(Routes.MELODY_EDITOR) }
+                MelodyTrackScreen(
+                    index = entry.arguments?.getInt("index") ?: 0,
+                    onBack = { navController.popBackStack() },
+                    viewModel = viewModel(editor, factory = MelodyEditorViewModel.Factory),
+                )
+            }
             composable(Routes.OFFLINE_MAPS) {
                 OfflineMapsScreen(
                     onBack = { navController.popBackStack() },

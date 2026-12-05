@@ -1,5 +1,8 @@
 package com.madeso.guru.ui.activities
 
+import androidx.compose.runtime.produceState
+import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.RowMap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -239,6 +242,8 @@ fun ActivitiesScreen(
                         modifier = Modifier.fillMaxSize(),
                         duplicates = duplicates,
                         onOpenDuplicate = onOpenDuplicate,
+                        mapKind = settings.activityRow.map,
+                        loadLine = viewModel::line,
                     )
                 }
             }
@@ -303,6 +308,8 @@ private fun GroupedActivityList(
     modifier: Modifier = Modifier,
     duplicates: Map<Long, Pair<Long, Long>> = emptyMap(),
     onOpenDuplicate: (Long, Long) -> Unit = { _, _ -> },
+    mapKind: RowMap = RowMap.NONE,
+    loadLine: suspend (Long) -> List<LatLon> = { emptyList() },
 ) {
     val rows = remember(activities) {
         ActivityGroups.group(activities, ZoneId.systemDefault(), { it.startTime }, { it.distanceMeters })
@@ -338,14 +345,21 @@ private fun GroupedActivityList(
                 when (row) {
                     is ActivityListRow.MonthHeader -> MonthHeader(row.month, row.totals, units)
                     is ActivityListRow.DayHeader -> DayHeader(row.day, row.totals, units)
-                    is ActivityListRow.Item -> ActivityRowCard(
-                        row.item.type.icon,
-                        display(row.item),
-                        weather[row.item.id],
-                        units,
-                        onClick = { onOpenActivity(row.item.id) },
-                        onDuplicate = duplicates[row.item.id]?.let { (a, b) -> { onOpenDuplicate(a, b) } },
-                    )
+                    is ActivityListRow.Item -> {
+                        val line by produceState<List<LatLon>?>(null, row.item.id, mapKind) {
+                            value = if (mapKind == RowMap.NONE) null else loadLine(row.item.id)
+                        }
+                        ActivityRowCard(
+                            row.item.type.icon,
+                            display(row.item),
+                            weather[row.item.id],
+                            units,
+                            onClick = { onOpenActivity(row.item.id) },
+                            onDuplicate = duplicates[row.item.id]?.let { (a, b) -> { onOpenDuplicate(a, b) } },
+                            mapLine = line,
+                            mapKind = mapKind,
+                        )
+                    }
                 }
             }
         }

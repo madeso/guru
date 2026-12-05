@@ -16,4 +16,5 @@ local.properties
 
 inspo/
 .vscode/
-.github/
+.github/*
+!.github/copilot-instructions.md

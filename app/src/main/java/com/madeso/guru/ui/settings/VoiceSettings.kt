@@ -61,6 +61,12 @@ import com.madeso.guru.domain.SpeechPart
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.tracking.Speaker
 import com.madeso.guru.tracking.SpeakerState
+import com.madeso.guru.sound.Sounds
+import com.madeso.guru.ui.common.TestKind
+import com.madeso.guru.ui.sound.IntervalSoundIcon
+import com.madeso.guru.ui.sound.intervalSoundSummary
+import androidx.compose.material3.ListItem
+import androidx.compose.foundation.clickable
 import com.madeso.guru.ui.common.MinutesSecondsField
 import com.madeso.guru.ui.intervals.IntervalEditorViewModel
 import com.madeso.guru.ui.theme.GuruTheme
@@ -77,7 +83,7 @@ fun rememberSpeaker(): Speaker {
 
 /** Text-to-speech: rate and pitch, a test with any text, and what is said at each new interval section. */
 @Composable
-internal fun VoiceSettings(settings: AppSettings, viewModel: SettingsViewModel) {
+internal fun VoiceSettings(settings: AppSettings, viewModel: SettingsViewModel, onOpenIntervalSound: () -> Unit = {}) {
     val speaker = rememberSpeaker()
     val state by speaker.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -116,8 +122,22 @@ internal fun VoiceSettings(settings: AppSettings, viewModel: SettingsViewModel) 
 
     HorizontalDivider()
     SectionTitle("Intervals")
-    SwitchSetting("Speak at each new section", settings.intervalVoice, viewModel::setIntervalVoice)
-    SwitchSetting("Play a sound at each new section", settings.intervalSound, viewModel::setIntervalSound)
+    SwitchSetting(
+        "Speak at each new section",
+        settings.intervalVoice,
+        onCheckedChange = viewModel::setIntervalVoice,
+        test = TestKind.SOUND to {
+            say(Speech.render(settings.intervalSpeech, settings.speechSample.announcement(settings.units), settings.speechPhrases))
+        },
+    )
+    SwitchSetting("Play a sound at each new section", settings.intervalSound, onCheckedChange = viewModel::setIntervalSound, test = TestKind.SOUND to { Sounds.playIntervalSound(context, settings) },
+    )
+    ListItem(
+        headlineContent = { Text("Interval sound") },
+        supportingContent = { Text(intervalSoundSummary(context, settings)) },
+        leadingContent = { Icon(IntervalSoundIcon, contentDescription = null) },
+        modifier = Modifier.clickable(onClick = onOpenIntervalSound),
+    )
 
     // The draft keeps typing smooth; every change is also saved.
     var draft by remember { mutableStateOf<List<SpeechPart>?>(null) }

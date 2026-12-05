@@ -2,7 +2,10 @@ package com.madeso.guru.ui.activities
 
 import com.madeso.guru.ui.duplicates.PotentialDuplicateChip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +28,11 @@ import com.madeso.guru.domain.ActivityWeather
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.HealthStatus
 import com.madeso.guru.domain.RowField
+import com.madeso.guru.domain.RowMap
+import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.ui.map.RouteMap
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.WeatherBadge
 import java.time.Instant
@@ -100,6 +108,9 @@ fun ActivityRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onDuplicate: (() -> Unit)? = null,
+    /** The track to show under the details as [mapKind] says; nothing when null or empty (no GPS points). */
+    mapLine: List<LatLon>? = null,
+    mapKind: RowMap = RowMap.NONE,
 ) {
     Card(modifier = modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,5 +149,21 @@ fun ActivityRowCard(
                 }
             }
         }
+        val line = mapLine.orEmpty()
+        if (mapKind != RowMap.NONE && line.isNotEmpty()) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().height(ROW_MAP_HEIGHT)) {
+                RouteMap(
+                    points = line.map { RoutePoint(it.latitude, it.longitude, 0) },
+                    style = if (mapKind == RowMap.MAP) MapStyle.OSM else MapStyle.SIMPLE,
+                    followLatest = false,
+                    modifier = Modifier.fillMaxSize(),
+                    interactive = false,
+                )
+                // The map takes no gestures; taps open the activity and drags scroll the list.
+                Box(Modifier.matchParentSize().clickable(onClick = onClick))
+            }
+        }
     }
 }
+
+private val ROW_MAP_HEIGHT = 140.dp
