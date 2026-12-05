@@ -18,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.madeso.guru.ui.settings.EncouragementFrequency
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -151,6 +152,26 @@ fun PresetEditorScreen(
             PresetCountdown(draft.countdownSeconds, settings.startCountdownSeconds) { seconds ->
                 viewModel.update { it.copy(countdownSeconds = seconds) }
             }
+            PresetEncouragement(
+                draft = draft,
+                current = settings,
+                onSelect = { on ->
+                    viewModel.update {
+                        // Turning it on starts from the current frequency, which can then be changed.
+                        if (on == true) {
+                            it.copy(
+                                encouragement = true,
+                                encouragementDistanceMeters = it.encouragementDistanceMeters ?: settings.encouragementDistanceMeters,
+                                encouragementMinutes = it.encouragementMinutes ?: settings.encouragementMinutes,
+                            )
+                        } else {
+                            it.copy(encouragement = on)
+                        }
+                    }
+                },
+                onDistance = { meters -> viewModel.update { it.copy(encouragementDistanceMeters = meters) } },
+                onMinutes = { minutes -> viewModel.update { it.copy(encouragementMinutes = minutes) } },
+            )
         }
     }
 }
@@ -173,6 +194,41 @@ private fun PresetCountdown(selected: Int?, current: Int, onSelect: (Int?) -> Un
                     label = { Text(if (seconds == 0) "Off" else "$seconds s") },
                 )
             }
+        }
+    }
+}
+/**
+ * Whether the preset turns encouragement on (and how often) or off, or (null) keeps the current setting. What
+ * is said and the sound stay in Settings.
+ */
+@Composable
+private fun PresetEncouragement(
+    draft: PresetDraft,
+    current: AppSettings,
+    onSelect: (Boolean?) -> Unit,
+    onDistance: (Int) -> Unit,
+    onMinutes: (Int) -> Unit,
+) {
+    val selected = draft.encouragement
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Encouragement", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text("Keep current (${if (current.encouragementEnabled) "on" else "off"})") },
+            )
+            FilterChip(selected = selected == true, onClick = { onSelect(true) }, label = { Text("On") })
+            FilterChip(selected = selected == false, onClick = { onSelect(false) }, label = { Text("Off") })
+        }
+        if (selected == true) {
+            EncouragementFrequency(
+                distanceMeters = draft.encouragementDistanceMeters ?: current.encouragementDistanceMeters,
+                minutes = draft.encouragementMinutes ?: current.encouragementMinutes,
+                units = current.units,
+                onDistance = onDistance,
+                onMinutes = onMinutes,
+            )
         }
     }
 }

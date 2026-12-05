@@ -44,36 +44,13 @@ internal fun EncouragementSettings(settings: AppSettings, viewModel: SettingsVie
     if (!settings.encouragementEnabled) return
 
     SectionTitle("How often")
-    CustomNumberSetting(
-        title = "Every distance",
-        options = listOf(0) + Encouragement.distanceOptions(units),
-        selected = settings.encouragementDistanceMeters,
-        onSelect = viewModel::setEncouragementDistanceMeters,
-        label = { Encouragement.distanceLabel(it, units) },
-        customTitle = "Encourage every",
-        customSuffix = if (units == UnitSystem.METRIC) "km" else "mi",
-        parse = { Encouragement.parseDistance(it, units) },
-        invalidMessage = "Enter a distance above 0",
-        customText = { if (it > 0) Encouragement.distanceInput(it, units) else "" },
-        decimal = true,
+    EncouragementFrequency(
+        distanceMeters = settings.encouragementDistanceMeters,
+        minutes = settings.encouragementMinutes,
+        units = units,
+        onDistance = viewModel::setEncouragementDistanceMeters,
+        onMinutes = viewModel::setEncouragementMinutes,
     )
-    CustomNumberSetting(
-        title = "Every time",
-        options = listOf(0) + Encouragement.MINUTE_OPTIONS,
-        selected = settings.encouragementMinutes,
-        onSelect = viewModel::setEncouragementMinutes,
-        label = Encouragement::minutesLabel,
-        customTitle = "Encourage every",
-        customSuffix = "min",
-        parse = Encouragement::parseMinutes,
-        invalidMessage = "Enter 1 to ${Encouragement.MAX_MINUTES} minutes",
-        customText = { if (it > 0) it.toString() else "" },
-    )
-    if (settings.encouragementDistanceMeters <= 0 && settings.encouragementMinutes <= 0) {
-        Description("Set a distance or a time, otherwise there is no encouragement.")
-    } else {
-        Description("Encourages " + Encouragement.describe(settings.encouragementDistanceMeters, settings.encouragementMinutes, units) + ".")
-    }
 
     HorizontalDivider()
     SectionTitle("What happens")
@@ -132,4 +109,45 @@ internal fun EncouragementSettings(settings: AppSettings, viewModel: SettingsVie
         }) { Text("Reset to default") }
     }
     Description("Speech rate, pitch and the wording of units are set under Voice.")
+}
+
+/** How often to encourage: every distance and/or every time (0 turns either off). Also used by start options and presets. */
+@Composable
+internal fun EncouragementFrequency(
+    distanceMeters: Int,
+    minutes: Int,
+    units: UnitSystem,
+    onDistance: (Int) -> Unit,
+    onMinutes: (Int) -> Unit,
+) {
+    CustomNumberSetting(
+        title = "Every distance",
+        options = listOf(0) + Encouragement.distanceOptions(units),
+        selected = distanceMeters,
+        onSelect = onDistance,
+        label = { Encouragement.distanceLabel(it, units) },
+        customTitle = "Encourage every",
+        customSuffix = if (units == UnitSystem.METRIC) "km" else "mi",
+        parse = { Encouragement.parseDistance(it, units) },
+        invalidMessage = "Enter a distance above 0",
+        customText = { if (it > 0) Encouragement.distanceInput(it, units) else "" },
+        decimal = true,
+    )
+    CustomNumberSetting(
+        title = "Every time",
+        options = listOf(0) + Encouragement.MINUTE_OPTIONS,
+        selected = minutes,
+        onSelect = onMinutes,
+        label = Encouragement::minutesLabel,
+        customTitle = "Encourage every",
+        customSuffix = "min",
+        parse = Encouragement::parseMinutes,
+        invalidMessage = "Enter 1 to ${Encouragement.MAX_MINUTES} minutes",
+        customText = { if (it > 0) it.toString() else "" },
+    )
+    if (distanceMeters <= 0 && minutes <= 0) {
+        Description("Set a distance or a time, otherwise there is no encouragement.")
+    } else {
+        Description("Encourages " + Encouragement.describe(distanceMeters, minutes, units) + ".")
+    }
 }

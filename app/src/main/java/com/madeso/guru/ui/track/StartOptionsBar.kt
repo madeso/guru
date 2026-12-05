@@ -12,7 +12,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,10 +25,17 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backpack
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import com.madeso.guru.ui.settings.EncouragementFrequency
+import androidx.compose.material3.Switch
+import com.madeso.guru.domain.Encouragement
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Timer
@@ -78,7 +84,7 @@ import com.madeso.guru.ui.plans.PlanEventChip
 
 /**
  * The compact start options on the Track screen: icons for the activity type, route, interval and chosen gear,
- * the countdown, and More for [StartOptionsScreen]. A chosen interval's colored bar is shown under the row.
+ * encouragement on or off, the countdown, and More for [StartOptionsScreen]. A chosen interval's colored bar is shown under the row.
  */
 @Composable
 fun StartOptionsBar(
@@ -99,6 +105,8 @@ fun StartOptionsBar(
     onGearSelected: (Set<Long>) -> Unit,
     countdownSeconds: Int,
     onCountdownSelected: (Int) -> Unit,
+    encouragement: Boolean,
+    onEncouragementChange: (Boolean) -> Unit,
     units: UnitSystem,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
@@ -114,66 +122,84 @@ fun StartOptionsBar(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = onPickType) {
-                Icon(type.icon, contentDescription = "Activity type: ${type.label}. Change")
-            }
-            if (routes.isNotEmpty()) {
+            // The option icons scroll sideways on a narrow screen, so the countdown and More stay visible.
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(onClick = onPickType) {
+                    Icon(type.icon, contentDescription = "Activity type: ${type.label}. Change")
+                }
+                if (routes.isNotEmpty()) {
+                    Box {
+                        if (route != null) {
+                            FilledTonalIconButton(onClick = { routeMenu = true }, colors = selectedColors) {
+                                Icon(Icons.Filled.Route, contentDescription = "Following ${route.name}. Change route")
+                            }
+                        } else {
+                            IconButton(onClick = { routeMenu = true }) {
+                                Icon(Icons.Filled.Route, contentDescription = "Choose a route to follow")
+                            }
+                        }
+                        RouteMenu(routeMenu, { routeMenu = false }, routes, units) { onRouteSelected(it?.id) }
+                    }
+                }
                 Box {
-                    if (route != null) {
-                        FilledTonalIconButton(onClick = { routeMenu = true }, colors = selectedColors) {
-                            Icon(Icons.Filled.Route, contentDescription = "Following ${route.name}. Change route")
+                    if (selectedInterval != null) {
+                        FilledTonalIconButton(onClick = { intervalMenu = true }) {
+                            Icon(Icons.Filled.Timer, contentDescription = "Interval: ${selectedInterval.name}. Change")
                         }
                     } else {
-                        IconButton(onClick = { routeMenu = true }) {
-                            Icon(Icons.Filled.Route, contentDescription = "Choose a route to follow")
+                        IconButton(onClick = { intervalMenu = true }) {
+                            Icon(Icons.Filled.Timer, contentDescription = "Choose an interval")
                         }
                     }
-                    RouteMenu(routeMenu, { routeMenu = false }, routes, units) { onRouteSelected(it?.id) }
+                    IntervalMenu(intervalMenu, { intervalMenu = false }, intervals, onIntervalSelected, onOpenIntervals)
                 }
-            }
-            Box {
-                if (selectedInterval != null) {
-                    FilledTonalIconButton(onClick = { intervalMenu = true }) {
-                        Icon(Icons.Filled.Timer, contentDescription = "Interval: ${selectedInterval.name}. Change")
+                // A goal is for activities without an interval.
+                if (selectedInterval == null) {
+                    if (goal != null) {
+                        FilledTonalIconButton(onClick = { goalDialog = true }) {
+                            Icon(Icons.Filled.Flag, contentDescription = "Goal: ${ActivityGoals.describe(goal, units)}. Change")
+                        }
+                    } else {
+                        IconButton(onClick = { goalDialog = true }) {
+                            Icon(Icons.Filled.Flag, contentDescription = "Set a goal")
+                        }
+                    }
+                }
+                if (gear.isNotEmpty()) {
+                    if (chosenGear.isNotEmpty()) {
+                        FilledTonalIconButton(onClick = { gearDialog = true }) {
+                            Icon(
+                                Icons.Filled.Backpack,
+                                contentDescription = "Gear: ${chosenGear.joinToString { it.gear.name }}. Change",
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = { gearDialog = true }) {
+                            Icon(Icons.Filled.Backpack, contentDescription = "Choose gear")
+                        }
+                    }
+                }
+                if (encouragement) {
+                    FilledTonalIconButton(onClick = { onEncouragementChange(false) }) {
+                        Icon(Icons.Filled.Campaign, contentDescription = "Encouragement on. Turn off")
                     }
                 } else {
-                    IconButton(onClick = { intervalMenu = true }) {
-                        Icon(Icons.Filled.Timer, contentDescription = "Choose an interval")
-                    }
-                }
-                IntervalMenu(intervalMenu, { intervalMenu = false }, intervals, onIntervalSelected, onOpenIntervals)
-            }
-            // A goal is for activities without an interval.
-            if (selectedInterval == null) {
-                if (goal != null) {
-                    FilledTonalIconButton(onClick = { goalDialog = true }) {
-                        Icon(Icons.Filled.Flag, contentDescription = "Goal: ${ActivityGoals.describe(goal, units)}. Change")
-                    }
-                } else {
-                    IconButton(onClick = { goalDialog = true }) {
-                        Icon(Icons.Filled.Flag, contentDescription = "Set a goal")
+                    IconButton(onClick = { onEncouragementChange(true) }) {
+                        Icon(Icons.Filled.Campaign, contentDescription = "Encouragement off. Turn on")
                     }
                 }
             }
-            if (gear.isNotEmpty()) {
-                if (chosenGear.isNotEmpty()) {
-                    FilledTonalIconButton(onClick = { gearDialog = true }) {
-                        Icon(
-                            Icons.Filled.Backpack,
-                            contentDescription = "Gear: ${chosenGear.joinToString { it.gear.name }}. Change",
-                        )
-                    }
-                } else {
-                    IconButton(onClick = { gearDialog = true }) {
-                        Icon(Icons.Filled.Backpack, contentDescription = "Choose gear")
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { countdownDialog = true }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Icon(Icons.Filled.HourglassEmpty, contentDescription = null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(countdownLabel(countdownSeconds), modifier = Modifier.semantics { contentDescription = "Countdown ${countdownLabel(countdownSeconds)}. Change" })
+            // Just the label, narrower than a TextButton's minimum width, to leave room for the icons.
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Change countdown") { countdownDialog = true }
+                    .semantics { contentDescription = "Countdown ${countdownLabel(countdownSeconds)}" }
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(countdownLabel(countdownSeconds), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             IconButton(onClick = onMore) { Icon(Icons.Filled.MoreHoriz, contentDescription = "All start options") }
         }
@@ -305,6 +331,16 @@ fun StartOptionsScreen(
             }
             GearPicker(gear, selectedGear, settings.units, onSelect = viewModel::setSelectedGear)
             CountdownOptions(selected = settings.startCountdownSeconds, onSelect = viewModel::setStartCountdownSeconds)
+            EncouragementOption(settings, onChange = viewModel::setEncouragementEnabled)
+            if (settings.encouragementEnabled) {
+                EncouragementFrequency(
+                    distanceMeters = settings.encouragementDistanceMeters,
+                    minutes = settings.encouragementMinutes,
+                    units = settings.units,
+                    onDistance = viewModel::setEncouragementDistanceMeters,
+                    onMinutes = viewModel::setEncouragementMinutes,
+                )
+            }
             val readings by viewModel.sensorReadings.collectAsStateWithLifecycle()
             SensorSection(readings, settings.units)
             if (settings.heartRateSensor != null) {
@@ -403,5 +439,31 @@ private fun InfoLine(icon: ImageVector, text: String, tint: Color) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
         Spacer(Modifier.size(8.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Encouragement on or off for the next activity; how often is shown under it, what is said is set in Settings. */
+@Composable
+private fun EncouragementOption(settings: AppSettings, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(settings.encouragementEnabled, role = Role.Switch) { onChange(!settings.encouragementEnabled) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Campaign, contentDescription = null)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text("Encouragement", style = MaterialTheme.typography.labelLarge)
+            val often = settings.encouragementDistanceMeters > 0 || settings.encouragementMinutes > 0
+            Text(
+                when {
+                    !settings.encouragementEnabled -> "Off"
+                    !often -> "Set a distance or a time below"
+                    else -> Encouragement.describe(settings.encouragementDistanceMeters, settings.encouragementMinutes, settings.units)
+                        .replaceFirstChar { it.uppercase() }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = settings.encouragementEnabled, onCheckedChange = null)
     }
 }

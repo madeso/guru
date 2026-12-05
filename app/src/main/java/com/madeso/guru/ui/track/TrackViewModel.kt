@@ -299,6 +299,9 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
                 intervalId = preset.intervalId,
                 goal = ActivityGoals.decode(preset.goal),
                 countdownSeconds = preset.countdownSeconds,
+                encouragement = preset.encouragement,
+                encouragementDistanceMeters = preset.encouragementDistanceMeters,
+                encouragementMinutes = preset.encouragementMinutes,
             ),
             routeIds,
             gearIds,
@@ -312,6 +315,11 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
         handle[KEY_INTERVAL] = selection.intervalId
         handle[KEY_GOAL] = selection.goal?.let(ActivityGoals::encode).orEmpty()
         selection.countdownSeconds?.let { app.container.settingsRepository.setStartCountdownSeconds(it) }
+        selection.encouragement?.let { app.container.settingsRepository.setEncouragementEnabled(it) }
+        if (selection.encouragement == true) {
+            selection.encouragementDistanceMeters?.let { app.container.settingsRepository.setEncouragementDistanceMeters(it) }
+            selection.encouragementMinutes?.let { app.container.settingsRepository.setEncouragementMinutes(it) }
+        }
         rememberSelection()
         _message.value = buildList {
             add("Using ${preset.name}")
@@ -374,6 +382,18 @@ class TrackViewModel(private val app: GuruApplication, private val handle: Saved
     fun cancelCountdown() = TrackingService.cancelCountdown(app)
     fun setStartCountdownSeconds(value: Int) {
         viewModelScope.launch { app.container.settingsRepository.setStartCountdownSeconds(value) }
+    }
+
+    fun setEncouragementEnabled(value: Boolean) {
+        viewModelScope.launch { app.container.settingsRepository.setEncouragementEnabled(value) }
+    }
+
+    fun setEncouragementDistanceMeters(value: Int) {
+        viewModelScope.launch { app.container.settingsRepository.setEncouragementDistanceMeters(value) }
+    }
+
+    fun setEncouragementMinutes(value: Int) {
+        viewModelScope.launch { app.container.settingsRepository.setEncouragementMinutes(value) }
     }
 
     fun setShowGpsDetails(value: Boolean) {

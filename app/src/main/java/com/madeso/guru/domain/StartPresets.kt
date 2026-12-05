@@ -1,6 +1,9 @@
 package com.madeso.guru.domain
 
-/** The start options a preset fills in on the Track screen; [countdownSeconds] null keeps the current countdown. */
+/**
+ * The start options a preset fills in on the Track screen; [countdownSeconds] and [encouragement] null keep the
+ * current countdown and encouragement setting.
+ */
 data class StartSelection(
     val type: ActivityType,
     val routeId: Long?,
@@ -8,6 +11,10 @@ data class StartSelection(
     val intervalId: Long? = null,
     val goal: ActivityGoal? = null,
     val countdownSeconds: Int? = null,
+    val encouragement: Boolean? = null,
+    /** How often, when [encouragement] is on; null keeps the current setting. */
+    val encouragementDistanceMeters: Int? = null,
+    val encouragementMinutes: Int? = null,
 )
 
 /** A preset applied to what currently exists, with notes about what had to be left out. */

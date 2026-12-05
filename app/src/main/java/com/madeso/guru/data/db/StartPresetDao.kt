@@ -30,6 +30,11 @@ data class StartPresetEntity(
     @ColumnInfo(defaultValue = "") val goal: String = "",
     /** Start countdown to switch to; null keeps the current one. */
     @ColumnInfo(defaultValue = "NULL") val countdownSeconds: Int? = null,
+    /** Encouragement on or off; null keeps the current setting. */
+    @ColumnInfo(defaultValue = "NULL") val encouragement: Boolean? = null,
+    /** With [encouragement] on: how often; null keeps the current setting, 0 turns that kind off. */
+    @ColumnInfo(defaultValue = "NULL") val encouragementDistanceMeters: Int? = null,
+    @ColumnInfo(defaultValue = "NULL") val encouragementMinutes: Int? = null,
 )
 
 @Dao

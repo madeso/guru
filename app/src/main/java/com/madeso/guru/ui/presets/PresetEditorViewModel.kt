@@ -35,6 +35,11 @@ data class PresetDraft(
     val goal: ActivityGoal? = null,
     /** Null keeps the current countdown. */
     val countdownSeconds: Int? = null,
+    /** Null keeps the current encouragement setting. */
+    val encouragement: Boolean? = null,
+    /** How often, with [encouragement] on; null keeps the current setting. */
+    val encouragementDistanceMeters: Int? = null,
+    val encouragementMinutes: Int? = null,
 )
 
 class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : ViewModel() {
@@ -81,6 +86,19 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     init {
+        // Save as preset on the Track screen (it passes the type) also takes the current encouragement.
+        if (isNew && handle.contains(ARG_TYPE) && handle.get<String>(ARG_TYPE) != null) {
+            viewModelScope.launch {
+                val current = container.settingsRepository.current()
+                _draft.update {
+                    it.copy(
+                        encouragement = current.encouragementEnabled,
+                        encouragementDistanceMeters = current.encouragementDistanceMeters.takeIf { current.encouragementEnabled },
+                        encouragementMinutes = current.encouragementMinutes.takeIf { current.encouragementEnabled },
+                    )
+                }
+            }
+        }
         if (!isNew) {
             viewModelScope.launch {
                 container.startPresetRepository.get(presetId)?.let { preset ->
@@ -94,6 +112,9 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
                         intervalId = preset.intervalId,
                         goal = ActivityGoals.decode(preset.goal),
                         countdownSeconds = preset.countdownSeconds,
+                        encouragement = preset.encouragement,
+                        encouragementDistanceMeters = preset.encouragementDistanceMeters,
+                        encouragementMinutes = preset.encouragementMinutes,
                     )
                 }
                 _loaded.value = true
@@ -118,6 +139,9 @@ class PresetEditorViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
                 // A goal is only used without an interval.
                 goal = draft.goal?.takeIf { it.isSet && draft.intervalId == null }?.let(ActivityGoals::encode).orEmpty(),
                 countdownSeconds = draft.countdownSeconds,
+                encouragement = draft.encouragement,
+                encouragementDistanceMeters = draft.encouragementDistanceMeters.takeIf { draft.encouragement == true },
+                encouragementMinutes = draft.encouragementMinutes.takeIf { draft.encouragement == true },
             ),
         )
     }
