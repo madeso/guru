@@ -81,6 +81,17 @@ internal fun rememberMapLineColors(): MapLineColors {
     return flow.collectAsStateWithLifecycle().value
 }
 
+/**
+ * The tracked path's color for [style]: the one chosen in settings (unless not [chosen]), else the theme color on
+ * the simple map and blue on tiles, lighter with night colors.
+ */
+@Composable
+fun rememberTrackColor(style: MapStyle, chosen: Boolean = true): Color =
+    rememberMapLineColors().track?.takeIf { chosen }?.let(::Color) ?: when (style) {
+    MapStyle.SIMPLE -> MaterialTheme.colorScheme.primary
+    MapStyle.OSM -> if (rememberMapColors() == MapColors.NIGHT) OsmNightRouteColor else OsmRouteColor
+}
+
 /** Planned routes are drawn wide and translucent beneath the recorded track, in the colour from settings. */
 @Composable
 fun rememberRouteColor(): Color = Color(MapLineColors.routeColor(rememberMapLineColors().route))

@@ -22,13 +22,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.madeso.guru.data.settings.MapStyle
 import com.madeso.guru.domain.LatLon
-import com.madeso.guru.domain.MapColors
 import com.madeso.guru.domain.MapLineColors
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.ui.common.ColorDialog
 import com.madeso.guru.ui.common.ColorSwatch
 import com.madeso.guru.ui.map.AccuracyCircle
 import com.madeso.guru.ui.map.RouteMap
+import com.madeso.guru.ui.map.rememberTrackColor
 
 /**
  * A made-up activity drawn with the current map settings (style, tile provider, map colors and line colors):
@@ -56,15 +56,11 @@ private enum class MapLine(val label: String) { TRACK("Tracked path"), ROUTE("Ro
 
 /** Colour rows for the tracked path, the planned route and the GPS position with its accuracy circle. */
 @Composable
-fun MapLineColorSettings(colors: MapLineColors, style: MapStyle, mapColors: MapColors, onChange: (MapLineColors) -> Unit) {
+fun MapLineColorSettings(colors: MapLineColors, style: MapStyle, onChange: (MapLineColors) -> Unit) {
     var picking by rememberSaveable { mutableStateOf<MapLine?>(null) }
     val theme = MaterialTheme.colorScheme.primary
-    // The defaults as maps draw them (the track on tiles is blue, lighter at night).
-    val trackDefault = when {
-        style == MapStyle.SIMPLE -> theme
-        mapColors == MapColors.NIGHT -> Color(0xFF64B5F6)
-        else -> Color(0xFF1565C0)
-    }
+    // The default as maps draw it: the chosen color is left out, so the swatch shows what Default means.
+    val trackDefault = rememberTrackColor(style, chosen = false)
     fun current(line: MapLine) = when (line) {
         MapLine.TRACK -> colors.track
         MapLine.ROUTE -> colors.route

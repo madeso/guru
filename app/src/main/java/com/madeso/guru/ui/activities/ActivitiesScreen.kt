@@ -70,6 +70,7 @@ import com.madeso.guru.ui.common.rememberImportGpxAction
 import com.madeso.guru.ui.common.TitleTopBar
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.common.icon
+import com.madeso.guru.ui.map.rememberTrackColor
 import com.madeso.guru.ui.map.CollectionMap
 import java.time.Instant
 import java.time.LocalDate
@@ -226,7 +227,7 @@ fun ActivitiesScreen(
                         CollectionMap(
                             lines = lines,
                             style = settings.mapStyle,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = rememberTrackColor(settings.mapStyle),
                             onOpen = onOpenActivity,
                             modifier = Modifier.fillMaxSize().padding(16.dp),
                             emptyText = "None of these activities has a GPS track.",

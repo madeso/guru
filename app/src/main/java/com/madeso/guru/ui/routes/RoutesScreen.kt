@@ -59,6 +59,7 @@ import android.net.Uri
 import com.madeso.guru.ui.map.CollectionMap
 import com.madeso.guru.ui.map.MapLine
 import com.madeso.guru.ui.map.rememberRouteColor
+import com.madeso.guru.ui.map.rememberTrackColor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -219,7 +220,7 @@ fun RoutesScreen(
                     CollectionMap(
                         lines = lines,
                         style = settings.mapStyle,
-                        color = rememberRouteColor(),
+                        color = if (settings.routeRow.trackColor) rememberTrackColor(settings.mapStyle) else rememberRouteColor(),
                         onOpen = onOpenRoute,
                         modifier = Modifier.padding(padding).fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                     )
@@ -244,6 +245,7 @@ fun RoutesScreen(
                         onClick = { onOpenRoute(route.id) },
                         mapLine = line,
                         mapKind = row.map,
+                        mapAsRoute = !row.trackColor,
                     )
                 }
             }

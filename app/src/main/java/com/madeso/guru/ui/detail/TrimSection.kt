@@ -92,7 +92,7 @@ fun TrimSection(
                 interactive = false,
             )
             Text(
-                "The orange line is the whole track; the blue line is what is kept.",
+                "The wide see-through line is the whole track; the line on top of it is what is kept.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

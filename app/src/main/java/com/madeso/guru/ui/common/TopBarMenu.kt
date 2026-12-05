@@ -2,6 +2,7 @@ package com.madeso.guru.ui.common
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Menu
@@ -29,6 +30,8 @@ data class MenuAction(
     val enabled: Boolean = true,
     /** Drawn in the error color, for deleting and clearing. */
     val destructive: Boolean = false,
+    /** Marks the current choice of a group of entries with a check mark. */
+    val checked: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -52,6 +55,11 @@ fun TopBarMenu(actions: List<MenuAction>) {
                 DropdownMenuItem(
                     text = { Text(action.label) },
                     leadingIcon = { Icon(action.icon, contentDescription = null) },
+                    trailingIcon = if (action.checked) {
+                        { Icon(Icons.Filled.Check, contentDescription = "Selected") }
+                    } else {
+                        null
+                    },
                     enabled = action.enabled,
                     colors = colors,
                     onClick = {

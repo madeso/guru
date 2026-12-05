@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.font.FontWeight
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.domain.RouteDetails
+import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.RouteRun
 import com.madeso.guru.ui.common.formatDate
 import com.madeso.guru.ui.common.icon
@@ -121,12 +122,14 @@ fun RoutePreviewScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.fillMaxWidth().height(280.dp)) {
+                // Drawn like in the Routes list: in the route color, or as a tracked path when chosen in Route display.
+                val asTrack = settings.routeRow.trackColor
                 RouteMap(
-                    points = emptyList(),
+                    points = if (asTrack) preview.route.points.map { RoutePoint(it.latitude, it.longitude, 0) } else emptyList(),
                     style = settings.mapStyle,
                     followLatest = false,
                     modifier = Modifier.fillMaxSize(),
-                    plannedRoute = preview.route.points,
+                    plannedRoute = if (asTrack) emptyList() else preview.route.points,
                     interactive = false,
                     // Refits the map when the route was edited.
                     fitRequest = preview.route.points.hashCode(),

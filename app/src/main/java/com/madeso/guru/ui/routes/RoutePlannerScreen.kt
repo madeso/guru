@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
@@ -31,9 +32,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -49,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -67,7 +66,8 @@ import com.madeso.guru.ui.map.EditCallbacks
 import com.madeso.guru.ui.map.EditOptionsSheet
 import com.madeso.guru.ui.map.EditToolbar
 import com.madeso.guru.ui.map.RoutePlannerMap
-import com.madeso.guru.ui.map.hint
+import com.madeso.guru.ui.map.labelAndHint
+import com.madeso.guru.ui.map.rememberRouteColor
 import kotlinx.coroutines.launch
 import com.madeso.guru.ui.common.MenuAction
 
@@ -83,6 +83,7 @@ fun RoutePlannerScreen(
     var showOptions by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var editName by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbarHostState.showSnackbar(it) } }
 
@@ -93,12 +94,21 @@ fun RoutePlannerScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             BackTopBar(
-                if (viewModel.isNew) "Plan route" else "Edit route",
+                state.name.ifBlank { if (viewModel.isNew) "Plan route" else "Edit route" },
                 back,
-                menu = if (viewModel.isNew) {
-                    emptyList()
-                } else {
-                    listOf(MenuAction("Delete route", Icons.Filled.Delete, destructive = true) { confirmDelete = true })
+                menu = buildList {
+                    add(MenuAction("Name", Icons.Filled.Edit) { editName = true })
+                    // How new points and strokes are joined; the choice is checked.
+                    for (routing in Routing.entries) {
+                        add(MenuAction(routing.menuLabel(), routing.icon(), checked = routing == state.routing) { viewModel.setRouting(routing) })
+                    }
+                    add(MenuAction("Clear route", Icons.Filled.ClearAll, enabled = state.points.isNotEmpty(), destructive = true, onClick = viewModel::clear))
+                    if (!viewModel.isNew) add(MenuAction("Delete route", Icons.Filled.Delete, destructive = true) { confirmDelete = true })
+                },
+                actions = {
+                    IconButton(onClick = viewModel::undo, enabled = state.canUndo) {
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                    }
                 },
             )
         },
@@ -113,17 +123,9 @@ fun RoutePlannerScreen(
             Modifier.padding(padding).fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = state.name,
-                onValueChange = viewModel::setName,
-                label = { Text("Name") },
-                placeholder = { Text("Route") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
-            )
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 val context = LocalContext.current
+                val routeColor = rememberRouteColor()
                 val initialCenter = remember { context.lastKnownLatLon() }
                 RoutePlannerMap(
                     points = state.points,
@@ -139,6 +141,7 @@ fun RoutePlannerScreen(
                         onDelete = viewModel::deletePoint,
                     ),
                     style = settings.pointEdit,
+                    lineColor = settings.pointEdit.lineColor?.let(::Color) ?: routeColor,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (state.isRouting) {
@@ -153,7 +156,7 @@ fun RoutePlannerScreen(
                         when {
                             state.isRouting -> "Finding paths…"
                             tool == EditTool.ADD && state.points.isEmpty() -> "Tap the map to add the start point"
-                            else -> tool.hint
+                            else -> tool.labelAndHint
                         },
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -161,21 +164,11 @@ fun RoutePlannerScreen(
                 }
             }
             EditToolbar(EditTool.entries, tool, onSelect = { tool = it }, onOptions = { showOptions = true })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Editing points makes the route one hand-edited piece; undo goes back.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = viewModel::undo, enabled = state.canUndo) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
-                }
-                IconButton(onClick = viewModel::clear, enabled = state.points.isNotEmpty()) {
-                    Icon(Icons.Filled.ClearAll, contentDescription = "Clear route")
-                }
-            }
-            RoutingSelector(state.routing, settings.routingServerUrl, viewModel::setRouting)
+            Text(
+                plannerNote(tool, state.routing, settings.routingServerUrl),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     Formatters.distance(state.distanceMeters, settings.units),
@@ -209,8 +202,32 @@ fun RoutePlannerScreen(
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
         )
     }
+    if (editName) {
+        var name by rememberSaveable { mutableStateOf(state.name) }
+        AlertDialog(
+            onDismissRequest = { editName = false },
+            title = { Text("Route name") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    placeholder = { Text("Route") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name != state.name) viewModel.setName(name)
+                    editName = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { editName = false }) { Text("Cancel") } },
+        )
+    }
     if (showOptions) {
-        EditOptionsSheet(settings.pointEdit, onChange = viewModel::setPointEdit, onDismiss = { showOptions = false })
+        EditOptionsSheet(settings.pointEdit, defaultLineColor = rememberRouteColor(), onChange = viewModel::setPointEdit, onDismiss = { showOptions = false })
     }
 
     if (confirmDelete) {
@@ -232,29 +249,25 @@ fun RoutePlannerScreen(
     }
 }
 
-@Composable
-private fun RoutingSelector(selected: Routing, serverUrl: String, onSelect: (Routing) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            Routing.entries.forEachIndexed { index, routing ->
-                SegmentedButton(
-                    selected = routing == selected,
-                    onClick = { onSelect(routing) },
-                    shape = SegmentedButtonDefaults.itemShape(index, Routing.entries.size),
-                    icon = { Icon(routing.icon(), contentDescription = null, Modifier.size(18.dp)) },
-                ) { Text(routing.label) }
-            }
-        }
-        Text(
-            if (selected == Routing.NONE) {
-                "New points and strokes become straight lines."
-            } else {
-                "New points and strokes follow ${selected.label.lowercase()} paths. Their coordinates are sent to ${ServerUrls.host(serverUrl) ?: serverUrl}."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+/**
+ * The note under the tools: how new points are joined (routing sends coordinates to the server, so it says
+ * where), and that editing points turns the route into one hand-edited piece.
+ */
+private fun plannerNote(tool: EditTool, routing: Routing, serverUrl: String): String {
+    val joining = if (routing == Routing.NONE) {
+        "New points and strokes become straight lines."
+    } else {
+        "New points and strokes follow ${routing.label.lowercase()} paths; their coordinates are sent to " +
+            "${ServerUrls.host(serverUrl) ?: serverUrl}."
     }
+    val editing = tool in listOf(EditTool.MOVE, EditTool.PROPORTIONAL, EditTool.INSERT, EditTool.DELETE)
+    return if (editing) "$joining Editing points makes the route one hand-edited piece; undo goes back." else joining
+}
+
+private fun Routing.menuLabel(): String = when (this) {
+    Routing.NONE -> "Straight lines"
+    Routing.FOOT -> "Follow foot paths"
+    Routing.BIKE -> "Follow bike paths"
 }
 
 private fun Routing.icon(): ImageVector = when (this) {

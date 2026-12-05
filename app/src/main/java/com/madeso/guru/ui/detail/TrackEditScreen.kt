@@ -37,12 +37,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.EditTool
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.ui.common.BackTopBar
-import com.madeso.guru.ui.map.rememberMapLineColors
+import com.madeso.guru.ui.map.rememberTrackColor
 import com.madeso.guru.ui.map.EditCallbacks
 import com.madeso.guru.ui.map.EditOptionsSheet
 import com.madeso.guru.ui.map.EditToolbar
 import com.madeso.guru.ui.map.RoutePlannerMap
-import com.madeso.guru.ui.map.hint
+import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.ui.map.labelAndHint
 import kotlinx.coroutines.launch
 
 /** Tools for a recorded track; drawing freehand only makes sense for planned routes. */
@@ -101,7 +102,7 @@ fun TrackEditScreen(
                         onDelete = viewModel::delete,
                     ),
                     style = settings.pointEdit,
-                    lineColor = rememberMapLineColors().track?.let(::Color) ?: MaterialTheme.colorScheme.primary,
+                    lineColor = settings.pointEdit.lineColor?.let(::Color) ?: rememberTrackColor(MapStyle.OSM),
                     modifier = Modifier.fillMaxSize(),
                 )
                 Surface(
@@ -109,7 +110,7 @@ fun TrackEditScreen(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
                     modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
                 ) {
-                    Text(tool.hint, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    Text(tool.labelAndHint, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
             }
             EditToolbar(TRACK_TOOLS, tool, onSelect = { tool = it }, onOptions = { showOptions = true })
@@ -135,7 +136,7 @@ fun TrackEditScreen(
     }
 
     if (showOptions) {
-        EditOptionsSheet(settings.pointEdit, onChange = viewModel::setPointEdit, onDismiss = { showOptions = false })
+        EditOptionsSheet(settings.pointEdit, defaultLineColor = rememberTrackColor(MapStyle.OSM), onChange = viewModel::setPointEdit, onDismiss = { showOptions = false })
     }
     if (confirmDiscard) {
         AlertDialog(

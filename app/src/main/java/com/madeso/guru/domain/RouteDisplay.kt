@@ -16,6 +16,8 @@ data class RouteRowSettings(
     val topRight: RouteRowField = RouteRowField.DISTANCE,
     val bottomRight: RouteRowField = RouteRowField.NONE,
     val map: RowMap = RowMap.NONE,
+    /** Draw routes in the list and on the Routes map in the tracked path's color instead of the route color. */
+    val trackColor: Boolean = false,
 )
 
 /** How often a route was followed: finished activities with it as their route. */

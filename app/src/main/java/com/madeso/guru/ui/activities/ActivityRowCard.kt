@@ -111,6 +111,8 @@ fun ActivityRowCard(
     /** The track to show under the details as [mapKind] says; nothing when null or empty (no GPS points). */
     mapLine: List<LatLon>? = null,
     mapKind: RowMap = RowMap.NONE,
+    /** Draws [mapLine] as a planned route, in the route color, instead of as a tracked path. */
+    mapAsRoute: Boolean = false,
 ) {
     Card(modifier = modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +155,8 @@ fun ActivityRowCard(
         if (mapKind != RowMap.NONE && line.isNotEmpty()) {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().height(ROW_MAP_HEIGHT)) {
                 RouteMap(
-                    points = line.map { RoutePoint(it.latitude, it.longitude, 0) },
+                    points = if (mapAsRoute) emptyList() else line.map { RoutePoint(it.latitude, it.longitude, 0) },
+                    plannedRoute = if (mapAsRoute) line else emptyList(),
                     style = if (mapKind == RowMap.MAP) MapStyle.OSM else MapStyle.SIMPLE,
                     followLatest = false,
                     modifier = Modifier.fillMaxSize(),

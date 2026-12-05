@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.ui.map.RouteMap
 
 /** A planned route on a fullscreen map that can be panned and zoomed freely. */
@@ -40,12 +41,14 @@ fun RouteMapScreen(
 
     Box(Modifier.fillMaxSize()) {
         if (route != null) {
+            // Drawn like in the Routes list: in the route color, or as a tracked path when chosen in Route display.
+            val asTrack = settings.routeRow.trackColor
             RouteMap(
-                points = emptyList(),
+                points = if (asTrack) route.points.map { RoutePoint(it.latitude, it.longitude, 0) } else emptyList(),
                 style = settings.mapStyle,
                 followLatest = false,
                 modifier = Modifier.fillMaxSize(),
-                plannedRoute = route.points,
+                plannedRoute = if (asTrack) emptyList() else route.points,
                 edgeToEdge = true,
                 fitRequest = fitRequest + route.points.hashCode(),
             )

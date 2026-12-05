@@ -32,6 +32,7 @@ import com.madeso.guru.ui.settings.Description
 import com.madeso.guru.ui.settings.DropdownSetting
 import com.madeso.guru.ui.settings.SectionTitle
 import com.madeso.guru.ui.settings.SettingsViewModel
+import com.madeso.guru.ui.settings.SwitchSetting
 
 /** The row for [route] laid out as [settings] says; [stats] is how often it was followed. */
 fun routeRowDisplay(route: RouteEntity, settings: RouteRowSettings, units: UnitSystem, stats: RouteFollowStats?): RowDisplay {
@@ -69,6 +70,7 @@ fun RouteDisplayScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewMo
                 onClick = {},
                 mapLine = SAMPLE_LINE,
                 mapKind = row.map,
+                mapAsRoute = !row.trackColor,
             )
             HorizontalDivider()
             SectionTitle("Details")
@@ -85,6 +87,11 @@ fun RouteDisplayScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewMo
             Description(
                 "Shows the route under the details: drawn on its own, or on the map tiles chosen under Maps (which " +
                     "downloads tiles like any other map).",
+            )
+            SwitchSetting("Use the tracked path color", row.trackColor, { viewModel.setRouteRow(row.copy(trackColor = it)) })
+            Description(
+                "Draws routes in the list, on the Routes map and on their details page in the tracked path color instead of the route color. " +
+                    "Both are set under Settings → Maps → Line colors.",
             )
         }
     }

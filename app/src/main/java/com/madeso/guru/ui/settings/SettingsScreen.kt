@@ -550,7 +550,7 @@ private fun MapSettings(
 
     HorizontalDivider()
     SectionTitle("Line colors")
-    MapLineColorSettings(settings.mapLineColors, settings.mapStyle, settings.mapColors, viewModel::setMapLineColors)
+    MapLineColorSettings(settings.mapLineColors, settings.mapStyle, viewModel::setMapLineColors)
     Description(
         "Colors of the tracked path, the planned route (drawn see-through under the path) and your position with " +
             "the circle showing how accurate GPS is. Default follows the app theme and map colors.",

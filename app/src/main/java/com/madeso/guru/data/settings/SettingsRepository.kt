@@ -304,9 +304,11 @@ class SettingsRepository(context: Context) {
         val ROUTE_ROW_TOP_RIGHT = stringPreferencesKey("route_row_top_right")
         val ROUTE_ROW_BOTTOM_RIGHT = stringPreferencesKey("route_row_bottom_right")
         val ROUTE_ROW_MAP = stringPreferencesKey("route_row_map")
+        val ROUTE_ROW_TRACK_COLOR = booleanPreferencesKey("route_row_track_color")
         val EDIT_POINT_SIZE = floatPreferencesKey("edit_point_size")
         val EDIT_POINT_COLOR = stringPreferencesKey("edit_point_color")
         val EDIT_INFLUENCE = doublePreferencesKey("edit_influence_meters")
+        val EDIT_LINE_COLOR = intPreferencesKey("edit_line_color")
         val INTERVAL_VOICE = booleanPreferencesKey("interval_voice")
         val INTERVAL_SOUND = booleanPreferencesKey("interval_sound")
         val INTERVAL_SOUND_KIND = stringPreferencesKey("interval_sound_kind")
@@ -448,11 +450,13 @@ class SettingsRepository(context: Context) {
                 topRight = prefs[Keys.ROUTE_ROW_TOP_RIGHT].toEnum(defaults.routeRow.topRight),
                 bottomRight = prefs[Keys.ROUTE_ROW_BOTTOM_RIGHT].toEnum(defaults.routeRow.bottomRight),
                 map = prefs[Keys.ROUTE_ROW_MAP].toEnum(defaults.routeRow.map),
+                trackColor = prefs[Keys.ROUTE_ROW_TRACK_COLOR] ?: defaults.routeRow.trackColor,
             ),
             pointEdit = PointEditSettings(
                 pointSizeDp = prefs[Keys.EDIT_POINT_SIZE] ?: defaults.pointEdit.pointSizeDp,
                 pointColor = prefs[Keys.EDIT_POINT_COLOR].toEnum(defaults.pointEdit.pointColor),
                 influenceMeters = prefs[Keys.EDIT_INFLUENCE] ?: defaults.pointEdit.influenceMeters,
+                lineColor = prefs[Keys.EDIT_LINE_COLOR],
             ),
             intervalVoice = prefs[Keys.INTERVAL_VOICE] ?: defaults.intervalVoice,
             intervalSound = prefs[Keys.INTERVAL_SOUND] ?: defaults.intervalSound,
@@ -684,6 +688,8 @@ class SettingsRepository(context: Context) {
         it[Keys.EDIT_POINT_SIZE] = value.pointSizeDp
         it[Keys.EDIT_POINT_COLOR] = value.pointColor.name
         it[Keys.EDIT_INFLUENCE] = value.influenceMeters
+        val line = value.lineColor
+        if (line == null) it.remove(Keys.EDIT_LINE_COLOR) else it[Keys.EDIT_LINE_COLOR] = line
     }
 
     suspend fun setRouteRow(value: com.madeso.guru.domain.RouteRowSettings) = dataStore.edit {
@@ -691,6 +697,7 @@ class SettingsRepository(context: Context) {
         it[Keys.ROUTE_ROW_TOP_RIGHT] = value.topRight.name
         it[Keys.ROUTE_ROW_BOTTOM_RIGHT] = value.bottomRight.name
         it[Keys.ROUTE_ROW_MAP] = value.map.name
+        it[Keys.ROUTE_ROW_TRACK_COLOR] = value.trackColor
     }
 
     suspend fun setActivityRow(value: ActivityRowSettings) = dataStore.edit {

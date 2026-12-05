@@ -34,6 +34,8 @@ data class PointEditSettings(
     val pointColor: PointColor = PointColor.BLUE,
     /** How far along the line a proportional move reaches, in meters. */
     val influenceMeters: Double = DEFAULT_INFLUENCE,
+    /** The line's color while editing (ARGB); null uses the map's line color (route or tracked path). */
+    val lineColor: Int? = null,
 ) {
     companion object {
         const val DEFAULT_POINT_SIZE = 6f
