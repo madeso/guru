@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.RouteMatch
 import com.madeso.guru.domain.RouteMatching
 import com.madeso.guru.data.settings.AppSettings
@@ -50,6 +51,17 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
 
     val routeName = MutableStateFlow("")
 
+    /** The route's line, for drawing it under a match's track. */
+    val routeLine = MutableStateFlow<List<LatLon>>(emptyList())
+
+    /** The match whose map is open in the list, if any. */
+    val shownOnMap: StateFlow<Long?> = handle.getStateFlow(KEY_SHOWN, null)
+
+    /** GPS tracks of matches shown on a map, loaded when first asked for by [loadTrack]. */
+    private val _tracks = MutableStateFlow<Map<Long, List<RoutePoint>>>(emptyMap())
+    val tracks: StateFlow<Map<Long, List<RoutePoint>>> = _tracks
+    private val loading = mutableSetOf<Long>()
+
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
@@ -73,12 +85,15 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
 
     init {
         viewModelScope.launch(Dispatchers.Default) { scanAll() }
+        // An open map survives recreation; its track doesn't.
+        shownOnMap.value?.let(::loadTrack)
     }
 
     private suspend fun scanAll() {
         val route = routes.get(routeId)
         routeName.value = route?.name.orEmpty()
         val line = route?.points.orEmpty()
+        routeLine.value = line
         val all = activities.getFinished()
         _scan.value = MatchScan(total = all.size)
         if (line.isEmpty()) {
@@ -99,6 +114,21 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
         }
         matches.value = found.toMap()
         _scan.update { it.copy(done = true) }
+    }
+
+    /** Opens the map of match [id] in the list, or closes it when [id] is null. */
+    fun showOnMap(id: Long?) {
+        handle[KEY_SHOWN] = id
+        id?.let(::loadTrack)
+    }
+
+    /** Loads the track of activity [id] into [tracks], once. */
+    fun loadTrack(id: Long) {
+        if (id in _tracks.value || !loading.add(id)) return
+        viewModelScope.launch {
+            val points = activities.getPoints(id).map { RoutePoint(it.latitude, it.longitude, it.segment) }
+            _tracks.update { it + (id to points) }
+        }
     }
 
     fun setTolerance(meters: Double) {
@@ -122,6 +152,8 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
         private const val PUBLISH_EVERY = 20
         private const val KEY_TOLERANCE = "tolerance"
         private const val KEY_MIN_SCORE = "min_score"
+        private const val KEY_SHOWN = "shown_on_map"
+        const val ARG_ACTIVITY = "activity"
         val Factory = guruViewModelFactory { app, handle -> RouteMatchesViewModel(app, handle) }
     }
 }

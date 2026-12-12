@@ -1,6 +1,29 @@
 package com.madeso.guru.ui.routes
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.madeso.guru.data.settings.MapStyle
+import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.RoutePoint
+import com.madeso.guru.ui.map.MapShape
+import com.madeso.guru.ui.map.RouteMap
+import com.madeso.guru.ui.map.rememberRouteColor
+import com.madeso.guru.ui.map.rememberTrackColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +74,7 @@ import kotlin.math.roundToInt
 fun RouteMatchesScreen(
     onBack: () -> Unit,
     onOpenActivity: (Long) -> Unit,
+    onOpenMap: (activityId: Long) -> Unit,
     viewModel: RouteMatchesViewModel = viewModel(factory = RouteMatchesViewModel.Factory),
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
@@ -59,6 +83,9 @@ fun RouteMatchesScreen(
     val minScore by viewModel.minScore.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val routeName by viewModel.routeName.collectAsStateWithLifecycle()
+    val routeLine by viewModel.routeLine.collectAsStateWithLifecycle()
+    val shownOnMap by viewModel.shownOnMap.collectAsStateWithLifecycle()
+    val tracks by viewModel.tracks.collectAsStateWithLifecycle()
     val unlinked = rows.filterNot { it.linkedHere }
 
     Scaffold(
@@ -129,9 +156,18 @@ fun RouteMatchesScreen(
                 }
             }
             items(rows, key = { it.activity.id }) { row ->
+                val id = row.activity.id
                 MatchRow(
                     row,
                     settings.units,
+                    map = if (shownOnMap == id) {
+                        {
+                            MatchMapPreview(routeLine, tracks[id], settings.mapStyle, onOpenFullscreen = { onOpenMap(id) })
+                        }
+                    } else {
+                        null
+                    },
+                    onToggleMap = { viewModel.showOnMap(if (shownOnMap == id) null else id) },
                     onOpen = { onOpenActivity(row.activity.id) },
                     onLink = { viewModel.link(listOf(row.activity.id)) },
                     onUnlink = { viewModel.unlink(row.activity.id) },
@@ -189,7 +225,15 @@ private fun FilterCard(
 private fun percent(value: Double) = "${(value * 100).roundToInt()}%"
 
 @Composable
-private fun MatchRow(row: RouteMatchRow, units: UnitSystem, onOpen: () -> Unit, onLink: () -> Unit, onUnlink: () -> Unit) {
+private fun MatchRow(
+    row: RouteMatchRow,
+    units: UnitSystem,
+    map: (@Composable () -> Unit)?,
+    onToggleMap: () -> Unit,
+    onOpen: () -> Unit,
+    onLink: () -> Unit,
+    onUnlink: () -> Unit,
+) {
     val activity = row.activity
     Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open activity", onClick = onOpen)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -215,6 +259,12 @@ private fun MatchRow(row: RouteMatchRow, units: UnitSystem, onOpen: () -> Unit, 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            map?.invoke()
+            TextButton(onClick = onToggleMap, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                Icon(if (map == null) Icons.Filled.Map else Icons.Filled.VisibilityOff, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (map == null) "Show on map" else "Hide map")
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
@@ -234,5 +284,74 @@ private fun MatchRow(row: RouteMatchRow, units: UnitSystem, onOpen: () -> Unit, 
                 }
             }
         }
+    }
+}
+
+/** The route and the activity's [track] on a small map; tapping it, or its corner button, opens it full screen. */
+@Composable
+private fun MatchMapPreview(route: List<LatLon>, track: List<RoutePoint>?, style: MapStyle, onOpenFullscreen: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.fillMaxWidth().height(220.dp)) {
+            if (track == null) {
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                MatchMap(route, track, style, Modifier.matchParentSize(), interactive = false)
+                // Covers the map so drags scroll the list and a tap opens the fullscreen map.
+                Box(Modifier.matchParentSize().clip(MapShape).clickable(onClickLabel = "Open map full screen", onClick = onOpenFullscreen))
+                // Clickable itself: a plain Surface would block the overlay, letting the tap through to the card.
+                Surface(
+                    onClick = onOpenFullscreen,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                ) {
+                    Icon(Icons.Filled.OpenInFull, contentDescription = "Open map full screen", modifier = Modifier.padding(8.dp).size(20.dp))
+                }
+            }
+        }
+        MatchMapLegend(style)
+    }
+}
+
+/** The route drawn under the activity's track. */
+@Composable
+internal fun MatchMap(
+    route: List<LatLon>,
+    track: List<RoutePoint>,
+    style: MapStyle,
+    modifier: Modifier,
+    interactive: Boolean = true,
+    edgeToEdge: Boolean = false,
+    fitRequest: Int = 0,
+    overlayPadding: PaddingValues = PaddingValues(),
+) {
+    RouteMap(
+        points = track,
+        style = style,
+        followLatest = false,
+        modifier = modifier,
+        plannedRoute = route,
+        interactive = interactive,
+        edgeToEdge = edgeToEdge,
+        emptyText = "This activity has no GPS points",
+        fitRequest = fitRequest + track.size + route.size,
+        overlayPadding = overlayPadding,
+    )
+}
+
+/** Which line is which on a match map. */
+@Composable
+internal fun MatchMapLegend(style: MapStyle, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        LegendItem(rememberRouteColor(), "Route")
+        LegendItem(rememberTrackColor(style), "Activity")
+    }
+}
+
+@Composable
+private fun LegendItem(color: Color, label: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 16.dp, height = 4.dp).background(color, RoundedCornerShape(2.dp)))
+        Text(label, style = MaterialTheme.typography.bodySmall)
     }
 }

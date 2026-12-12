@@ -46,6 +46,8 @@ import com.madeso.guru.ui.detail.TrackEditScreen
 import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.estimates.TimeEstimatesScreen
 import com.madeso.guru.ui.routes.RouteMatchesScreen
+import com.madeso.guru.ui.routes.RouteMatchMapScreen
+import com.madeso.guru.ui.routes.RouteMatchesViewModel
 import com.madeso.guru.ui.health.HealthConnectScreen
 import com.madeso.guru.ui.types.ActivityTypeEditorScreen
 import com.madeso.guru.ui.types.ActivityTypeEditorViewModel
@@ -201,6 +203,9 @@ object Routes {
     const val ROUTE_PREVIEW = "route-preview/{${RoutePreviewViewModel.ARG_ID}}"
     const val ROUTE_MAP = "route-preview/{${RoutePreviewViewModel.ARG_ID}}/map"
     const val ROUTE_MATCHES = "route-preview/{${RoutePreviewViewModel.ARG_ID}}/matches"
+
+    /** A match of [ROUTE_MATCHES] on a fullscreen map, sharing the match list's view model. */
+    const val ROUTE_MATCH_MAP = "route-preview/{${RoutePreviewViewModel.ARG_ID}}/matches/{${RouteMatchesViewModel.ARG_ACTIVITY}}/map"
     const val ACTIVITY_TYPE_PICKER = "activity-type?selected={selected}"
     const val ARG_SELECTED_TYPE = "selected"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
@@ -223,6 +228,7 @@ object Routes {
     fun routePreview(id: Long) = "route-preview/$id"
     fun routeMap(id: Long) = "route-preview/$id/map"
     fun routeMatches(id: Long) = "route-preview/$id/matches"
+    fun routeMatchMap(id: Long, activityId: Long) = "route-preview/$id/matches/$activityId/map"
     fun editInterval(id: Long = 0, hidden: Boolean = false, name: String? = null) =
         "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id&${IntervalEditorViewModel.ARG_HIDDEN}=$hidden" +
             (name?.let { "&${IntervalEditorViewModel.ARG_NAME}=${Uri.encode(it)}" } ?: "")
@@ -321,7 +327,7 @@ fun GuruApp(
         // The fullscreen map draws under the system bars and handles the insets itself.
         // Track draws its map behind the status bar too, but stays above the bottom bar.
         val navHostModifier = when (currentDestination?.route) {
-            Routes.ACTIVITY_MAP, Routes.ROUTE_MAP -> Modifier
+            Routes.ACTIVITY_MAP, Routes.ROUTE_MAP, Routes.ROUTE_MATCH_MAP -> Modifier
             Routes.TRACK -> PaddingValues(bottom = padding.calculateBottomPadding()).let {
                 Modifier.padding(it).consumeWindowInsets(it)
             }
@@ -747,10 +753,28 @@ fun GuruApp(
             composable(
                 Routes.ROUTE_MATCHES,
                 arguments = listOf(navArgument(RoutePreviewViewModel.ARG_ID) { type = NavType.LongType }),
-            ) {
+            ) { entry ->
+                val routeId = entry.arguments?.getLong(RoutePreviewViewModel.ARG_ID) ?: 0L
                 RouteMatchesScreen(
                     onBack = { navController.popBackStack() },
                     onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
+                    onOpenMap = { id -> navController.navigate(Routes.routeMatchMap(routeId, id)) },
+                )
+            }
+            composable(
+                Routes.ROUTE_MATCH_MAP,
+                arguments = listOf(
+                    navArgument(RoutePreviewViewModel.ARG_ID) { type = NavType.LongType },
+                    navArgument(RouteMatchesViewModel.ARG_ACTIVITY) { type = NavType.LongType },
+                ),
+            ) { entry ->
+                // The match list's entry holds the scan.
+                val matches = remember(entry) { navController.getBackStackEntry(Routes.ROUTE_MATCHES) }
+                RouteMatchMapScreen(
+                    activityId = entry.arguments?.getLong(RouteMatchesViewModel.ARG_ACTIVITY) ?: 0L,
+                    onBack = { navController.popBackStack() },
+                    onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
+                    viewModel = viewModel(matches, factory = RouteMatchesViewModel.Factory),
                 )
             }
             composable(
