@@ -74,6 +74,7 @@ class SettingsViewModel(private val app: GuruApplication) : ViewModel() {
     fun setIntervalSound(value: Boolean) = update { repo.setIntervalSound(value) }
     fun setSoundOn(use: SoundUse, value: Boolean) = update { repo.setSoundOn(use, value) }
     fun setGpsAlerts(value: com.madeso.guru.domain.GpsAlertSettings) = update { repo.setGpsAlerts(value) }
+    fun setRouteAlerts(value: com.madeso.guru.domain.RouteAlertSettings) = update { repo.setRouteAlerts(value) }
     fun setSoundKind(use: SoundUse, value: SoundKind) = update { repo.setSoundKind(use, value) }
     fun setNotificationSound(use: SoundUse, uri: String?) = update { repo.setNotificationSound(use, uri) }
     fun setMelody(use: SoundUse, id: String) = update { repo.setMelody(use, id) }

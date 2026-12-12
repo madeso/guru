@@ -231,6 +231,14 @@ object Songs {
             tracks = listOf(SynthTrack("Soft", Waveform.SINE, Envelope(20, 200, 0.5f, 300), 0.9f, notes(79, 2, 76, 2, 72, 8))),
         ),
         Song(
+            "${BUILT_IN_PREFIX}left", "Left", bpm = 150, steps = 10,
+            tracks = listOf(SynthTrack("Cue", Waveform.TRIANGLE, Envelope(5, 150, 0.5f, 200), 0.9f, notes(76, 2, 76, 2, 69, 6))),
+        ),
+        Song(
+            "${BUILT_IN_PREFIX}right", "Right", bpm = 150, steps = 10,
+            tracks = listOf(SynthTrack("Cue", Waveform.TRIANGLE, Envelope(5, 150, 0.5f, 200), 0.9f, notes(69, 2, 69, 2, 76, 6))),
+        ),
+        Song(
             "${BUILT_IN_PREFIX}blip", "Blip", bpm = 180, steps = 8,
             tracks = listOf(SynthTrack("Blip", Waveform.SQUARE, Envelope(2, 60, 0.4f, 60), 0.5f, notes(88, 1, 88, 1, 95, 4))),
         ),
@@ -386,6 +394,10 @@ enum class SoundUse(val id: String, val title: String, val description: String, 
     ),
     GPS_LOST("gps_lost", "GPS lost sound", "Played when the GPS signal is lost while tracking.", "Play a sound"),
     GPS_REGAINED("gps_regained", "GPS back sound", "Played when the GPS signal comes back.", "Play a sound"),
+    ROUTE_OFF("route_off", "Left the route sound", "Played when you leave the route you follow.", "Play a sound"),
+    ROUTE_BACK("route_back", "Back on route sound", "Played when you are back on the route you follow.", "Play a sound"),
+    ROUTE_LEFT("route_left", "Left turn sound", "Played before the route turns left.", "Play a sound"),
+    ROUTE_RIGHT("route_right", "Right turn sound", "Played before the route turns right.", "Play a sound"),
     ;
 
     companion object {

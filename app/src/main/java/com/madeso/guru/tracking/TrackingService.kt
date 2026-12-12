@@ -1,5 +1,11 @@
 package com.madeso.guru.tracking
 
+import com.madeso.guru.domain.PlannedRoute
+import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.RouteFollowing
+import com.madeso.guru.domain.RouteAlert
+import com.madeso.guru.domain.RouteGuide
+import com.madeso.guru.domain.RouteFollower
 import com.madeso.guru.domain.GpsAlerts
 import com.madeso.guru.domain.GpsSignalEvent
 import com.madeso.guru.domain.GpsSignalWatch
@@ -94,6 +100,13 @@ class TrackingService : LifecycleService() {
 
     /** `SystemClock.elapsedRealtime()` of the last fix accurate enough to record; null while paused or before the first. */
     private var lastUsableFixAt: Long? = null
+
+    /** Guides along the followed route; null without one. */
+    private var routeFollower: RouteFollower? = null
+    private var routeSettings: AppSettings? = null
+
+    /** The last direction of travel from GPS, kept while moving too slowly for a new one. */
+    private var heading: Double? = null
     private var speaker: Speaker? = null
 
     /** Cadence while moving, for the stored average and max; new for every activity. */
@@ -246,7 +259,43 @@ class TrackingService : LifecycleService() {
             if (intervalId == null) goal?.let { startGoal(it, settings) }
             startEncouragement(settings)
             startGpsAlerts(settings)
+            startRouteGuidance(route, settings)
         }
+    }
+
+    private fun startRouteGuidance(route: PlannedRoute?, settings: AppSettings) {
+        routeFollower = null
+        heading = null
+        if (route == null || route.points.size < 2) return
+        val alerts = settings.routeAlerts
+        routeFollower = RouteFollower(RouteGuide(route.points), alerts.offRouteMeters.toDouble(), alerts.turnWarningMeters.toDouble())
+        routeSettings = settings
+        if (alerts.enabled && RouteAlert.entries.any { alerts.cue(it).voice }) startVoice()
+    }
+
+    /** Moves the route guidance to [fix] and gives its alert, if one is due. */
+    private fun followRoute(state: TrackingState.Active, fix: GpsFix): TrackingState.Active {
+        val follower = routeFollower ?: return state
+        val settings = routeSettings ?: return state
+        if (fix.bearingDegrees != null && (fix.speedMetersPerSecond ?: 0f) >= RouteFollowing.MIN_HEADING_SPEED) {
+            heading = fix.bearingDegrees.toDouble()
+        }
+        val (status, alert) = follower.update(LatLon(fix.latitude, fix.longitude), heading, fix.accuracyMeters) ?: return state
+        val alerts = settings.routeAlerts
+        if (alert != null && alerts.enabled) {
+            val cue = alerts.cue(alert)
+            if (cue.sound) Sounds.play(this, settings, alert.sound)
+            if (cue.voice && cue.text.isNotBlank()) {
+                val distance = when (alert) {
+                    RouteAlert.TURN_LEFT, RouteAlert.TURN_RIGHT -> status.distanceToTurn
+                    RouteAlert.OFF_ROUTE -> status.offRouteMeters
+                    RouteAlert.BACK_ON_ROUTE -> null
+                }
+                val text = RouteFollowing.render(cue.text, distance, settings.units, settings.speechPhrases)
+                speaker?.speak(text, settings.speechRate, settings.speechPitch, queue = true)
+            }
+        }
+        return state.copy(routeStatus = status)
     }
 
     private fun startSteps() {
@@ -376,6 +425,7 @@ class TrackingService : LifecycleService() {
         if (s.paused) return
         locationJob?.cancel()
         lastUsableFixAt = null
+        routeFollower?.pause()
         // No fixes arrive while paused, so don't show a stale position.
         val paused = s.copy(paused = true, accumulatedMs = s.elapsedMs(), resumedAtElapsed = null, fix = null, satellites = null)
         holder.value = paused
@@ -509,15 +559,16 @@ class TrackingService : LifecycleService() {
             return
         }
         lastUsableFixAt = SystemClock.elapsedRealtime()
+        val guided = followRoute(s, fix)
         val previous = s.points.lastOrNull()?.takeIf { it.segment == s.segment }
         val delta = previous?.let {
             Geo.distanceMeters(it.latitude, it.longitude, location.latitude, location.longitude)
         } ?: 0.0
         if (previous != null && delta < MIN_MOVEMENT_METERS) {
-            holder.value = s.copy(fix = fix)
+            holder.value = guided.copy(fix = fix)
             return
         }
-        val updated = s.copy(
+        val updated = guided.copy(
             points = s.points + RoutePoint(location.latitude, location.longitude, s.segment),
             distanceMeters = s.distanceMeters + delta,
             fix = fix,

@@ -2,6 +2,7 @@ package com.madeso.guru.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
@@ -147,6 +148,7 @@ enum class SettingsSection(val id: String, val title: String) {
     HEART_RATE("heart-rate", "Heart rate sensor"),
     HOME_AGAIN("home-again", "Home again"),
     GPS_ALERTS("gps-alerts", "GPS signal alerts"),
+    ROUTE_GUIDANCE("route-guidance", "Route guidance"),
     WEATHER("weather", "Weather"),
     VOICE("voice", "Voice"),
     GOALS("goals", "Goals"),
@@ -292,6 +294,11 @@ fun SettingsScreen(
                 },
             ) { onOpenSection(SettingsSection.GPS_ALERTS) }
             SettingsEntry(
+                Icons.Filled.Route,
+                SettingsSection.ROUTE_GUIDANCE.title,
+                if (settings.routeAlerts.enabled) "On; off route, back on route and turns" else "Off; only shown on the tracking screen",
+            ) { onOpenSection(SettingsSection.ROUTE_GUIDANCE) }
+            SettingsEntry(
                 Icons.Filled.WbSunny,
                 SettingsSection.WEATHER.title,
                 if (settings.weatherEnabled) "Looked up on Open-Meteo after each activity" else "Off, nothing is sent",
@@ -420,6 +427,7 @@ fun SettingsSectionScreen(
                     SettingsSection.HEART_RATE -> HeartRateSettings(settings, viewModel, isTracking)
                     SettingsSection.HOME_AGAIN -> HomeAgainSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.HOME_AGAIN) }
                     SettingsSection.GPS_ALERTS -> GpsAlertSettings(settings, viewModel, onOpenSound)
+                    SettingsSection.ROUTE_GUIDANCE -> RouteGuidanceSettings(settings, viewModel, onOpenSound)
                     SettingsSection.WEATHER -> WeatherSettings(settings, viewModel)
                     SettingsSection.VOICE -> VoiceSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.INTERVAL) }
                     SettingsSection.GOALS -> GoalSettings(settings, viewModel) { onOpenSound(com.madeso.guru.domain.SoundUse.GOAL) }

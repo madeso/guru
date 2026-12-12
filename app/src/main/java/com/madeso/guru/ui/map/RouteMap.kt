@@ -105,7 +105,8 @@ fun rememberRouteColor(): Color = Color(MapLineColors.routeColor(rememberMapLine
  * to the whole route. [position] draws the current position with its accuracy circle; a following map
  * centers on it. [emptyText] is shown by the simple map when there is nothing to draw, and
  * [overlayPadding] keeps the tile attribution clear of controls floating over the map. A non-null [bearing]
- * (degrees clockwise from north) turns the map so that direction points up.
+ * (degrees clockwise from north) turns the map so that direction points up. [connector] draws a dashed line
+ * between two points, such as from the position to the closest point on the followed route.
  */
 @Composable
 fun RouteMap(
@@ -122,9 +123,10 @@ fun RouteMap(
     overlayPadding: PaddingValues = PaddingValues(),
     bearing: Float? = null,
     onUserPan: (() -> Unit)? = null,
+    connector: Pair<LatLon, LatLon>? = null,
 ) {
     when (style) {
-        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position, emptyText, bearing)
+        MapStyle.SIMPLE -> CanvasRouteMap(points, modifier, plannedRoute, edgeToEdge, position, emptyText, bearing, connector)
         MapStyle.OSM -> OsmRouteMap(
             points,
             followLatest,
@@ -137,6 +139,7 @@ fun RouteMap(
             overlayPadding,
             bearing,
             onUserPan,
+            connector,
         )
     }
 }
@@ -155,6 +158,7 @@ fun CanvasRouteMap(
     position: AccuracyCircle? = null,
     emptyText: String = "No GPS points yet",
     bearing: Float? = null,
+    connector: Pair<LatLon, LatLon>? = null,
 ) {
     val colors = rememberMapLineColors()
     val lineColor = colors.track?.let(::Color) ?: MaterialTheme.colorScheme.primary
@@ -177,7 +181,8 @@ fun CanvasRouteMap(
         Canvas(Modifier.fillMaxSize().then(insets).graphicsLayer { rotationZ = -(bearing ?: 0f) }.padding(24.dp)) {
             // Equirectangular projection is accurate enough for the small area of a single activity.
             // The accuracy circle is not fitted, so a poor fix does not shrink the route.
-            val all = points.map { LatLon(it.latitude, it.longitude) } + plannedRoute + listOfNotNull(position?.center)
+            val all = points.map { LatLon(it.latitude, it.longitude) } + plannedRoute + listOfNotNull(position?.center) +
+                listOfNotNull(connector?.first, connector?.second)
             val xScale = cos(Math.toRadians(all.sumOf { it.latitude } / all.size))
             val xs = all.map { it.longitude * xScale }
             val ys = all.map { it.latitude }
@@ -219,6 +224,16 @@ fun CanvasRouteMap(
                 path?.let { drawPath(it, lineColor, style = stroke) }
                 drawCircle(StartColor, radius = 6.dp.toPx(), center = project(0))
                 drawCircle(endColor, radius = 6.dp.toPx(), center = project(points.lastIndex))
+            }
+            connector?.let { (from, to) ->
+                drawLine(
+                    positionColor,
+                    project(from),
+                    project(to),
+                    strokeWidth = 3.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())),
+                )
             }
             position?.let {
                 val center = project(it.center)
@@ -369,6 +384,7 @@ fun OsmRouteMap(
     overlayPadding: PaddingValues = PaddingValues(),
     bearing: Float? = null,
     onUserPan: (() -> Unit)? = null,
+    connector: Pair<LatLon, LatLon>? = null,
 ) {
     val mapView = rememberMapView()
     val currentOnUserPan by rememberUpdatedState(onUserPan)
@@ -434,6 +450,18 @@ fun OsmRouteMap(
                     outlinePaint.strokeWidth = 14f
                     outlinePaint.strokeCap = Paint.Cap.ROUND
                     // Route is display-only; don't show the default info window on tap.
+                    setOnClickListener { _, _, _ -> true }
+                },
+            )
+        }
+        connector?.let { (from, to) ->
+            view.overlays.add(
+                Polyline(view).apply {
+                    setPoints(listOf(GeoPoint(from.latitude, from.longitude), GeoPoint(to.latitude, to.longitude)))
+                    outlinePaint.color = positionColor
+                    outlinePaint.strokeWidth = 8f
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                    outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(24f, 18f), 0f)
                     setOnClickListener { _, _, _ -> true }
                 },
             )

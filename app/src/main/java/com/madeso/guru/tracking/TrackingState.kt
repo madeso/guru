@@ -10,6 +10,7 @@ import com.madeso.guru.domain.HeartRateEnergy
 import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.Intervals
 import com.madeso.guru.domain.PlannedRoute
+import com.madeso.guru.domain.RouteFollowStatus
 import com.madeso.guru.domain.PlannedSection
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.SatelliteCounts
@@ -60,6 +61,8 @@ sealed interface TrackingState {
         val heartRateEnergy: HeartRateEnergy = HeartRateEnergy.ZERO,
         /** Planned route being followed, drawn on the live map. */
         val route: PlannedRoute? = null,
+        /** Where the user is on [route]; null before the first fix or without a route. */
+        val routeStatus: RouteFollowStatus? = null,
     ) : TrackingState {
         val lastAccuracy: Float? get() = fix?.accuracyMeters
 

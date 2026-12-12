@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,12 +96,10 @@ import com.madeso.guru.domain.ActivityType
 import com.madeso.guru.domain.StartSelection
 import com.madeso.guru.domain.Energy
 import com.madeso.guru.domain.Formatters
-import com.madeso.guru.domain.Geo
 import com.madeso.guru.domain.GpsInfo
 import com.madeso.guru.domain.IntervalPlan
 import com.madeso.guru.domain.LatLon
 import com.madeso.guru.domain.PlannedRoute
-import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.domain.WeatherFormat
 import com.madeso.guru.heartrate.BluetoothPermissions
@@ -279,7 +276,7 @@ fun TrackScreen(
 
 /** Background of the cards floating over the map: the surface, slightly see-through. */
 @Composable
-private fun floatingColor() = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+internal fun floatingColor() = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
 
 /** The screen's menu as a round button floating over the map. */
 @Composable
@@ -578,6 +575,9 @@ private fun ActiveContent(
                 position = fix?.let { AccuracyCircle(LatLon(it.latitude, it.longitude), (it.accuracyMeters ?: 0f).toDouble()) },
                 emptyText = "Waiting for GPS…",
                 overlayPadding = PaddingValues(bottom = controlsHeight),
+                // From the position to where it is on the followed route.
+                connector = state.routeStatus?.takeIf { fix != null && it.offRouteMeters >= CONNECTOR_MIN_METERS }
+                    ?.let { LatLon(fix!!.latitude, fix.longitude) to it.snapped },
             )
             Column(
                 Modifier
@@ -599,6 +599,10 @@ private fun ActiveContent(
                         Spacer(Modifier.size(8.dp))
                         FloatingMenuButton(menu)
                     }
+                }
+                // The expanded card has the full route panel; collapsed, the most important line floats here.
+                if (collapsed) state.route?.let { route ->
+                    RouteGuidanceChip(route, state.routeStatus, guidanceSpeed(state, elapsed), settings.units)
                 }
                 notice?.let {
                     Surface(shape = MaterialTheme.shapes.small, color = floatingColor(), shadowElevation = 2.dp) {
@@ -874,7 +878,7 @@ private fun DataDashboard(
             DataPanel { GoalCard(goal, elapsed, state.distanceMeters, state.heartRate?.bpm, settings.units) }
         }
         state.route?.let { route ->
-            DataPanel { Box(Modifier.padding(16.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) } }
+            DataPanel { RoutePanel(route, state.routeStatus, guidanceSpeed(state, elapsed), settings.units, Modifier.padding(16.dp)) }
         }
         sensor?.let {
             Text(
@@ -1050,7 +1054,8 @@ private fun LiveStats(
             GoalCard(goal, elapsed, state.distanceMeters, state.heartRate?.bpm, settings.units)
         }
         state.route?.let { route ->
-            Box(Modifier.padding(horizontal = 12.dp)) { RouteProgressLine(route, state.points.lastOrNull(), settings.units) }
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+            RoutePanel(route, state.routeStatus, guidanceSpeed(state, elapsed), settings.units, Modifier.padding(horizontal = 12.dp))
         }
     }
 }
@@ -1088,39 +1093,11 @@ private fun GpsDetailsOverlay(rows: List<Pair<String, String>>, modifier: Modifi
     }
 }
 
-@Composable
-private fun RouteProgressLine(route: PlannedRoute, position: RoutePoint?, units: UnitSystem) {
-    val progress = remember(route, position) {
-        position?.let { Geo.progress(route.points, LatLon(it.latitude, it.longitude)) }
-    }
-    val offRoute = progress != null && progress.offRouteMeters > OFF_ROUTE_METERS
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Route, contentDescription = null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.size(8.dp))
-        Text(
-            route.name,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            when {
-                progress == null -> Formatters.distance(route.distanceMeters, units)
-                offRoute -> "Off route by ${Formatters.distance(progress.offRouteMeters, units)}"
-                else -> "${Formatters.distance(progress.remainingMeters, units)} left"
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = if (offRoute) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
+/** The line to the route is drawn once the position is at least this far from it. */
+private const val CONNECTOR_MIN_METERS = 3.0
 
 /** Below this speed (m/s) the GPS heading is noise, so the map keeps its last direction. */
 private const val MIN_HEADING_SPEED = 1f
-
-/** Further than this from the planned route counts as off route; allows for GPS error and wide roads. */
-private const val OFF_ROUTE_METERS = 50.0
 
 /** The tracking notification, with its pause and stop buttons, needs this since Android 13. */
 private fun Context.hasNotificationPermission(): Boolean =

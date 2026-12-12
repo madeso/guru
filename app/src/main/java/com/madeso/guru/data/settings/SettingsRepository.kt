@@ -161,6 +161,12 @@ data class AppSettings(
     val gpsAlerts: com.madeso.guru.domain.GpsAlertSettings = com.madeso.guru.domain.GpsAlertSettings(),
     val gpsLostAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}fall"),
     val gpsRegainedAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}rise"),
+    /** Guidance while following a route: leaving and rejoining it, and turns ahead. */
+    val routeAlerts: com.madeso.guru.domain.RouteAlertSettings = com.madeso.guru.domain.RouteAlertSettings(),
+    val routeOffAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}fall"),
+    val routeBackAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}rise"),
+    val routeLeftAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}left"),
+    val routeRightAlert: AlertSound = AlertSound(SoundKind.MELODY, melody = "${com.madeso.guru.domain.Songs.BUILT_IN_PREFIX}right"),
     /** The user's own melodies, which every [SoundUse] can play. */
     val songs: List<com.madeso.guru.domain.Song> = emptyList(),
     /** What is said when a section starts; see [Speech.render]. */
@@ -236,6 +242,10 @@ data class AppSettings(
         SoundUse.HOME_AGAIN -> homeAgainAlert
         SoundUse.GPS_LOST -> gpsLostAlert
         SoundUse.GPS_REGAINED -> gpsRegainedAlert
+        SoundUse.ROUTE_OFF -> routeOffAlert
+        SoundUse.ROUTE_BACK -> routeBackAlert
+        SoundUse.ROUTE_LEFT -> routeLeftAlert
+        SoundUse.ROUTE_RIGHT -> routeRightAlert
     }
 
     /** Whether [use] plays its sound at all. */
@@ -246,6 +256,10 @@ data class AppSettings(
         SoundUse.HOME_AGAIN -> homeAgainRepeatSound
         SoundUse.GPS_LOST -> gpsAlerts.lostSound
         SoundUse.GPS_REGAINED -> gpsAlerts.regainedSound
+        SoundUse.ROUTE_OFF -> routeAlerts.cue(com.madeso.guru.domain.RouteAlert.OFF_ROUTE).sound
+        SoundUse.ROUTE_BACK -> routeAlerts.cue(com.madeso.guru.domain.RouteAlert.BACK_ON_ROUTE).sound
+        SoundUse.ROUTE_LEFT -> routeAlerts.cue(com.madeso.guru.domain.RouteAlert.TURN_LEFT).sound
+        SoundUse.ROUTE_RIGHT -> routeAlerts.cue(com.madeso.guru.domain.RouteAlert.TURN_RIGHT).sound
     }
 
     fun profile(currentYear: Int = Year.now().value): BodyProfile = BodyProfile(
@@ -477,6 +491,23 @@ class SettingsRepository(context: Context) {
             ),
             gpsLostAlert = readSound(prefs, SoundUse.GPS_LOST, defaults.gpsLostAlert),
             gpsRegainedAlert = readSound(prefs, SoundUse.GPS_REGAINED, defaults.gpsRegainedAlert),
+            routeAlerts = com.madeso.guru.domain.RouteAlertSettings(
+                enabled = prefs[RouteAlertKeys.ENABLED] ?: defaults.routeAlerts.enabled,
+                offRouteMeters = prefs[RouteAlertKeys.OFF_ROUTE_METERS] ?: defaults.routeAlerts.offRouteMeters,
+                turnWarningMeters = prefs[RouteAlertKeys.TURN_WARNING_METERS] ?: defaults.routeAlerts.turnWarningMeters,
+                cues = com.madeso.guru.domain.RouteAlert.entries.associateWith { alert ->
+                    val d = defaults.routeAlerts.cue(alert)
+                    com.madeso.guru.domain.RouteAlertCue(
+                        sound = prefs[RouteAlertKeys.sound(alert)] ?: d.sound,
+                        voice = prefs[RouteAlertKeys.voice(alert)] ?: d.voice,
+                        text = prefs[RouteAlertKeys.text(alert)] ?: d.text,
+                    )
+                },
+            ),
+            routeOffAlert = readSound(prefs, SoundUse.ROUTE_OFF, defaults.routeOffAlert),
+            routeBackAlert = readSound(prefs, SoundUse.ROUTE_BACK, defaults.routeBackAlert),
+            routeLeftAlert = readSound(prefs, SoundUse.ROUTE_LEFT, defaults.routeLeftAlert),
+            routeRightAlert = readSound(prefs, SoundUse.ROUTE_RIGHT, defaults.routeRightAlert),
             songs = com.madeso.guru.domain.Songs.decode(prefs[Keys.INTERVAL_SONGS]),
             intervalSpeech = Speech.decode(prefs[Keys.INTERVAL_SPEECH]),
             speechPhrases = Speech.decodePhrases(prefs[Keys.SPEECH_PHRASES]),
@@ -599,6 +630,12 @@ class SettingsRepository(context: Context) {
         SoundUse.HOME_AGAIN -> SoundKeys(Keys.HOME_AGAIN_SOUND_KIND, Keys.HOME_AGAIN_NOTIFICATION_SOUND, Keys.HOME_AGAIN_MELODY)
         SoundUse.GPS_LOST -> SoundKeys(Keys.GPS_LOST_SOUND_KIND, Keys.GPS_LOST_NOTIFICATION_SOUND, Keys.GPS_LOST_MELODY)
         SoundUse.GPS_REGAINED -> SoundKeys(Keys.GPS_REGAINED_SOUND_KIND, Keys.GPS_REGAINED_NOTIFICATION_SOUND, Keys.GPS_REGAINED_MELODY)
+        // Named after the use's id, like the GPS ones.
+        SoundUse.ROUTE_OFF, SoundUse.ROUTE_BACK, SoundUse.ROUTE_LEFT, SoundUse.ROUTE_RIGHT -> SoundKeys(
+            stringPreferencesKey("${use.id}_sound_kind"),
+            stringPreferencesKey("${use.id}_notification_sound"),
+            stringPreferencesKey("${use.id}_melody"),
+        )
     }
 
     private fun readSound(prefs: Preferences, use: SoundUse, default: AlertSound): AlertSound {
@@ -618,6 +655,22 @@ class SettingsRepository(context: Context) {
         SoundUse.HOME_AGAIN -> dataStore.edit { it[Keys.HOME_AGAIN_REPEAT_SOUND] = value }
         SoundUse.GPS_LOST -> dataStore.edit { it[Keys.GPS_LOST_SOUND] = value }
         SoundUse.GPS_REGAINED -> dataStore.edit { it[Keys.GPS_REGAINED_SOUND] = value }
+        SoundUse.ROUTE_OFF, SoundUse.ROUTE_BACK, SoundUse.ROUTE_LEFT, SoundUse.ROUTE_RIGHT -> {
+            val alert = com.madeso.guru.domain.RouteAlert.entries.first { it.sound == use }
+            dataStore.edit { it[RouteAlertKeys.sound(alert)] = value }
+        }
+    }
+
+    suspend fun setRouteAlerts(value: com.madeso.guru.domain.RouteAlertSettings) = dataStore.edit {
+        it[RouteAlertKeys.ENABLED] = value.enabled
+        it[RouteAlertKeys.OFF_ROUTE_METERS] = value.offRouteMeters
+        it[RouteAlertKeys.TURN_WARNING_METERS] = value.turnWarningMeters
+        for (alert in com.madeso.guru.domain.RouteAlert.entries) {
+            val cue = value.cue(alert)
+            it[RouteAlertKeys.sound(alert)] = cue.sound
+            it[RouteAlertKeys.voice(alert)] = cue.voice
+            it[RouteAlertKeys.text(alert)] = cue.text
+        }
     }
 
     suspend fun setGpsAlerts(value: com.madeso.guru.domain.GpsAlertSettings) = dataStore.edit {
@@ -853,3 +906,13 @@ private fun <T> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T
 
 private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
     enumValues<T>().firstOrNull { it.name == this } ?: default
+
+/** Keys of [com.madeso.guru.domain.RouteAlertSettings]; per alert they use [com.madeso.guru.domain.RouteAlert.id]. */
+private object RouteAlertKeys {
+    val ENABLED = booleanPreferencesKey("route_alerts_enabled")
+    val OFF_ROUTE_METERS = intPreferencesKey("route_off_route_meters")
+    val TURN_WARNING_METERS = intPreferencesKey("route_turn_warning_meters")
+    fun sound(alert: com.madeso.guru.domain.RouteAlert) = booleanPreferencesKey("route_${alert.id}_sound")
+    fun voice(alert: com.madeso.guru.domain.RouteAlert) = booleanPreferencesKey("route_${alert.id}_voice")
+    fun text(alert: com.madeso.guru.domain.RouteAlert) = stringPreferencesKey("route_${alert.id}_text")
+}

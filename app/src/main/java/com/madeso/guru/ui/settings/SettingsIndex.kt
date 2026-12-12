@@ -98,6 +98,15 @@ internal object SettingsIndex {
             s("What is said", "tts", "speak", "voice"),
             keywords = listOf("gps", "signal", "lost", "regained", "back", "alert"),
         ) + section(
+            SettingsSection.ROUTE_GUIDANCE, "Tracking",
+            s("Guide along routes", "follow", "navigation", "turn by turn"),
+            s("Off route after", "distance", "left the route"),
+            s("Announce turns", "turn left", "turn right", "distance"),
+            s("Left the route sound", "off route", "beep", "melody"),
+            s("Back on route sound", "rejoin", "beep", "melody"),
+            s("Turn sounds", "left", "right", "beep", "melody"),
+            keywords = listOf("route", "follow", "navigation", "turn", "off route", "tts", "speak"),
+        ) + section(
             SettingsSection.WEATHER, "Tracking",
             s("Look up weather for activities", "open-meteo", "temperature", "wind"),
         ) + listOf(
