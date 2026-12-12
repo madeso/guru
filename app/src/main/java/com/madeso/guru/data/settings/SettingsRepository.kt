@@ -115,6 +115,10 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     /** Overlay with GPS details on the live tracking map. */
     val showGpsDetails: Boolean = false,
+    /** Matching activities: show a map in every match. */
+    val matchMaps: Boolean = true,
+    /** Matching activities: leave out activities already linked to a route. */
+    val matchOnlyUnlinked: Boolean = true,
     /** Panel with the heart rate sensor connection details while tracking, for troubleshooting. */
     val showSensorDetails: Boolean = false,
     /** While tracking or paused: only the numbers, without the map. */
@@ -293,6 +297,8 @@ class SettingsRepository(context: Context) {
         val INTERVAL = intPreferencesKey("gps_interval_seconds")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SHOW_GPS_DETAILS = booleanPreferencesKey("show_gps_details")
+        val MATCH_MAPS = booleanPreferencesKey("match_maps")
+        val MATCH_ONLY_UNLINKED = booleanPreferencesKey("match_only_unlinked")
         val SHOW_SENSOR_DETAILS = booleanPreferencesKey("show_sensor_details")
         val TRACK_DATA_VIEW = booleanPreferencesKey("track_data_view")
         val TRACK_STATS_COLLAPSED = booleanPreferencesKey("track_stats_collapsed")
@@ -436,6 +442,8 @@ class SettingsRepository(context: Context) {
             gpsIntervalSeconds = prefs[Keys.INTERVAL] ?: defaults.gpsIntervalSeconds,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             showGpsDetails = prefs[Keys.SHOW_GPS_DETAILS] ?: defaults.showGpsDetails,
+            matchMaps = prefs[Keys.MATCH_MAPS] ?: defaults.matchMaps,
+            matchOnlyUnlinked = prefs[Keys.MATCH_ONLY_UNLINKED] ?: defaults.matchOnlyUnlinked,
             showSensorDetails = prefs[Keys.SHOW_SENSOR_DETAILS] ?: defaults.showSensorDetails,
             trackDataView = prefs[Keys.TRACK_DATA_VIEW] ?: defaults.trackDataView,
             trackStatsCollapsed = prefs[Keys.TRACK_STATS_COLLAPSED] ?: defaults.trackStatsCollapsed,
@@ -599,6 +607,8 @@ class SettingsRepository(context: Context) {
     suspend fun setGpsIntervalSeconds(value: Int) = dataStore.edit { it[Keys.INTERVAL] = value }
     suspend fun setKeepScreenOn(value: Boolean) = dataStore.edit { it[Keys.KEEP_SCREEN_ON] = value }
     suspend fun setShowGpsDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_GPS_DETAILS] = value }
+    suspend fun setMatchMaps(value: Boolean) = dataStore.edit { it[Keys.MATCH_MAPS] = value }
+    suspend fun setMatchOnlyUnlinked(value: Boolean) = dataStore.edit { it[Keys.MATCH_ONLY_UNLINKED] = value }
     suspend fun setShowSensorDetails(value: Boolean) = dataStore.edit { it[Keys.SHOW_SENSOR_DETAILS] = value }
     suspend fun setTrackDataView(value: Boolean) = dataStore.edit { it[Keys.TRACK_DATA_VIEW] = value }
     suspend fun setTrackStatsCollapsed(value: Boolean) = dataStore.edit { it[Keys.TRACK_STATS_COLLAPSED] = value }

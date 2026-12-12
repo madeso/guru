@@ -49,7 +49,7 @@ fun RouteMatchMapScreen(activityId: Long, onBack: () -> Unit, onOpenActivity: (L
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val routeLine by viewModel.routeLine.collectAsStateWithLifecycle()
     val tracks by viewModel.tracks.collectAsStateWithLifecycle()
-    val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val rows = viewModel.list.collectAsStateWithLifecycle().value.rows
     var fitRequest by rememberSaveable { mutableIntStateOf(0) }
     // The height of the controls at the bottom, so the map keeps the tile attribution above them.
     var overlayHeight by remember { mutableIntStateOf(0) }
@@ -99,8 +99,12 @@ fun RouteMatchMapScreen(activityId: Long, onBack: () -> Unit, onOpenActivity: (L
                             Column(Modifier.weight(1f)) {
                                 Text(formatDateTime(activity.startTime), style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "${activity.type.label} • ${Formatters.distance(activity.distanceMeters, settings.units)} • " +
+                                    listOfNotNull(
+                                        activity.type.label,
+                                        Formatters.distance(activity.distanceMeters, settings.units),
                                         Formatters.duration(activity.durationMs),
+                                        directionLabel(row.direction),
+                                    ).joinToString(" • "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

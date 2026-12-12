@@ -3,10 +3,8 @@ package com.madeso.guru.ui.routes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Map
@@ -14,7 +12,6 @@ import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.madeso.guru.data.settings.MapStyle
@@ -35,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
@@ -49,6 +47,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.madeso.guru.domain.Formatters
+import com.madeso.guru.domain.MatchDirection
 import com.madeso.guru.domain.RouteMatching
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.BackTopBar
@@ -77,14 +77,17 @@ fun RouteMatchesScreen(
     onOpenMap: (activityId: Long) -> Unit,
     viewModel: RouteMatchesViewModel = viewModel(factory = RouteMatchesViewModel.Factory),
 ) {
-    val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val list by viewModel.list.collectAsStateWithLifecycle()
+    val rows = list.rows
+    val hiddenLinked = list.hiddenLinked
     val scan by viewModel.scan.collectAsStateWithLifecycle()
     val tolerance by viewModel.tolerance.collectAsStateWithLifecycle()
     val minScore by viewModel.minScore.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val routeName by viewModel.routeName.collectAsStateWithLifecycle()
     val routeLine by viewModel.routeLine.collectAsStateWithLifecycle()
-    val shownOnMap by viewModel.shownOnMap.collectAsStateWithLifecycle()
+    val showMaps = settings.matchMaps
+    val onlyUnlinked = settings.matchOnlyUnlinked
     val tracks by viewModel.tracks.collectAsStateWithLifecycle()
     val unlinked = rows.filterNot { it.linkedHere }
 
@@ -93,15 +96,20 @@ fun RouteMatchesScreen(
             BackTopBar(
                 "Matching activities",
                 onBack,
-                menu = if (unlinked.isEmpty()) {
-                    emptyList()
-                } else {
-                    listOf(
-                        MenuAction("Link all ${unlinked.size} shown", Icons.Filled.Link) {
-                            viewModel.link(unlinked.map { it.activity.id })
-                        },
-                    )
-                },
+                menu = listOfNotNull(
+                    MenuAction(
+                        if (showMaps) "Hide maps" else "Show maps",
+                        if (showMaps) Icons.Filled.VisibilityOff else Icons.Filled.Map,
+                    ) { viewModel.setShowMaps(!showMaps) },
+                    MenuAction("Only unlinked activities", Icons.Filled.LinkOff, checked = onlyUnlinked) {
+                        viewModel.setOnlyUnlinked(!onlyUnlinked)
+                    },
+                    unlinked.takeIf { it.isNotEmpty() }?.let { list ->
+                        MenuAction("Link all ${list.size} shown", Icons.Filled.Link) {
+                            viewModel.link(list.map { it.activity.id })
+                        }
+                    },
+                ),
             )
         },
     ) { padding ->
@@ -113,6 +121,7 @@ fun RouteMatchesScreen(
             item(key = "filter") {
                 FilterCard(
                     routeName = routeName,
+                    onlyUnlinked = onlyUnlinked,
                     tolerance = tolerance,
                     minScore = minScore,
                     units = settings.units,
@@ -139,6 +148,7 @@ fun RouteMatchesScreen(
                                 },
                             )
                             if (scan.withoutGps > 0) add("${scan.withoutGps} without GPS skipped")
+                            if (hiddenLinked > 0) add("${plural(hiddenLinked, "linked match", "linked matches")} hidden")
                         }.joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -160,14 +170,15 @@ fun RouteMatchesScreen(
                 MatchRow(
                     row,
                     settings.units,
-                    map = if (shownOnMap == id) {
+                    map = if (showMaps) {
                         {
+                            // Loaded as rows scroll into view, so a long list doesn't read every track at once.
+                            LaunchedEffect(id) { viewModel.loadTrack(id) }
                             MatchMapPreview(routeLine, tracks[id], settings.mapStyle, onOpenFullscreen = { onOpenMap(id) })
                         }
                     } else {
                         null
                     },
-                    onToggleMap = { viewModel.showOnMap(if (shownOnMap == id) null else id) },
                     onOpen = { onOpenActivity(row.activity.id) },
                     onLink = { viewModel.link(listOf(row.activity.id)) },
                     onUnlink = { viewModel.unlink(row.activity.id) },
@@ -180,6 +191,7 @@ fun RouteMatchesScreen(
 @Composable
 private fun FilterCard(
     routeName: String,
+    onlyUnlinked: Boolean,
     tolerance: Double,
     minScore: Double,
     units: UnitSystem,
@@ -189,7 +201,8 @@ private fun FilterCard(
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Activities whose GPS track follows ${routeName.ifBlank { "this route" }}.",
+                (if (onlyUnlinked) "Activities not linked to a route yet" else "Activities") +
+                    " whose GPS track follows ${routeName.ifBlank { "this route" }}.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text("Distance from the route", style = MaterialTheme.typography.labelLarge)
@@ -214,7 +227,8 @@ private fun FilterCard(
             )
             Text(
                 "Lower it, or allow a larger distance, to see more activities; raise it for only close matches. " +
-                    "The match combines how much of the route the activity covered and how much of the activity was on the route.",
+                    "The match combines how much of the route the activity covered and how much of the activity was on the route, " +
+                    "in either direction.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -224,12 +238,18 @@ private fun FilterCard(
 
 private fun percent(value: Double) = "${(value * 100).roundToInt()}%"
 
+/** Which way an activity followed the route, when it isn't simply the route's own direction. */
+internal fun directionLabel(direction: MatchDirection?): String? = when (direction) {
+    MatchDirection.REVERSE -> "followed in reverse"
+    MatchDirection.BOTH -> "followed both ways"
+    MatchDirection.FORWARD, null -> null
+}
+
 @Composable
 private fun MatchRow(
     row: RouteMatchRow,
     units: UnitSystem,
     map: (@Composable () -> Unit)?,
-    onToggleMap: () -> Unit,
     onOpen: () -> Unit,
     onLink: () -> Unit,
     onUnlink: () -> Unit,
@@ -255,16 +275,15 @@ private fun MatchRow(
             }
             LinearProgressIndicator(progress = { row.score.toFloat() }, modifier = Modifier.fillMaxWidth())
             Text(
-                "Covers ${percent(row.coverage)} of the route • ${percent(row.onRoute)} of the activity on the route",
+                listOfNotNull(
+                    "Covers ${percent(row.coverage)} of the route",
+                    "${percent(row.onRoute)} of the activity on the route",
+                    directionLabel(row.direction),
+                ).joinToString(" • "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             map?.invoke()
-            TextButton(onClick = onToggleMap, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Icon(if (map == null) Icons.Filled.Map else Icons.Filled.VisibilityOff, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (map == null) "Show on map" else "Hide map")
-            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {

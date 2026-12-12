@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.madeso.guru.GuruApplication
 import com.madeso.guru.data.db.ActivityEntity
 import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.MatchDirection
 import com.madeso.guru.domain.RoutePoint
 import com.madeso.guru.domain.RouteMatch
 import com.madeso.guru.domain.RouteMatching
@@ -29,10 +30,15 @@ data class RouteMatchRow(
     /** Name of the other route the activity is linked to, if any. */
     val otherRoute: String?,
     val linkedHere: Boolean,
+    /** Which way the activity went along the route, null when unclear. */
+    val direction: MatchDirection? = null,
 )
 
 /** How far the scan of all activities has come. */
 data class MatchScan(val checked: Int = 0, val total: Int = 0, val withoutGps: Int = 0, val done: Boolean = false)
+
+/** The matches shown, and how many were hidden for being linked to a route already. */
+data class MatchList(val rows: List<RouteMatchRow> = emptyList(), val hiddenLinked: Int = 0)
 
 /** Compares every finished activity's track with a route and links the ones the user picks. */
 class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedStateHandle) : ViewModel() {
@@ -49,44 +55,53 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
     /** Analysed activities by id; those nowhere near the route are left out. */
     private val matches = MutableStateFlow<Map<Long, RouteMatch>>(emptyMap())
 
+    /**
+     * Activities linked to a route when the scan started, which "only unlinked" hides. Taken once, so activities
+     * linked while the list is open stay in it and can be unlinked again.
+     */
+    private val linkedAtStart = MutableStateFlow<Set<Long>>(emptySet())
+
     val routeName = MutableStateFlow("")
 
     /** The route's line, for drawing it under a match's track. */
     val routeLine = MutableStateFlow<List<LatLon>>(emptyList())
 
-    /** The match whose map is open in the list, if any. */
-    val shownOnMap: StateFlow<Long?> = handle.getStateFlow(KEY_SHOWN, null)
 
     /** GPS tracks of matches shown on a map, loaded when first asked for by [loadTrack]. */
     private val _tracks = MutableStateFlow<Map<Long, List<RoutePoint>>>(emptyMap())
     val tracks: StateFlow<Map<Long, List<RoutePoint>>> = _tracks
     private val loading = mutableSetOf<Long>()
 
-    val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings
+    private val settingsRepository = app.container.settingsRepository
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     /** Matches passing the filter, best first; follows links changing. */
-    val rows: StateFlow<List<RouteMatchRow>> = combine(
-        activities.observeFinished(),
-        routes.observeAll(),
-        matches,
+    val list: StateFlow<MatchList> = combine(
+        combine(activities.observeFinished(), routes.observeAll(), ::Pair),
+        combine(matches, linkedAtStart, ::Pair),
         tolerance,
         minScore,
-    ) { all, routeList, found, tol, min ->
+        settingsRepository.settings,
+    ) { (all, routeList), (found, linked), tol, min, settings ->
         val names = routeList.associate { it.id to it.name }
-        all.mapNotNull { activity ->
+        val rows = all.mapNotNull { activity ->
             val match = found[activity.id] ?: return@mapNotNull null
             val score = match.score(tol)
             if (score < min || score == 0.0) return@mapNotNull null
             val other = activity.routeId?.takeIf { it != routeId }?.let { names[it]?.ifBlank { "Unnamed route" } ?: "A deleted route" }
-            RouteMatchRow(activity, score, match.coverage(tol), match.onRoute(tol), other, activity.routeId == routeId)
+            RouteMatchRow(activity, score, match.coverage(tol), match.onRoute(tol), other, activity.routeId == routeId, match.direction)
         }.sortedByDescending { it.score }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        if (settings.matchOnlyUnlinked) {
+            val (hidden, shown) = rows.partition { it.activity.id in linked }
+            MatchList(shown, hidden.size)
+        } else {
+            MatchList(rows)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MatchList())
 
     init {
         viewModelScope.launch(Dispatchers.Default) { scanAll() }
-        // An open map survives recreation; its track doesn't.
-        shownOnMap.value?.let(::loadTrack)
     }
 
     private suspend fun scanAll() {
@@ -95,6 +110,7 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
         val line = route?.points.orEmpty()
         routeLine.value = line
         val all = activities.getFinished()
+        linkedAtStart.value = all.filter { it.routeId != null }.mapTo(HashSet()) { it.id }
         _scan.value = MatchScan(total = all.size)
         if (line.isEmpty()) {
             _scan.update { it.copy(checked = all.size, done = true) }
@@ -116,10 +132,14 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
         _scan.update { it.copy(done = true) }
     }
 
-    /** Opens the map of match [id] in the list, or closes it when [id] is null. */
-    fun showOnMap(id: Long?) {
-        handle[KEY_SHOWN] = id
-        id?.let(::loadTrack)
+    /** Shows or hides the maps of all matches (remembered); each row loads its track when it is shown ([loadTrack]). */
+    fun setShowMaps(show: Boolean) {
+        viewModelScope.launch { settingsRepository.setMatchMaps(show) }
+    }
+
+    /** Hides or shows matches that were linked to a route already (remembered). */
+    fun setOnlyUnlinked(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setMatchOnlyUnlinked(value) }
     }
 
     /** Loads the track of activity [id] into [tracks], once. */
@@ -152,7 +172,6 @@ class RouteMatchesViewModel(app: GuruApplication, private val handle: SavedState
         private const val PUBLISH_EVERY = 20
         private const val KEY_TOLERANCE = "tolerance"
         private const val KEY_MIN_SCORE = "min_score"
-        private const val KEY_SHOWN = "shown_on_map"
         const val ARG_ACTIVITY = "activity"
         val Factory = guruViewModelFactory { app, handle -> RouteMatchesViewModel(app, handle) }
     }

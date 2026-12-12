@@ -67,12 +67,73 @@ class RouteFollowingTest {
     }
 
     @Test
-    fun wrongWaySkipsTurns() {
+    fun turningRoundIsWrongWayAndSkipsTurns() {
         val follower = RouteFollower(RouteGuide(rightTurn), 40.0, 50.0)
-        // Heading south near the turn.
-        val (status, alert) = follower.update(LatLon(4.7 * d, 0.0), 180.0, 5f)!!
+        // North up the first leg settles the direction.
+        for (i in 0..20) follower.update(LatLon(i * d / 10, 0.0), 0.0, 5f)
+        // Then heading south: against the route, and the right turn ahead isn't announced.
+        val (status, alert) = follower.update(LatLon(1.95 * d, 0.0), 180.0, 5f)!!
         assertTrue(status.wrongWay)
+        assertFalse(status.reversed)
         assertNull(alert)
+    }
+
+    @Test
+    fun followingInReverseMirrorsTheRoute() {
+        val follower = RouteFollower(RouteGuide(rightTurn), 40.0, 50.0)
+        val alerts = mutableListOf<RouteAlert>()
+        var last: RouteFollowStatus? = null
+        // From the end west along the second leg, then south down the first: the turn is a left one.
+        for (i in 50 downTo 0) {
+            val (status, alert) = follower.update(LatLon(5 * d, i * d / 10), 270.0, 5f)!!
+            alert?.let(alerts::add)
+            last = status
+        }
+        for (i in 49 downTo 30) {
+            val (status, alert) = follower.update(LatLon(i * d / 10, 0.0), 180.0, 5f)!!
+            alert?.let(alerts::add)
+            last = status
+        }
+        assertEquals(listOf(RouteAlert.TURN_LEFT), alerts)
+        val status = last!!
+        assertTrue(status.reversed)
+        assertTrue(status.directionKnown)
+        assertFalse(status.wrongWay)
+        // 555 m west plus 222 m south, counted from the end; the rest is left.
+        assertEquals(777.0, status.alongMeters, 15.0)
+        assertEquals(333.0, status.remainingMeters, 15.0)
+        assertEquals(777.0, status.coveredMeters, 30.0)
+        assertNull(status.nextTurn)
+    }
+
+    @Test
+    fun turningRoundForGoodFollowsTheOtherWay() {
+        val straight = listOf(LatLon(0.0, 0.0), LatLon(10 * d, 0.0))
+        val follower = RouteFollower(RouteGuide(straight), 40.0, 50.0)
+        for (i in 0..40) follower.update(LatLon(i * d / 10, 0.0), 0.0, 5f)
+        var status: RouteFollowStatus? = null
+        // Back south for 50 m: still the route's direction, going the wrong way.
+        for (i in 39 downTo 35) status = follower.update(LatLon(i * d / 10, 0.0), 180.0, 5f)!!.first
+        assertTrue(status!!.wrongWay)
+        assertFalse(status.reversed)
+        // After more than 100 m it is followed in reverse.
+        for (i in 34 downTo 20) status = follower.update(LatLon(i * d / 10, 0.0), 180.0, 5f)!!.first
+        assertTrue(status!!.reversed)
+        assertFalse(status.wrongWay)
+        assertEquals(222.0, status.remainingMeters, 15.0)
+    }
+
+    @Test
+    fun aLoopCanBeStartedEitherWay() {
+        // A square loop, 555 m a side, clockwise from the south-west corner.
+        val loop = listOf(LatLon(0.0, 0.0), LatLon(5 * d, 0.0), LatLon(5 * d, 5 * d), LatLon(0.0, 5 * d), LatLon(0.0, 0.0))
+        val follower = RouteFollower(RouteGuide(loop), 40.0, 50.0)
+        var status: RouteFollowStatus? = null
+        // Counter-clockwise: east along the south side first.
+        for (i in 0..30) status = follower.update(LatLon(0.0, i * d / 10), 90.0, 5f)!!.first
+        assertTrue(status!!.reversed)
+        assertEquals(333.0, status.alongMeters, 15.0)
+        assertEquals(333.0, status.coveredMeters, 30.0)
     }
 
     @Test

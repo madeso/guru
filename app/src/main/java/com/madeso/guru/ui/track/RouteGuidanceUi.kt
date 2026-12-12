@@ -82,7 +82,7 @@ internal fun RoutePanel(route: PlannedRoute, status: RouteFollowStatus?, speedMe
             Icon(Icons.Filled.Route, contentDescription = null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.size(8.dp))
             Text(
-                route.name.ifBlank { "Route" },
+                route.name.ifBlank { "Route" } + if (status?.reversed == true && status.directionKnown) " (in reverse)" else "",
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -45,4 +45,22 @@ class RouteMatchingTest {
         val match = RouteMatching.analyze(route, listOf(crossing))!!
         assertTrue(match.score(50.0) < 0.1)
     }
+
+    @Test
+    fun directionOfTheTrack() {
+        assertEquals(MatchDirection.FORWARD, RouteMatching.analyze(route, listOf(route))!!.direction)
+        val reverse = RouteMatching.analyze(route, listOf(route.reversed()))!!
+        assertEquals(MatchDirection.REVERSE, reverse.direction)
+        // Reversed, it matches just as well.
+        assertEquals(1.0, reverse.score(25.0), 1e-9)
+        // Up and back down again.
+        assertEquals(MatchDirection.BOTH, RouteMatching.analyze(route, listOf(line(0.0, 0.02, 0.0)))!!.direction)
+    }
+
+    @Test
+    fun outAndBackRouteFollowedFromEitherEnd() {
+        // North 1.1 km and back: the same ground both ways, so the direction is simply the route's.
+        val outAndBack = line(0.0, 0.01, 0.0)
+        assertEquals(MatchDirection.FORWARD, RouteMatching.analyze(outAndBack, listOf(outAndBack))!!.direction)
+    }
 }
