@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.estimates
 
+import com.madeso.guru.ui.icons.isScreenInFront
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,7 +153,8 @@ fun TimeEstimatesScreen(
         0L -> TimeEstimateProfile(name = "", speedMetersPerSecond = 5.0 / 3.6)
         else -> profiles?.firstOrNull { it.id == id }
     }
-    if (toEdit != null) {
+    // Kept out of a back gesture's preview of this screen, which it would take over (see isScreenInFront).
+    if (toEdit != null && isScreenInFront()) {
         ProfileEditDialog(
             profile = toEdit,
             units = settings.units,

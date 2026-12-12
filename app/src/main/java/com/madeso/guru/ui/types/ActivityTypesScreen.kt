@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.types
 
+import com.madeso.guru.ui.icons.isScreenInFront
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -172,7 +173,8 @@ fun ActivityTypesScreen(
             }
         }
     }
-    editingCategory?.let { key ->
+    // Kept out of a back gesture's preview of this screen, which it would take over (see isScreenInFront).
+    editingCategory?.takeIf { isScreenInFront() }?.let { key ->
         val category = catalog.categories.firstOrNull { it.key == key }
         if (key.isNotEmpty() && category == null) {
             editingCategory = null

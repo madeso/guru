@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.gear
 
+import com.madeso.guru.ui.icons.isScreenInFront
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -143,7 +144,8 @@ fun GearScreen(
         0L -> GearEntity(name = "", kind = GearKind.SHOES.name, createdAt = 0)
         else -> gear?.firstOrNull { it.gear.id == id }?.gear
     }
-    if (gearToEdit != null) {
+    // Kept out of a back gesture's preview of this screen, which it would take over (see isScreenInFront).
+    if (gearToEdit != null && isScreenInFront()) {
         GearEditDialog(
             gear = gearToEdit,
             units = settings.units,

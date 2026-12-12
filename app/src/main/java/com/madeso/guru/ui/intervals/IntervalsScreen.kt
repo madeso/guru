@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.intervals
 
+import com.madeso.guru.ui.icons.isScreenInFront
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -216,7 +217,8 @@ fun IntervalTypesScreen(
         0L -> IntervalTypeEntity(name = "", color = SectionColors.first())
         else -> types.firstOrNull { it.id == id }
     }
-    typeToEdit?.let { type ->
+    // Kept out of a back gesture's preview of this screen, which it would take over (see isScreenInFront).
+    typeToEdit?.takeIf { isScreenInFront() }?.let { type ->
         TypeDialog(
             type = type,
             iconPick = iconPick,

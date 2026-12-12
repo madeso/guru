@@ -1,5 +1,8 @@
 package com.madeso.guru.ui.icons
 
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -161,6 +164,17 @@ object DisplayIconPickerArgs {
 fun NavController.returnPickedDisplayIcon(icon: DisplayIcon?) {
     previousBackStackEntry?.savedStateHandle?.set(PICKED_DISPLAY_ICON, icon?.id ?: "")
     popBackStack()
+}
+
+/**
+ * Whether this screen is the one in front (its back stack entry is resumed). A dialog that opens the picker must
+ * only be shown then: during a predictive back gesture on the picker, the screen below is drawn as a preview,
+ * and a dialog window shown in that preview takes the gesture over and cancels the back.
+ */
+@Composable
+fun isScreenInFront(): Boolean {
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    return state.isAtLeast(Lifecycle.State.RESUMED)
 }
 
 /** Applies an icon returned by the picker once; null means the user chose no icon. */
