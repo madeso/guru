@@ -57,9 +57,14 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
         .map { points -> points.map { it.toRoutePoint() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Each of [points]' recorded time, in the same order. */
+    val pointTimes: StateFlow<List<Long>> = trackPoints
+        .map { points -> points.map { it.time } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** Height over distance from the GPS altitudes; null without enough of them. */
     val elevation: StateFlow<ElevationProfile?> = trackPoints
-        .map { points -> ElevationProfiles.build(points.map { ElevationInput(it.latitude, it.longitude, it.segment, it.altitude) }) }
+        .map { points -> ElevationProfiles.build(points.map { ElevationInput(it.latitude, it.longitude, it.segment, it.altitude, it.time) }) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

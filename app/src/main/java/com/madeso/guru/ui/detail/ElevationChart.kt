@@ -15,10 +15,6 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,19 +25,31 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.madeso.guru.data.db.HeartRateSampleEntity
 import com.madeso.guru.domain.ElevationProfile
+import com.madeso.guru.domain.ElevationSample
 import com.madeso.guru.domain.Formatters
 import com.madeso.guru.domain.GpsInfo
 import com.madeso.guru.domain.UnitSystem
 import com.madeso.guru.ui.common.Stat
 import com.madeso.guru.ui.common.StatRow
 
-/** The activity's height over distance, with its range, climb and descent; touch the chart to read a point. */
+/**
+ * The activity's height over distance, with its range, climb and descent. [selectedTime] (epoch millis, shared with
+ * the heart rate chart and the map) is marked; touching the chart reports the time of the point under the finger.
+ * [heartRate] adds the heart rate at the selected point to the readout.
+ */
 @Composable
-fun ElevationCard(profile: ElevationProfile, units: UnitSystem, modifier: Modifier = Modifier) {
+fun ElevationCard(
+    profile: ElevationProfile,
+    units: UnitSystem,
+    activityStart: Long,
+    heartRate: List<HeartRateSampleEntity>,
+    selectedTime: Long?,
+    onSelect: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     fun height(m: Double) = GpsInfo.length(m, units)
-    // Distance along the activity the finger is on; null shows the summary line instead.
-    var selected by remember(profile) { mutableStateOf<Double?>(null) }
     ElevatedCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Height profile", style = MaterialTheme.typography.titleMedium)
@@ -53,10 +61,15 @@ fun ElevationCard(profile: ElevationProfile, units: UnitSystem, modifier: Modifi
                     Stat("Highest", height(profile.maxMeters)),
                 ),
             )
-            val point = selected?.let(profile::at)
+            val point = selectedTime?.let(profile::atTime)
             Text(
                 if (point != null) {
-                    "${height(point.altitudeMeters)} at ${Formatters.distance(point.distanceMeters, units)}"
+                    listOfNotNull(
+                        height(point.altitudeMeters),
+                        Formatters.distance(point.distanceMeters, units),
+                        Formatters.duration(point.time - activityStart),
+                        selectedTime.let { heartRate.sampleAt(it) }?.let { "${it.bpm} bpm" },
+                    ).joinToString(" • ")
                 } else {
                     "Touch the chart to see the height at a point"
                 },
@@ -66,8 +79,8 @@ fun ElevationCard(profile: ElevationProfile, units: UnitSystem, modifier: Modifi
             ElevationChart(
                 profile,
                 units,
-                selected = selected,
-                onSelect = { selected = it },
+                selected = point,
+                onSelect = { distance -> onSelect(profile.at(distance).time) },
                 modifier = Modifier.fillMaxWidth().height(160.dp),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -89,8 +102,8 @@ fun ElevationCard(profile: ElevationProfile, units: UnitSystem, modifier: Modifi
 private fun ElevationChart(
     profile: ElevationProfile,
     units: UnitSystem,
-    selected: Double?,
-    onSelect: (Double?) -> Unit,
+    selected: ElevationSample?,
+    onSelect: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val line = MaterialTheme.colorScheme.primary
@@ -135,8 +148,7 @@ private fun ElevationChart(
             }
             drawPath(area, fill)
             drawPath(path, line, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
-            selected?.let { d ->
-                val s = profile.at(d)
+            selected?.let { s ->
                 val px = x(s.distanceMeters)
                 drawLine(marker, Offset(px, 0f), Offset(px, size.height), strokeWidth = 1.dp.toPx())
                 drawCircle(line, radius = 4.dp.toPx(), center = Offset(px, y(s.altitudeMeters)))

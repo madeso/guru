@@ -1,10 +1,10 @@
 package com.madeso.guru.domain
 
 /** A track point's position, pause segment and GPS altitude, as stored. */
-data class ElevationInput(val latitude: Double, val longitude: Double, val segment: Int, val altitude: Double?)
+data class ElevationInput(val latitude: Double, val longitude: Double, val segment: Int, val altitude: Double?, val time: Long = 0)
 
-/** Height [altitudeMeters] at [distanceMeters] along the activity. */
-data class ElevationSample(val distanceMeters: Double, val altitudeMeters: Double)
+/** Height [altitudeMeters] at [distanceMeters] along the activity, recorded at [time] (epoch millis). */
+data class ElevationSample(val distanceMeters: Double, val altitudeMeters: Double, val time: Long = 0)
 
 /** A smoothed height profile over distance, with its range and the climbing and descending it adds up to. */
 data class ElevationProfile(
@@ -28,6 +28,9 @@ data class ElevationProfile(
         val after = samples[lo]
         return if (before != null && distanceMeters - before.distanceMeters < after.distanceMeters - distanceMeters) before else after
     }
+
+    /** The sample recorded closest to [time]. */
+    fun atTime(time: Long): ElevationSample = samples[Timeline.nearest(samples.size, time) { samples[it].time }]
 }
 
 object ElevationProfiles {
@@ -58,7 +61,7 @@ object ElevationProfiles {
             }
             previous = point
             val altitude = point.altitude?.takeIf { it.isFinite() } ?: continue
-            raw += ElevationSample(distance, altitude)
+            raw += ElevationSample(distance, altitude, point.time)
         }
         // Too few heights, or no distance to draw them over.
         if (raw.size < MIN_SAMPLES || raw.last().distanceMeters <= 0.0) return null
@@ -88,7 +91,7 @@ object ElevationProfiles {
                 sum -= samples[start].altitudeMeters
                 start++
             }
-            out += ElevationSample(sample.distanceMeters, sum / (end - start))
+            out += ElevationSample(sample.distanceMeters, sum / (end - start), sample.time)
         }
         return out
     }

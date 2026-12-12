@@ -49,3 +49,19 @@ class ElevationProfileTest {
         assertEquals(0.0, profile.at(-5.0).distanceMeters, 1e-9)
     }
 }
+
+class TimelineTest {
+    private val times = listOf(1_000L, 2_000L, 4_000L)
+    private fun nearest(t: Long) = Timeline.nearest(times.size, t) { times[it] }
+
+    @org.junit.Test
+    fun picksTheClosest() {
+        org.junit.Assert.assertEquals(0, nearest(0))
+        org.junit.Assert.assertEquals(0, nearest(1_400))
+        org.junit.Assert.assertEquals(1, nearest(1_600))
+        org.junit.Assert.assertEquals(1, nearest(2_900))
+        org.junit.Assert.assertEquals(2, nearest(3_100))
+        org.junit.Assert.assertEquals(2, nearest(9_000))
+        org.junit.Assert.assertEquals(-1, Timeline.nearest(0, 5) { 0 })
+    }
+}

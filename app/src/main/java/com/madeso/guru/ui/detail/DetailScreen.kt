@@ -1,5 +1,9 @@
 package com.madeso.guru.ui.detail
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.madeso.guru.ui.map.AccuracyCircle
+import com.madeso.guru.domain.LatLon
+import com.madeso.guru.domain.Timeline
 import com.madeso.guru.ui.duplicates.DuplicateCard
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -91,6 +95,9 @@ fun DetailScreen(
     val followedRoute by viewModel.followedRoute.collectAsStateWithLifecycle()
     val points by viewModel.points.collectAsStateWithLifecycle()
     val elevation by viewModel.elevation.collectAsStateWithLifecycle()
+    val pointTimes by viewModel.pointTimes.collectAsStateWithLifecycle()
+    // The moment picked on the heart rate or height chart (epoch millis), marked on both charts and the map.
+    var selectedTime by rememberSaveable { mutableStateOf<Long?>(null) }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
@@ -281,8 +288,10 @@ fun DetailScreen(
                     },
                 )
             }
-            HeartRateChart(heartRate, Modifier.fillMaxWidth().height(160.dp))
-            elevation?.let { ElevationCard(it, settings.units) }
+            // The GPS point recorded closest to the selected moment.
+            val selectedPoint = selectedTime?.takeIf { pointTimes.size == points.size }?.let { time ->
+                points.getOrNull(Timeline.nearest(pointTimes.size, time) { pointTimes[it] })
+            }
             Box(Modifier.fillMaxWidth().height(360.dp)) {
                 RouteMap(
                     points = points,
@@ -291,6 +300,7 @@ fun DetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     plannedRoute = followedRoute?.points.orEmpty(),
                     interactive = false,
+                    position = selectedPoint?.let { AccuracyCircle(LatLon(it.latitude, it.longitude), 0.0) },
                 )
                 // Covers the map so drags scroll the page and a tap opens the fullscreen map.
                 Box(
@@ -323,6 +333,22 @@ fun DetailScreen(
                     "Finished ${formatDateTime(it)} • ${points.size} GPS points",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HeartRateChart(
+                heartRate,
+                Modifier.fillMaxWidth().height(160.dp),
+                selectedTime = selectedTime,
+                onSelect = { selectedTime = it },
+            )
+            elevation?.let {
+                ElevationCard(
+                    it,
+                    settings.units,
+                    activityStart = current.startTime,
+                    heartRate = heartRate,
+                    selectedTime = selectedTime,
+                    onSelect = { time -> selectedTime = time },
                 )
             }
         }
