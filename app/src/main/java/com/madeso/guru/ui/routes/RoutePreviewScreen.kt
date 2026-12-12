@@ -63,6 +63,7 @@ import com.madeso.guru.ui.common.formatDateTime
 import com.madeso.guru.ui.common.openDirections
 import com.madeso.guru.ui.common.plural
 import com.madeso.guru.ui.map.RouteMap
+import com.madeso.guru.ui.estimates.TimeEstimatesList
 import kotlinx.coroutines.launch
 
 /** Read-only view of a planned route; editing opens the planner from the menu. */
@@ -72,11 +73,13 @@ fun RoutePreviewScreen(
     onEdit: () -> Unit,
     onOpenActivity: (Long) -> Unit,
     onOpenMap: () -> Unit,
+    onOpenTimeEstimates: () -> Unit,
     viewModel: RoutePreviewViewModel = viewModel(factory = RoutePreviewViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val followed by viewModel.followed.collectAsStateWithLifecycle()
+    val timeEstimates by viewModel.timeEstimates.collectAsStateWithLifecycle()
     val context = LocalContext.current
     fun navigate(to: LatLon?) {
         if (to == null || !context.openDirections(to)) {
@@ -154,6 +157,9 @@ fun RoutePreviewScreen(
                 }
             }
             ShapeCard(preview, settings.units)
+            DetailCard("Estimated time") {
+                TimeEstimatesList(preview.shape.distanceMeters, timeEstimates, settings.units, onOpenTimeEstimates)
+            }
             FollowedCard(followed, settings.units, onOpenActivity)
         }
     }

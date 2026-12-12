@@ -6,6 +6,7 @@ import com.madeso.guru.domain.SearchEntry
 sealed interface SettingsTarget {
     data class Section(val section: SettingsSection) : SettingsTarget
     data object Gear : SettingsTarget
+    data object TimeEstimates : SettingsTarget
     data object ActivityTypes : SettingsTarget
     data object TypeMapping : SettingsTarget
     data object Intervals : SettingsTarget
@@ -103,6 +104,7 @@ internal object SettingsIndex {
             screen("Activity types", "Training", SettingsTarget.ActivityTypes, "categories", "sports", "custom", "met", "calories", "icon"),
             screen("Health Connect mapping", "Training › Activity types", SettingsTarget.TypeMapping, "exercise type", "import", "export", "activity type"),
             screen("Gear", "Training", SettingsTarget.Gear, "shoes", "bike", "equipment", "distance"),
+            screen("Time estimates", "Training", SettingsTarget.TimeEstimates, "route", "duration", "speed", "breaks", "profile", "how long"),
             screen("Intervals", "Training", SettingsTarget.Intervals, "programs", "section types", "workout"),
         ) + section(
             SettingsSection.VOICE, "Training",

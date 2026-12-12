@@ -637,3 +637,22 @@ data class HealthConnectTypeMapEntity(
     @PrimaryKey val exerciseType: Int,
     val activityType: String,
 )
+
+/** A time estimation profile: speed and breaks used to estimate how long a route takes (see `domain/TimeEstimates.kt`). */
+@Entity(tableName = "time_estimate_profiles")
+data class TimeEstimateProfileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** [com.madeso.guru.domain.DisplayIcon] id; null shows the default icon. */
+    val icon: String? = null,
+    val speedMetersPerSecond: Double,
+    /** Minutes of moving time between breaks; null for none. */
+    val breakEveryMinutes: Int? = null,
+    val timeBreakSeconds: Int = 0,
+    /** Distance between breaks; null for none. */
+    val breakEveryMeters: Double? = null,
+    val distanceBreakSeconds: Int = 0,
+    /** Breaks taken however long the route is, e.g. lunch. */
+    val fixedBreaks: Int = 0,
+    val fixedBreakSeconds: Int = 0,
+)

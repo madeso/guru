@@ -2,6 +2,7 @@ package com.madeso.guru.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import com.madeso.guru.domain.SettingsSearch
@@ -163,6 +164,7 @@ enum class SettingsSection(val id: String, val title: String) {
 fun SettingsScreen(
     onOpenSection: (SettingsSection) -> Unit,
     onOpenGear: () -> Unit,
+    onOpenTimeEstimates: () -> Unit,
     onOpenActivityTypes: () -> Unit,
     onOpenTypeMapping: () -> Unit,
     onOpenPresets: () -> Unit,
@@ -181,6 +183,7 @@ fun SettingsScreen(
     fun open(target: SettingsTarget) = when (target) {
         is SettingsTarget.Section -> onOpenSection(target.section)
         SettingsTarget.Gear -> onOpenGear()
+        SettingsTarget.TimeEstimates -> onOpenTimeEstimates()
         SettingsTarget.ActivityTypes -> onOpenActivityTypes()
         SettingsTarget.TypeMapping -> onOpenTypeMapping()
         SettingsTarget.Intervals -> onOpenIntervals()
@@ -303,6 +306,7 @@ fun SettingsScreen(
                 onOpenActivityTypes,
             )
             SettingsEntry(Icons.AutoMirrored.Filled.DirectionsBike, "Gear", "Shoes, bikes and other equipment", onOpenGear)
+            SettingsEntry(Icons.Filled.Schedule, "Time estimates", "Speed and breaks for how long routes take", onOpenTimeEstimates)
             SettingsEntry(Icons.Filled.Timer, "Intervals", "Programs such as run 4 minutes, walk 90 seconds", onOpenIntervals)
             SettingsEntry(
                 Icons.Filled.RecordVoiceOver,

@@ -53,8 +53,9 @@ class Converters {
         ActivityCategoryEntity::class,
         ActivityTypeEntity::class,
         HealthConnectTypeMapEntity::class,
+        TimeEstimateProfileEntity::class,
     ],
-    version = 28,
+    version = 29,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -82,6 +83,7 @@ class Converters {
         AutoMigration(from = 25, to = 26, spec = GuruDatabase.PresetIconsSpec::class),
         AutoMigration(from = 26, to = 27),
         AutoMigration(from = 27, to = 28),
+        AutoMigration(from = 28, to = 29),
     ],
 )
 @TypeConverters(Converters::class)
@@ -99,6 +101,7 @@ abstract class GuruDatabase : RoomDatabase() {
     abstract fun planDao(): PlanDao
     abstract fun duplicateDao(): DuplicateDao
     abstract fun activityTypeDao(): ActivityTypeDao
+    abstract fun timeEstimateDao(): TimeEstimateDao
 
     /** Adds the preset interval, goal and countdown, and moves preset icons from enum names to [DisplayIcon] ids. */
     class PresetIconsSpec : AutoMigrationSpec {

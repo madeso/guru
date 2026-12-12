@@ -44,6 +44,7 @@ import com.madeso.guru.ui.detail.DetailScreen
 import com.madeso.guru.ui.detail.DetailViewModel
 import com.madeso.guru.ui.detail.TrackEditScreen
 import com.madeso.guru.ui.gear.GearScreen
+import com.madeso.guru.ui.estimates.TimeEstimatesScreen
 import com.madeso.guru.ui.health.HealthConnectScreen
 import com.madeso.guru.ui.types.ActivityTypeEditorScreen
 import com.madeso.guru.ui.types.ActivityTypeEditorViewModel
@@ -131,6 +132,7 @@ object Routes {
         "${PresetEditorViewModel.ARG_GOAL}={${PresetEditorViewModel.ARG_GOAL}}"
     const val ROUTES = "routes"
     const val GEAR = "gear"
+    const val TIME_ESTIMATES = "time-estimates"
     const val ACTIVITY_TYPES = "activity-types"
     const val ACTIVITY_TYPE_EDITOR = "activity-types/edit?${ActivityTypeEditorViewModel.ARG_KEY}={${ActivityTypeEditorViewModel.ARG_KEY}}"
     fun activityTypeEditor(key: String?) = "activity-types/edit" + (key?.let { "?${ActivityTypeEditorViewModel.ARG_KEY}=${android.net.Uri.encode(it)}" } ?: "")
@@ -501,6 +503,7 @@ fun GuruApp(
                 SettingsScreen(
                     onOpenSection = { navController.navigate(Routes.settingsSection(it)) },
                     onOpenGear = { navController.navigate(Routes.GEAR) },
+                    onOpenTimeEstimates = { navController.navigate(Routes.TIME_ESTIMATES) },
                     onOpenActivityTypes = { navController.navigate(Routes.ACTIVITY_TYPES) },
                     onOpenTypeMapping = { navController.navigate(Routes.HEALTH_TYPE_MAP) },
                     onOpenPresets = { navController.navigate(Routes.PRESETS) },
@@ -557,6 +560,9 @@ fun GuruApp(
             ) { HealthImportScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_SHARING) { HealthSharingScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
+            composable(Routes.TIME_ESTIMATES) { entry ->
+                TimeEstimatesScreen(onBack = { navController.popBackStack() }, iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route))
+            }
             composable(Routes.GEAR) { entry ->
                 GearScreen(onBack = { navController.popBackStack() }, iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route))
             }
@@ -704,6 +710,7 @@ fun GuruApp(
                     onEdit = { navController.navigate(Routes.planner(routeId)) },
                     onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
                     onOpenMap = { navController.navigate(Routes.routeMap(routeId)) },
+                    onOpenTimeEstimates = { navController.navigate(Routes.TIME_ESTIMATES) },
                 )
             }
             composable(

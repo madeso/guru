@@ -11,6 +11,7 @@ import com.madeso.guru.domain.PlannedRoute
 import com.madeso.guru.domain.RouteDetails
 import com.madeso.guru.domain.RouteRun
 import com.madeso.guru.domain.RouteShape
+import com.madeso.guru.domain.TimeEstimateProfile
 import com.madeso.guru.ui.common.guruViewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,6 +44,10 @@ class RoutePreviewViewModel(app: GuruApplication, handle: SavedStateHandle) : Vi
     /** Activities that followed this route, newest first. */
     val followed: StateFlow<List<RouteRun>> = app.container.activityRepository.observeForRoute(routeId)
         .map { list -> list.map { it.toRun() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Profiles to estimate the route's time with. */
+    val timeEstimates: StateFlow<List<TimeEstimateProfile>> = app.container.timeEstimates.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val settings: StateFlow<AppSettings> = app.container.settingsRepository.settings

@@ -13,6 +13,7 @@ import com.madeso.guru.data.OfflineMapRepository
 import com.madeso.guru.data.PlanRepository
 import com.madeso.guru.data.RouteRepository
 import com.madeso.guru.data.StartPresetRepository
+import com.madeso.guru.data.TimeEstimateRepository
 import com.madeso.guru.data.WeatherRepository
 import com.madeso.guru.data.db.GuruDatabase
 import com.madeso.guru.data.settings.SettingsRepository
@@ -69,6 +70,7 @@ class AppContainer(context: Context) {
     val activityRepository = ActivityRepository(database.activityDao()) { settingsRepository.current().profile() }
     val routeRepository = RouteRepository(database.routeDao())
     val gearRepository = GearRepository(database.gearDao())
+    val timeEstimates = TimeEstimateRepository(database.timeEstimateDao())
     val startPresetRepository = StartPresetRepository(database.startPresetDao())
     val intervalRepository = IntervalRepository(database.intervalDao())
     val planRepository = PlanRepository(database.planDao(), database.intervalDao(), intervalRepository)
