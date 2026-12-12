@@ -1,6 +1,6 @@
 package com.madeso.guru.ui.types
 
-import com.madeso.guru.ui.icons.isScreenInFront
+import com.madeso.guru.ui.icons.PickerDialogHost
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -173,26 +173,28 @@ fun ActivityTypesScreen(
             }
         }
     }
-    // Kept out of a back gesture's preview of this screen, which it would take over (see isScreenInFront).
-    editingCategory?.takeIf { isScreenInFront() }?.let { key ->
-        val category = catalog.categories.firstOrNull { it.key == key }
-        if (key.isNotEmpty() && category == null) {
-            editingCategory = null
-        } else {
-            CategoryDialog(
-                category = category,
-                catalog = catalog,
-                iconPick = iconPick,
-                onDismiss = { editingCategory = null },
-                onSave = {
-                    viewModel.saveCategory(it)
-                    editingCategory = null
-                },
-                onDelete = { replacement ->
-                    viewModel.deleteCategory(key, replacement)
-                    editingCategory = null
-                },
-            )
+    // Hidden from a back gesture's preview, keeping its drafts (see PickerDialogHost).
+    PickerDialogHost(editingCategory) {
+        editingCategory?.let { key ->
+            val category = catalog.categories.firstOrNull { it.key == key }
+            if (key.isNotEmpty() && category == null) {
+                editingCategory = null
+            } else {
+                CategoryDialog(
+                    category = category,
+                    catalog = catalog,
+                    iconPick = iconPick,
+                    onDismiss = { editingCategory = null },
+                    onSave = {
+                        viewModel.saveCategory(it)
+                        editingCategory = null
+                    },
+                    onDelete = { replacement ->
+                        viewModel.deleteCategory(key, replacement)
+                        editingCategory = null
+                    },
+                )
+            }
         }
     }
     if (confirmRestore) {

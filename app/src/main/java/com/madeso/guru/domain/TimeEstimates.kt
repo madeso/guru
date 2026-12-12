@@ -4,24 +4,40 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToLong
 
+/** How a break repeats. Stored by name: never rename. */
+enum class BreakRepeat(val label: String) {
+    /** At every whole multiple of the amount, before the end. */
+    EVERY("Every"),
+
+    /** Once, when the amount is reached before the end. */
+    AT("At"),
+
+    /** Once, however long the route is (e.g. lunch); the amount isn't used. */
+    FIXED("Fixed"),
+}
+
+/** What a break's amount measures. Stored by name: never rename. */
+enum class BreakBasis(val label: String) { TIME("Time"), DISTANCE("Distance") }
+
 /**
- * How someone covers a route, used to estimate how long it takes: a moving [speedMetersPerSecond] plus breaks.
- * Breaks come every [breakEveryMinutes] of moving time (each [timeBreakSeconds] long), every [breakEveryMeters]
- * (each [distanceBreakSeconds] long), and [fixedBreaks] times whatever the length (each [fixedBreakSeconds] long,
- * e.g. lunch). A zero or null interval turns that kind of break off.
+ * One kind of break in a profile, [lengthSeconds] long. [amount] is seconds of moving time for [BreakBasis.TIME]
+ * and meters for [BreakBasis.DISTANCE]; [BreakRepeat.FIXED] breaks ignore it.
  */
+data class PlannedBreak(
+    val repeat: BreakRepeat,
+    val basis: BreakBasis = BreakBasis.TIME,
+    val amount: Double = 0.0,
+    val lengthSeconds: Int,
+)
+
+/** How someone covers a route, used to estimate how long it takes: a moving [speedMetersPerSecond] plus [breaks]. */
 data class TimeEstimateProfile(
     val id: Long = 0,
     val name: String,
     /** [DisplayIcon] id; null shows [TimeEstimates.DEFAULT_ICON]. */
     val icon: String? = null,
     val speedMetersPerSecond: Double,
-    val breakEveryMinutes: Int? = null,
-    val timeBreakSeconds: Int = 0,
-    val breakEveryMeters: Double? = null,
-    val distanceBreakSeconds: Int = 0,
-    val fixedBreaks: Int = 0,
-    val fixedBreakSeconds: Int = 0,
+    val breaks: List<PlannedBreak> = emptyList(),
 )
 
 /** The estimated time for a distance: moving time plus [breakCount] breaks taking [breakSeconds] in all. */
@@ -35,20 +51,26 @@ object TimeEstimates {
     val DEFAULT_ICON = DisplayIcon("schedule")
 
     /**
-     * Estimates [distanceMeters] with [profile]. Breaks fall at whole multiples of the time or distance interval
-     * reached *before* the end, so 10 km with a break every 5 km has one break, and the fixed breaks are always
-     * added. Breaks every so many minutes count moving time only, so a break doesn't bring the next one closer.
+     * Estimates [distanceMeters] with [profile]. Every and at breaks only count when their mark is reached *before*
+     * the end, so 10 km with a break every 5 km has one; fixed breaks always count. Time marks count moving time
+     * only, so a break doesn't bring the next one closer.
      */
     fun estimate(profile: TimeEstimateProfile, distanceMeters: Double): TimeEstimate? {
         if (profile.speedMetersPerSecond <= 0 || distanceMeters < 0 || distanceMeters.isNaN()) return null
         val moving = distanceMeters / profile.speedMetersPerSecond
-        val timeBreaks = profile.breakEveryMinutes?.takeIf { it > 0 }?.let { marksBefore(moving, it * 60.0) } ?: 0
-        val distanceBreaks = profile.breakEveryMeters?.takeIf { it > 0 }?.let { marksBefore(distanceMeters, it) } ?: 0
-        val fixed = profile.fixedBreaks.coerceAtLeast(0)
-        val breakSeconds = timeBreaks.toLong() * profile.timeBreakSeconds.coerceAtLeast(0) +
-            distanceBreaks.toLong() * profile.distanceBreakSeconds.coerceAtLeast(0) +
-            fixed.toLong() * profile.fixedBreakSeconds.coerceAtLeast(0)
-        return TimeEstimate(moving.roundToLong(), timeBreaks + distanceBreaks + fixed, breakSeconds)
+        var count = 0
+        var seconds = 0L
+        for (b in profile.breaks) {
+            val total = if (b.basis == BreakBasis.TIME) moving else distanceMeters
+            val times = when (b.repeat) {
+                BreakRepeat.EVERY -> if (b.amount > 0) marksBefore(total, b.amount) else 0
+                BreakRepeat.AT -> if (b.amount >= 0 && b.amount < total) 1 else 0
+                BreakRepeat.FIXED -> 1
+            }
+            count += times
+            seconds += times.toLong() * b.lengthSeconds.coerceAtLeast(0)
+        }
+        return TimeEstimate(moving.roundToLong(), count, seconds)
     }
 
     /** Whole multiples of [every] strictly between 0 and [total]. */
@@ -91,19 +113,27 @@ object TimeEstimates {
         return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
     }
 
-    /** One line describing the profile, e.g. "4.5 km/h • 10 min every 60 min • 1 × 30 min". */
-    fun describe(profile: TimeEstimateProfile, units: UnitSystem): String = buildList {
-        add(formatSpeed(profile.speedMetersPerSecond, units))
-        profile.breakEveryMinutes?.takeIf { it > 0 && profile.timeBreakSeconds > 0 }?.let {
-            add("${formatLength(profile.timeBreakSeconds.toLong())} every ${formatLength(it * 60L)}")
-        }
-        profile.breakEveryMeters?.takeIf { it > 0 && profile.distanceBreakSeconds > 0 }?.let {
-            add("${formatLength(profile.distanceBreakSeconds.toLong())} every ${GearWear.formatDistanceInput(it, units)} ${Formatters.distanceUnitLabel(units)}")
-        }
-        if (profile.fixedBreaks > 0) add("${profile.fixedBreaks} × ${formatLength(profile.fixedBreakSeconds.toLong())}")
-    }.joinToString(" • ")
+    /** A break's amount, e.g. "1 h" or "5 km". */
+    fun formatAmount(b: PlannedBreak, units: UnitSystem): String = when (b.basis) {
+        BreakBasis.TIME -> formatLength(b.amount.roundToLong())
+        BreakBasis.DISTANCE -> "${GearWear.formatDistanceInput(b.amount, units)} ${Formatters.distanceUnitLabel(units)}"
+    }
 
-    /** What a breakdown says under the total, e.g. "3:20 moving • 3 breaks, 50 min". */
+    /** One break, e.g. "10 min every 1 h", "30 min at 3 h" or "30 min fixed". */
+    fun describe(b: PlannedBreak, units: UnitSystem): String {
+        val length = formatLength(b.lengthSeconds.toLong())
+        return when (b.repeat) {
+            BreakRepeat.EVERY -> "$length every ${formatAmount(b, units)}"
+            BreakRepeat.AT -> "$length at ${formatAmount(b, units)}"
+            BreakRepeat.FIXED -> "$length fixed"
+        }
+    }
+
+    /** One line describing the profile, e.g. "4.5 km/h • 10 min every 1 h • 30 min at 3 h". */
+    fun describe(profile: TimeEstimateProfile, units: UnitSystem): String =
+        (listOf(formatSpeed(profile.speedMetersPerSecond, units)) + profile.breaks.map { describe(it, units) }).joinToString(" • ")
+
+    /** What a breakdown says under the total, e.g. "3 h 20 min moving • 3 breaks, 50 min". */
     fun breakdown(estimate: TimeEstimate): String =
         "${formatTotal(estimate.movingSeconds)} moving" + when (estimate.breakCount) {
             0 -> " • no breaks"
@@ -122,17 +152,16 @@ object TimeEstimates {
             name = "Hike",
             icon = "hiking",
             speedMetersPerSecond = 4.0 / 3.6,
-            breakEveryMinutes = 60,
-            timeBreakSeconds = 10 * 60,
-            fixedBreaks = 1,
-            fixedBreakSeconds = 30 * 60,
+            breaks = listOf(
+                PlannedBreak(BreakRepeat.EVERY, BreakBasis.TIME, 60 * 60.0, 10 * 60),
+                PlannedBreak(BreakRepeat.AT, BreakBasis.TIME, 3 * 60 * 60.0, 30 * 60),
+            ),
         ),
         TimeEstimateProfile(
             name = "Easy ride",
             icon = "directions_bike",
             speedMetersPerSecond = 18.0 / 3.6,
-            breakEveryMeters = 25_000.0,
-            distanceBreakSeconds = 5 * 60,
+            breaks = listOf(PlannedBreak(BreakRepeat.EVERY, BreakBasis.DISTANCE, 25_000.0, 5 * 60)),
         ),
     )
 }

@@ -1,6 +1,6 @@
 package com.madeso.guru.ui.intervals
 
-import com.madeso.guru.ui.icons.isScreenInFront
+import com.madeso.guru.ui.icons.PickerDialogHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -217,21 +217,23 @@ fun IntervalTypesScreen(
         0L -> IntervalTypeEntity(name = "", color = SectionColors.first())
         else -> types.firstOrNull { it.id == id }
     }
-    // Kept out of a back gesture's preview of this screen, which it would take over (see isScreenInFront).
-    typeToEdit?.takeIf { isScreenInFront() }?.let { type ->
-        TypeDialog(
-            type = type,
-            iconPick = iconPick,
-            onDismiss = { editing = null },
-            onSave = {
-                viewModel.saveType(it)
-                editing = null
-            },
-            onDelete = {
-                viewModel.deleteType(type.id)
-                editing = null
-            },
-        )
+    // Hidden from a back gesture's preview, keeping its drafts (see PickerDialogHost).
+    PickerDialogHost(editing) {
+        typeToEdit?.let { type ->
+            TypeDialog(
+                type = type,
+                iconPick = iconPick,
+                onDismiss = { editing = null },
+                onSave = {
+                    viewModel.saveType(it)
+                    editing = null
+                },
+                onDelete = {
+                    viewModel.deleteType(type.id)
+                    editing = null
+                },
+            )
+        }
     }
 }
 

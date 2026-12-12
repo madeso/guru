@@ -1,5 +1,6 @@
 package com.madeso.guru.ui.icons
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -166,15 +167,31 @@ fun NavController.returnPickedDisplayIcon(icon: DisplayIcon?) {
     popBackStack()
 }
 
-/**
- * Whether this screen is the one in front (its back stack entry is resumed). A dialog that opens the picker must
- * only be shown then: during a predictive back gesture on the picker, the screen below is drawn as a preview,
- * and a dialog window shown in that preview takes the gesture over and cancels the back.
- */
+/** Whether this screen is the one in front: its back stack entry is resumed. */
 @Composable
 fun isScreenInFront(): Boolean {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     return state.isAtLeast(Lifecycle.State.RESUMED)
+}
+
+/**
+ * Hosts a dialog that opens the picker; [key] identifies what the dialog edits, null when it is closed.
+ *
+ * The dialog is only shown while the screen is in front: during a predictive back gesture on the picker, the
+ * screen below is drawn as a preview, and a dialog window shown in that preview takes the gesture over and
+ * cancels the back. Hiding it removes it from composition while the screen lives on, which would drop its
+ * `rememberSaveable` drafts, so they are kept in a [rememberSaveableStateHolder] under [key] and forgotten only
+ * when [key] changes (the dialog was closed or another item opened).
+ */
+@Composable
+fun PickerDialogHost(key: Any?, content: @Composable () -> Unit) {
+    val holder = rememberSaveableStateHolder()
+    var previous by rememberSaveable { mutableStateOf(key) }
+    LaunchedEffect(key) {
+        previous?.takeIf { it != key }?.let(holder::removeState)
+        previous = key
+    }
+    if (key != null && isScreenInFront()) holder.SaveableStateProvider(key, content)
 }
 
 /** Applies an icon returned by the picker once; null means the user chose no icon. */

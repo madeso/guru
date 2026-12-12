@@ -638,7 +638,7 @@ data class HealthConnectTypeMapEntity(
     val activityType: String,
 )
 
-/** A time estimation profile: speed and breaks used to estimate how long a route takes (see `domain/TimeEstimates.kt`). */
+/** A time estimation profile: speed used to estimate how long a route takes, with its breaks (see `domain/TimeEstimates.kt`). */
 @Entity(tableName = "time_estimate_profiles")
 data class TimeEstimateProfileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -646,13 +646,36 @@ data class TimeEstimateProfileEntity(
     /** [com.madeso.guru.domain.DisplayIcon] id; null shows the default icon. */
     val icon: String? = null,
     val speedMetersPerSecond: Double,
-    /** Minutes of moving time between breaks; null for none. */
-    val breakEveryMinutes: Int? = null,
-    val timeBreakSeconds: Int = 0,
-    /** Distance between breaks; null for none. */
-    val breakEveryMeters: Double? = null,
-    val distanceBreakSeconds: Int = 0,
-    /** Breaks taken however long the route is, e.g. lunch. */
-    val fixedBreaks: Int = 0,
-    val fixedBreakSeconds: Int = 0,
+)
+
+/** One break of a time estimation profile, in the order the user listed them. */
+@Entity(
+    tableName = "time_estimate_breaks",
+    foreignKeys = [
+        ForeignKey(
+            entity = TimeEstimateProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("profileId")],
+)
+data class TimeEstimateBreakEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val profileId: Long,
+    val position: Int,
+    /** [com.madeso.guru.domain.BreakRepeat] name. */
+    val repeat: String,
+    /** [com.madeso.guru.domain.BreakBasis] name. */
+    val basis: String,
+    /** Seconds of moving time or meters, by [basis]. */
+    val amount: Double,
+    val lengthSeconds: Int,
+)
+
+/** A profile with its breaks. */
+data class TimeEstimateProfileWithBreaks(
+    @Embedded val profile: TimeEstimateProfileEntity,
+    @Relation(parentColumn = "id", entityColumn = "profileId") val breaks: List<TimeEstimateBreakEntity>,
 )

@@ -1,6 +1,6 @@
 package com.madeso.guru.ui.gear
 
-import com.madeso.guru.ui.icons.isScreenInFront
+import com.madeso.guru.ui.icons.PickerDialogHost
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,22 +144,24 @@ fun GearScreen(
         0L -> GearEntity(name = "", kind = GearKind.SHOES.name, createdAt = 0)
         else -> gear?.firstOrNull { it.gear.id == id }?.gear
     }
-    // Kept out of a back gesture's preview of this screen, which it would take over (see isScreenInFront).
-    if (gearToEdit != null && isScreenInFront()) {
-        GearEditDialog(
-            gear = gearToEdit,
-            units = settings.units,
-            iconPick = iconPick,
-            onDismiss = { editing = null },
-            onSave = {
-                viewModel.save(if (it.id == 0L) it.copy(createdAt = System.currentTimeMillis()) else it)
-                editing = null
-            },
-            onDelete = {
-                viewModel.delete(gearToEdit.id)
-                editing = null
-            },
-        )
+    // Hidden from a back gesture's preview, keeping its drafts (see PickerDialogHost).
+    PickerDialogHost(editing) {
+        if (gearToEdit != null) {
+            GearEditDialog(
+                gear = gearToEdit,
+                units = settings.units,
+                iconPick = iconPick,
+                onDismiss = { editing = null },
+                onSave = {
+                    viewModel.save(if (it.id == 0L) it.copy(createdAt = System.currentTimeMillis()) else it)
+                    editing = null
+                },
+                onDelete = {
+                    viewModel.delete(gearToEdit.id)
+                    editing = null
+                },
+            )
+        }
     }
 }
 

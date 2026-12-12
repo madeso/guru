@@ -54,8 +54,9 @@ class Converters {
         ActivityTypeEntity::class,
         HealthConnectTypeMapEntity::class,
         TimeEstimateProfileEntity::class,
+        TimeEstimateBreakEntity::class,
     ],
-    version = 29,
+    version = 30,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -112,7 +113,50 @@ abstract class GuruDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context): GuruDatabase =
-            Room.databaseBuilder(context, GuruDatabase::class.java, "guru.db").addMigrations(MIGRATION_18_19).build()
+            Room.databaseBuilder(context, GuruDatabase::class.java, "guru.db").addMigrations(MIGRATION_18_19, MIGRATION_29_30).build()
+
+        /**
+         * Time estimation breaks become a list (`time_estimate_breaks`): the profile's break every N minutes, break
+         * every N meters and its fixed breaks (one row each) move there, and the profile keeps only name, icon and
+         * speed. The old table is copied aside first, so the new one can be created without the old columns.
+         */
+        val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE `_time_estimate_profiles_old` AS SELECT * FROM `time_estimate_profiles`")
+                db.execSQL("DROP TABLE `time_estimate_profiles`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `time_estimate_profiles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `icon` TEXT, `speedMetersPerSecond` REAL NOT NULL)",
+                )
+                db.execSQL(
+                    "INSERT INTO `time_estimate_profiles` (`id`, `name`, `icon`, `speedMetersPerSecond`) " +
+                        "SELECT `id`, `name`, `icon`, `speedMetersPerSecond` FROM `_time_estimate_profiles_old`",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `time_estimate_breaks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`profileId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `repeat` TEXT NOT NULL, `basis` TEXT NOT NULL, " +
+                        "`amount` REAL NOT NULL, `lengthSeconds` INTEGER NOT NULL, FOREIGN KEY(`profileId`) " +
+                        "REFERENCES `time_estimate_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_time_estimate_breaks_profileId` ON `time_estimate_breaks` (`profileId`)")
+                val insert = "INSERT INTO `time_estimate_breaks` (`profileId`, `position`, `repeat`, `basis`, `amount`, `lengthSeconds`) "
+                db.execSQL(
+                    insert + "SELECT `id`, 0, 'EVERY', 'TIME', `breakEveryMinutes` * 60.0, `timeBreakSeconds` " +
+                        "FROM `_time_estimate_profiles_old` WHERE `breakEveryMinutes` > 0 AND `timeBreakSeconds` > 0",
+                )
+                db.execSQL(
+                    insert + "SELECT `id`, 1, 'EVERY', 'DISTANCE', `breakEveryMeters`, `distanceBreakSeconds` " +
+                        "FROM `_time_estimate_profiles_old` WHERE `breakEveryMeters` > 0 AND `distanceBreakSeconds` > 0",
+                )
+                // One row per fixed break.
+                db.execSQL(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) " +
+                        insert + "SELECT p.`id`, 1 + n.i, 'FIXED', 'TIME', 0, p.`fixedBreakSeconds` " +
+                        "FROM `_time_estimate_profiles_old` p JOIN n ON n.i <= p.`fixedBreaks` WHERE p.`fixedBreakSeconds` > 0",
+                )
+                db.execSQL("DROP TABLE `_time_estimate_profiles_old`")
+            }
+        }
 
         /** No schema change: gear and section type icons move from enum names to [DisplayIcon] ids. */
         val MIGRATION_18_19 = object : Migration(18, 19) {

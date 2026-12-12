@@ -56,6 +56,9 @@ import com.madeso.guru.ui.icons.DisplayIconPickerScreen
 import com.madeso.guru.ui.icons.rememberDisplayIconPick
 import com.madeso.guru.ui.icons.returnPickedDisplayIcon
 import com.madeso.guru.ui.intervals.IntervalEditorScreen
+import com.madeso.guru.ui.estimates.TimeEstimateBreakScreen
+import com.madeso.guru.ui.estimates.TimeEstimateEditorViewModel
+import com.madeso.guru.ui.estimates.TimeEstimateProfileScreen
 import com.madeso.guru.ui.intervals.IntervalEditorViewModel
 import com.madeso.guru.ui.intervals.IntervalSectionScreen
 import com.madeso.guru.ui.intervals.IntervalTypesScreen
@@ -134,6 +137,11 @@ object Routes {
     const val ROUTES = "routes"
     const val GEAR = "gear"
     const val TIME_ESTIMATES = "time-estimates"
+    const val TIME_ESTIMATE_EDITOR = "time-estimates/edit?${TimeEstimateEditorViewModel.ARG_ID}={${TimeEstimateEditorViewModel.ARG_ID}}"
+    fun editTimeEstimate(id: Long) = "time-estimates/edit?${TimeEstimateEditorViewModel.ARG_ID}=$id"
+
+    /** A break of the profile open in [TIME_ESTIMATE_EDITOR], which it shares the editor's view model with. */
+    const val TIME_ESTIMATE_BREAK = "time-estimates/break?key={key}"
     const val ACTIVITY_TYPES = "activity-types"
     const val ACTIVITY_TYPE_EDITOR = "activity-types/edit?${ActivityTypeEditorViewModel.ARG_KEY}={${ActivityTypeEditorViewModel.ARG_KEY}}"
     fun activityTypeEditor(key: String?) = "activity-types/edit" + (key?.let { "?${ActivityTypeEditorViewModel.ARG_KEY}=${android.net.Uri.encode(it)}" } ?: "")
@@ -563,8 +571,27 @@ fun GuruApp(
             ) { HealthImportScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_SHARING) { HealthSharingScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.HEALTH_PRIVACY) { HealthPrivacyScreen(onBack = { navController.popBackStack() }) }
-            composable(Routes.TIME_ESTIMATES) { entry ->
-                TimeEstimatesScreen(onBack = { navController.popBackStack() }, iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route))
+            composable(Routes.TIME_ESTIMATES) {
+                TimeEstimatesScreen(onBack = { navController.popBackStack() }, onOpen = { id -> navController.navigate(Routes.editTimeEstimate(id)) })
+            }
+            composable(
+                Routes.TIME_ESTIMATE_EDITOR,
+                arguments = listOf(navArgument(TimeEstimateEditorViewModel.ARG_ID) { type = NavType.LongType; defaultValue = 0L }),
+            ) { entry ->
+                TimeEstimateProfileScreen(
+                    onDone = { navController.popBackStack() },
+                    onOpenBreak = { key -> navController.navigate("time-estimates/break?key=$key") },
+                    iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route),
+                )
+            }
+            composable(Routes.TIME_ESTIMATE_BREAK, arguments = listOf(navArgument("key") { type = NavType.LongType; defaultValue = 0L })) { entry ->
+                // The editor's entry holds the draft being edited.
+                val editor = remember(entry) { navController.getBackStackEntry(Routes.TIME_ESTIMATE_EDITOR) }
+                TimeEstimateBreakScreen(
+                    initialKey = entry.arguments?.getLong("key") ?: 0L,
+                    onBack = { navController.popBackStack() },
+                    viewModel = viewModel(editor, factory = TimeEstimateEditorViewModel.Factory),
+                )
             }
             composable(Routes.GEAR) { entry ->
                 GearScreen(onBack = { navController.popBackStack() }, iconPick = rememberDisplayIconPick(entry, navController, DisplayIconPickerArgs::route))
