@@ -49,6 +49,9 @@ interface ActivityDao {
     @Query("UPDATE activities SET durationMs = :durationMs, distanceMeters = :distanceMeters WHERE id = :id")
     suspend fun updateProgress(id: Long, durationMs: Long, distanceMeters: Double)
 
+    @Query("UPDATE activities SET routeId = :routeId WHERE id IN (:ids)")
+    suspend fun setRoute(ids: List<Long>, routeId: Long?)
+
     @Query("UPDATE activities SET type = :type WHERE id = :id")
     suspend fun updateTypeOnly(id: Long, type: ActivityType)
 

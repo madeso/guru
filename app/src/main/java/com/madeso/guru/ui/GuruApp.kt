@@ -45,6 +45,7 @@ import com.madeso.guru.ui.detail.DetailViewModel
 import com.madeso.guru.ui.detail.TrackEditScreen
 import com.madeso.guru.ui.gear.GearScreen
 import com.madeso.guru.ui.estimates.TimeEstimatesScreen
+import com.madeso.guru.ui.routes.RouteMatchesScreen
 import com.madeso.guru.ui.health.HealthConnectScreen
 import com.madeso.guru.ui.types.ActivityTypeEditorScreen
 import com.madeso.guru.ui.types.ActivityTypeEditorViewModel
@@ -191,6 +192,7 @@ object Routes {
     const val ACTIVITY_IMPORT = "activity-import"
     const val ROUTE_PREVIEW = "route-preview/{${RoutePreviewViewModel.ARG_ID}}"
     const val ROUTE_MAP = "route-preview/{${RoutePreviewViewModel.ARG_ID}}/map"
+    const val ROUTE_MATCHES = "route-preview/{${RoutePreviewViewModel.ARG_ID}}/matches"
     const val ACTIVITY_TYPE_PICKER = "activity-type?selected={selected}"
     const val ARG_SELECTED_TYPE = "selected"
     const val PLANNER = "route?${RoutePlannerViewModel.ARG_ID}={${RoutePlannerViewModel.ARG_ID}}"
@@ -212,6 +214,7 @@ object Routes {
     fun exportActivity(id: Long) = "activity/$id/export"
     fun routePreview(id: Long) = "route-preview/$id"
     fun routeMap(id: Long) = "route-preview/$id/map"
+    fun routeMatches(id: Long) = "route-preview/$id/matches"
     fun editInterval(id: Long = 0, hidden: Boolean = false, name: String? = null) =
         "intervals/edit?${IntervalEditorViewModel.ARG_ID}=$id&${IntervalEditorViewModel.ARG_HIDDEN}=$hidden" +
             (name?.let { "&${IntervalEditorViewModel.ARG_NAME}=${Uri.encode(it)}" } ?: "")
@@ -711,6 +714,16 @@ fun GuruApp(
                     onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
                     onOpenMap = { navController.navigate(Routes.routeMap(routeId)) },
                     onOpenTimeEstimates = { navController.navigate(Routes.TIME_ESTIMATES) },
+                    onFindMatches = { navController.navigate(Routes.routeMatches(routeId)) },
+                )
+            }
+            composable(
+                Routes.ROUTE_MATCHES,
+                arguments = listOf(navArgument(RoutePreviewViewModel.ARG_ID) { type = NavType.LongType }),
+            ) {
+                RouteMatchesScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenActivity = { id -> navController.navigate(Routes.detail(id)) },
                 )
             }
             composable(

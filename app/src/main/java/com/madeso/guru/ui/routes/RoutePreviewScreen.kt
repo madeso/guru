@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -74,6 +75,7 @@ fun RoutePreviewScreen(
     onOpenActivity: (Long) -> Unit,
     onOpenMap: () -> Unit,
     onOpenTimeEstimates: () -> Unit,
+    onFindMatches: () -> Unit,
     viewModel: RoutePreviewViewModel = viewModel(factory = RoutePreviewViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -107,6 +109,7 @@ fun RoutePreviewScreen(
                         // These hand the position to Google Maps, only when tapped.
                         MenuAction("Navigate to start", Icons.Filled.Directions) { navigate(preview.route.points.firstOrNull()) },
                         MenuAction("Navigate to end", Icons.Filled.Flag) { navigate(preview.route.points.lastOrNull()) },
+                        MenuAction("Find matching activities", Icons.Filled.Search, onClick = onFindMatches),
                         MenuAction("Edit route", Icons.Filled.Edit, onClick = onEdit),
                         MenuAction("Delete route", Icons.Filled.Delete, destructive = true) { confirmDelete = true },
                     )
@@ -160,7 +163,7 @@ fun RoutePreviewScreen(
             DetailCard("Estimated time") {
                 TimeEstimatesList(preview.shape.distanceMeters, timeEstimates, settings.units, onOpenTimeEstimates)
             }
-            FollowedCard(followed, settings.units, onOpenActivity)
+            FollowedCard(followed, settings.units, onOpenActivity, onFindMatches)
         }
     }
 
@@ -237,7 +240,7 @@ private fun ShapeCard(preview: RoutePreview, units: UnitSystem) {
 
 /** Statistics over the activities that followed the route, and the most recent of them. */
 @Composable
-private fun FollowedCard(runs: List<RouteRun>, units: UnitSystem, onOpenActivity: (Long) -> Unit) {
+private fun FollowedCard(runs: List<RouteRun>, units: UnitSystem, onOpenActivity: (Long) -> Unit, onFindMatches: () -> Unit) {
     val stats = remember(runs) { RouteDetails.runStats(runs) }
     DetailCard("Followed") {
         if (stats == null) {
@@ -246,6 +249,7 @@ private fun FollowedCard(runs: List<RouteRun>, units: UnitSystem, onOpenActivity
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            TextButton(onClick = onFindMatches) { Text("Find matching activities") }
             return@DetailCard
         }
         StatRow(
@@ -295,10 +299,13 @@ private fun FollowedCard(runs: List<RouteRun>, units: UnitSystem, onOpenActivity
                 }
             }
         }
-        if (runs.size > RECENT_RUNS) {
-            TextButton(onClick = { showAll = !showAll }) {
-                Text(if (showAll) "Show fewer" else "Show all ${runs.size}")
+        Row {
+            if (runs.size > RECENT_RUNS) {
+                TextButton(onClick = { showAll = !showAll }) {
+                    Text(if (showAll) "Show fewer" else "Show all ${runs.size}")
+                }
             }
+            TextButton(onClick = onFindMatches) { Text("Find more") }
         }
     }
 }

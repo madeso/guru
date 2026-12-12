@@ -47,6 +47,9 @@ class ActivityRepository(
 
     suspend fun getFinished(): List<ActivityEntity> = dao.getFinished()
 
+    /** Marks [ids] as having followed [routeId], or no route when null. */
+    suspend fun setRoute(ids: List<Long>, routeId: Long?) = dao.setRoute(ids, routeId)
+
     /** Finishes any orphaned activities (e.g. the process died while tracking) and starts a new one. */
     suspend fun startActivity(type: ActivityType, startTime: Long, routeId: Long? = null): Long = lifecycleMutex.withLock {
         finalizeOrphansLocked()
