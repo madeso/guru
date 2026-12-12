@@ -90,6 +90,7 @@ fun DetailScreen(
     val activity by viewModel.activity.collectAsStateWithLifecycle()
     val followedRoute by viewModel.followedRoute.collectAsStateWithLifecycle()
     val points by viewModel.points.collectAsStateWithLifecycle()
+    val elevation by viewModel.elevation.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
@@ -281,6 +282,7 @@ fun DetailScreen(
                 )
             }
             HeartRateChart(heartRate, Modifier.fillMaxWidth().height(160.dp))
+            elevation?.let { ElevationCard(it, settings.units) }
             Box(Modifier.fillMaxWidth().height(360.dp)) {
                 RouteMap(
                     points = points,

@@ -1,5 +1,11 @@
 package com.madeso.guru.ui.detail
 
+import com.madeso.guru.domain.ElevationInput
+import com.madeso.guru.domain.ElevationProfile
+import com.madeso.guru.domain.ElevationProfiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import com.madeso.guru.data.db.ActivityDuplicateEntity
 import android.net.Uri
 import androidx.health.connect.client.records.ExerciseRoute
@@ -44,9 +50,18 @@ class DetailViewModel(app: GuruApplication, savedStateHandle: SavedStateHandle) 
     val activity: StateFlow<ActivityEntity?> = container.activityRepository.observe(activityId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val points: StateFlow<List<RoutePoint>> = container.activityRepository.observePoints(activityId)
+    private val trackPoints = container.activityRepository.observePoints(activityId)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    val points: StateFlow<List<RoutePoint>> = trackPoints
         .map { points -> points.map { it.toRoutePoint() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Height over distance from the GPS altitudes; null without enough of them. */
+    val elevation: StateFlow<ElevationProfile?> = trackPoints
+        .map { points -> ElevationProfiles.build(points.map { ElevationInput(it.latitude, it.longitude, it.segment, it.altitude) }) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val settings: StateFlow<AppSettings> = container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
